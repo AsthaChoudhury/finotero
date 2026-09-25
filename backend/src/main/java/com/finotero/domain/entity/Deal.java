@@ -1,18 +1,17 @@
 package com.finotero.domain.entity;
 
-import com.finotero.domain.enums.EntityType;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
-import org.hibernate.annotations.JdbcType;
-import org.hibernate.dialect.PostgreSQLEnumJdbcType;
-
+// One customer requirement / mandate. A Company can have several Deals open
+// at once (e.g. Insolare: PID mandated through Tap, Leasing not mandated
+// through ORIX) — mandate, amount, assignment and product all vary per Deal.
 @Entity
-@Table(name = "customers")
-public class Customer {
+@Table(name = "deals")
+public class Deal {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -22,13 +21,9 @@ public class Customer {
     @JoinColumn(name = "organization_id", nullable = false)
     private Organization organization;
 
-    @Column(nullable = false)
-    private String name;
-
-    @Enumerated(EnumType.STRING)
-    @JdbcType(PostgreSQLEnumJdbcType.class)
-    @Column(name = "entity_type", nullable = false)
-    private EntityType entityType;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "company_id", nullable = false)
+    private Company company;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "existing_lender_id")
@@ -42,12 +37,6 @@ public class Customer {
     private Product product;
 
     private String referrer;
-
-    @Column(name = "contact_phone")
-    private String contactPhone;
-
-    @Column(name = "contact_email")
-    private String contactEmail;
 
     @Column(name = "renewal_date")
     private LocalDate renewalDate;
@@ -119,20 +108,12 @@ public class Customer {
         this.organization = organization;
     }
 
-    public String getName() {
-        return name;
+    public Company getCompany() {
+        return company;
     }
 
-    public void setName(String name) {
-        this.name = name;
-    }
-
-    public EntityType getEntityType() {
-        return entityType;
-    }
-
-    public void setEntityType(EntityType entityType) {
-        this.entityType = entityType;
+    public void setCompany(Company company) {
+        this.company = company;
     }
 
     public Lender getExistingLender() {
@@ -165,22 +146,6 @@ public class Customer {
 
     public void setReferrer(String referrer) {
         this.referrer = referrer;
-    }
-
-    public String getContactPhone() {
-        return contactPhone;
-    }
-
-    public void setContactPhone(String contactPhone) {
-        this.contactPhone = contactPhone;
-    }
-
-    public String getContactEmail() {
-        return contactEmail;
-    }
-
-    public void setContactEmail(String contactEmail) {
-        this.contactEmail = contactEmail;
     }
 
     public LocalDate getRenewalDate() {

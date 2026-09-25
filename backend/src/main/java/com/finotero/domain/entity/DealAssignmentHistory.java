@@ -5,16 +5,16 @@ import java.time.OffsetDateTime;
 import java.util.UUID;
 
 @Entity
-@Table(name = "customer_assignment_history")
-public class CustomerAssignmentHistory {
+@Table(name = "deal_assignment_history")
+public class DealAssignmentHistory {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "customer_id", nullable = false)
-    private Customer customer;
+    @JoinColumn(name = "deal_id", nullable = false)
+    private Deal deal;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "assigned_to")
@@ -36,12 +36,12 @@ public class CustomerAssignmentHistory {
         this.id = id;
     }
 
-    public Customer getCustomer() {
-        return customer;
+    public Deal getDeal() {
+        return deal;
     }
 
-    public void setCustomer(Customer customer) {
-        this.customer = customer;
+    public void setDeal(Deal deal) {
+        this.deal = deal;
     }
 
     public User getAssignedTo() {

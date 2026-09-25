@@ -22,7 +22,17 @@ public interface ApplicationRepository extends JpaRepository<Application, UUID>,
                         ApplicationStatus status,
                         Pageable pageable);
 
-        @Query("SELECT COUNT(a) > 0 FROM Application a WHERE a.customer.id = :customerId AND a.lender.id = :lenderId AND a.organizationId = :orgId AND a.deletedAt IS NULL AND a.status NOT IN ('REJECTED', 'CUSTREJ', 'DISBURSED')")
-        boolean existsActiveApplication(@Param("customerId") UUID customerId, @Param("lenderId") UUID lenderId,
+        // Agent visibility: only applications on deals assigned to them.
+        @Query("SELECT a FROM Application a WHERE a.organizationId = :orgId AND a.deal.assignedTo.id = :userId AND a.deletedAt IS NULL")
+        Page<Application> findAllByOrganizationIdAndAssignedUserAndDeletedAtIsNull(@Param("orgId") UUID organizationId,
+                        @Param("userId") UUID userId, Pageable pageable);
+
+        @Query("SELECT a FROM Application a WHERE a.organizationId = :orgId AND a.status = :status AND a.deal.assignedTo.id = :userId AND a.deletedAt IS NULL")
+        Page<Application> findAllByOrganizationIdAndStatusAndAssignedUserAndDeletedAtIsNull(
+                        @Param("orgId") UUID organizationId, @Param("status") ApplicationStatus status,
+                        @Param("userId") UUID userId, Pageable pageable);
+
+        @Query("SELECT COUNT(a) > 0 FROM Application a WHERE a.deal.id = :dealId AND a.lender.id = :lenderId AND a.organizationId = :orgId AND a.deletedAt IS NULL AND a.status NOT IN ('REJECTED', 'CUSTREJ', 'DISBURSED')")
+        boolean existsActiveApplication(@Param("dealId") UUID dealId, @Param("lenderId") UUID lenderId,
                         @Param("orgId") UUID organizationId);
 }

@@ -20,8 +20,8 @@ public class CreditAnalysis {
     private String name;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "customer_id")
-    private Customer customer;
+    @JoinColumn(name = "deal_id")
+    private Deal deal;
 
     @Column(name = "parsed_data", columnDefinition = "jsonb")
     private String parsedData;
@@ -84,12 +84,12 @@ public class CreditAnalysis {
         this.name = name;
     }
 
-    public Customer getCustomer() {
-        return customer;
+    public Deal getDeal() {
+        return deal;
     }
 
-    public void setCustomer(Customer customer) {
-        this.customer = customer;
+    public void setDeal(Deal deal) {
+        this.deal = deal;
     }
 
     public String getParsedData() {

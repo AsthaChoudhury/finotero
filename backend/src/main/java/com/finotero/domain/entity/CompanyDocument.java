@@ -6,17 +6,19 @@ import jakarta.persistence.*;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
+// KYC-style documents belong to the Company (its identity docs don't repeat
+// per Deal), unlike lender-facing documents which stay per-Application.
 @Entity
-@Table(name = "customer_documents")
-public class CustomerDocument {
+@Table(name = "company_documents")
+public class CompanyDocument {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "customer_id", nullable = false)
-    private Customer customer;
+    @JoinColumn(name = "company_id", nullable = false)
+    private Company company;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "checklist_item_id", nullable = false)
@@ -34,19 +36,6 @@ public class CustomerDocument {
 
     @Column(name = "drive_file_url")
     private String driveFileUrl;
-
-    @Column(name = "received_at")
-    private OffsetDateTime receivedAt;
-
-    @Column(name = "verified_at")
-    private OffsetDateTime verifiedAt;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "verified_by")
-    private User verifiedBy;
-
-    @Column(name = "rejection_reason")
-    private String rejectionReason;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt = OffsetDateTime.now();
@@ -72,12 +61,12 @@ public class CustomerDocument {
         this.id = id;
     }
 
-    public Customer getCustomer() {
-        return customer;
+    public Company getCompany() {
+        return company;
     }
 
-    public void setCustomer(Customer customer) {
-        this.customer = customer;
+    public void setCompany(Company company) {
+        this.company = company;
     }
 
     public DocChecklistItem getChecklistItem() {
@@ -118,38 +107,6 @@ public class CustomerDocument {
 
     public void setDriveFileUrl(String driveFileUrl) {
         this.driveFileUrl = driveFileUrl;
-    }
-
-    public OffsetDateTime getReceivedAt() {
-        return receivedAt;
-    }
-
-    public void setReceivedAt(OffsetDateTime receivedAt) {
-        this.receivedAt = receivedAt;
-    }
-
-    public OffsetDateTime getVerifiedAt() {
-        return verifiedAt;
-    }
-
-    public void setVerifiedAt(OffsetDateTime verifiedAt) {
-        this.verifiedAt = verifiedAt;
-    }
-
-    public User getVerifiedBy() {
-        return verifiedBy;
-    }
-
-    public void setVerifiedBy(User verifiedBy) {
-        this.verifiedBy = verifiedBy;
-    }
-
-    public String getRejectionReason() {
-        return rejectionReason;
-    }
-
-    public void setRejectionReason(String rejectionReason) {
-        this.rejectionReason = rejectionReason;
     }
 
     public OffsetDateTime getCreatedAt() {

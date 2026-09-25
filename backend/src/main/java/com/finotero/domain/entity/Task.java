@@ -32,8 +32,8 @@ public class Task {
     private User createdBy;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "customer_id")
-    private Customer customer;
+    @JoinColumn(name = "deal_id")
+    private Deal deal;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "lead_id")
@@ -120,12 +120,12 @@ public class Task {
         this.createdBy = createdBy;
     }
 
-    public Customer getCustomer() {
-        return customer;
+    public Deal getDeal() {
+        return deal;
     }
 
-    public void setCustomer(Customer customer) {
-        this.customer = customer;
+    public void setDeal(Deal deal) {
+        this.deal = deal;
     }
 
     public Lead getLead() {

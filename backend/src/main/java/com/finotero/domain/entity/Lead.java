@@ -52,8 +52,8 @@ public class Lead {
     private OffsetDateTime nextAt;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "converted_customer_id")
-    private Customer convertedCustomer;
+    @JoinColumn(name = "converted_deal_id")
+    private Deal convertedDeal;
 
     @Version
     @Column(nullable = false)
@@ -194,12 +194,12 @@ public class Lead {
         this.nextAt = nextAt;
     }
 
-    public Customer getConvertedCustomer() {
-        return convertedCustomer;
+    public Deal getConvertedDeal() {
+        return convertedDeal;
     }
 
-    public void setConvertedCustomer(Customer convertedCustomer) {
-        this.convertedCustomer = convertedCustomer;
+    public void setConvertedDeal(Deal convertedDeal) {
+        this.convertedDeal = convertedDeal;
     }
 
     public Long getVersion() {

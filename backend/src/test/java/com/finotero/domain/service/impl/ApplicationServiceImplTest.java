@@ -4,7 +4,7 @@ import com.finotero.domain.dto.application.ApplicationResponseDto;
 import com.finotero.domain.dto.application.ChangeApplicationStatusRequestDto;
 import com.finotero.domain.dto.application.CreateApplicationRequestDto;
 import com.finotero.domain.entity.Application;
-import com.finotero.domain.entity.Customer;
+import com.finotero.domain.entity.Deal;
 import com.finotero.domain.entity.Lender;
 import com.finotero.domain.entity.Product;
 import com.finotero.domain.enums.ApplicationStatus;
@@ -37,7 +37,7 @@ class ApplicationServiceImplTest {
         @Mock
         private ApplicationStageHistoryRepository historyRepository;
         @Mock
-        private CustomerRepository customerRepository;
+        private DealRepository dealRepository;
         @Mock
         private LenderRepository lenderRepository;
         @Mock
@@ -50,7 +50,7 @@ class ApplicationServiceImplTest {
 
         private UUID orgId;
         private UUID userId;
-        private UUID customerId;
+        private UUID dealId;
         private UUID lenderId;
         private UUID productId;
 
@@ -58,7 +58,7 @@ class ApplicationServiceImplTest {
         void setUp() {
                 orgId = UUID.randomUUID();
                 userId = UUID.randomUUID();
-                customerId = UUID.randomUUID();
+                dealId = UUID.randomUUID();
                 lenderId = UUID.randomUUID();
                 productId = UUID.randomUUID();
         }
@@ -69,11 +69,11 @@ class ApplicationServiceImplTest {
                 UUID appId = UUID.randomUUID(); // Define the UUID here
 
                 CreateApplicationRequestDto dto = new CreateApplicationRequestDto(
-                                customerId, lenderId, productId, new BigDecimal("50000.00"), "Remarks", "Call client",
+                                dealId, lenderId, productId, new BigDecimal("50000.00"), "Remarks", "Call client",
                                 LocalDate.now().plusDays(2));
 
-                Customer customer = new Customer();
-                customer.setId(customerId);
+                Deal deal = new Deal();
+                deal.setId(dealId);
 
                 Lender lender = new Lender();
                 lender.setId(lenderId);
@@ -86,18 +86,18 @@ class ApplicationServiceImplTest {
                 savedApp.setStatus(ApplicationStatus.MEETING);
 
                 ApplicationResponseDto expectedResponse = new ApplicationResponseDto(
-                                appId, customerId, "John Doe", lenderId, "Bank A", productId, "Home Loan",
+                                appId, dealId, UUID.randomUUID(), "Acme Corp", lenderId, "Bank A", productId, "Home Loan",
                                 ApplicationStatus.MEETING, null, null, new BigDecimal("50000.00"), null, null,
                                 "Remarks", "Call client", LocalDate.now().plusDays(2), null, null, null);
 
-                when(customerRepository.findByIdAndOrganizationId(customerId, orgId)).thenReturn(Optional.of(customer));
+                when(dealRepository.findByIdAndOrganizationId(dealId, orgId)).thenReturn(Optional.of(deal));
                 when(lenderRepository.findByIdAndOrganizationId(lenderId, orgId)).thenReturn(Optional.of(lender));
                 when(productRepository.findByIdAndOrganizationId(productId, orgId)).thenReturn(Optional.of(product));
-                when(applicationRepository.existsActiveApplication(customerId, lenderId, orgId)).thenReturn(false);
+                when(applicationRepository.existsActiveApplication(dealId, lenderId, orgId)).thenReturn(false);
                 when(applicationRepository.save(any(Application.class))).thenReturn(savedApp);
                 when(applicationMapper.toDto(savedApp)).thenReturn(expectedResponse);
 
-                ApplicationResponseDto result = applicationService.createApplication(dto, orgId, userId);
+                ApplicationResponseDto result = applicationService.createApplication(dto, orgId, userId, true);
 
                 assertThat(result).isNotNull();
                 assertThat(result.id()).isEqualTo(appId); // FIX: changed 1L to appId
@@ -111,21 +111,22 @@ class ApplicationServiceImplTest {
                 Application app = new Application();
                 app.setId(UUID.randomUUID());
                 app.setStatus(ApplicationStatus.MEETING);
+                app.setDeal(adminAssignedDeal());
 
                 ChangeApplicationStatusRequestDto dto = new ChangeApplicationStatusRequestDto(ApplicationStatus.MANDATE,
                                 "Client agreed");
 
                 ApplicationResponseDto expectedResponse = new ApplicationResponseDto(
-                                UUID.randomUUID(), customerId, "John Doe", lenderId, "Bank A", productId, "Home Loan",
-                                ApplicationStatus.MANDATE, null, null, null, null, null, null, null, null, null, null,
-                                null);
+                                UUID.randomUUID(), dealId, UUID.randomUUID(), "Acme Corp", lenderId, "Bank A", productId,
+                                "Home Loan", ApplicationStatus.MANDATE, null, null, null, null, null, null, null, null,
+                                null, null, null);
 
                 when(applicationRepository.findByIdAndOrganizationIdAndDeletedAtIsNull(app.getId(), orgId))
                                 .thenReturn(Optional.of(app));
                 when(applicationRepository.save(app)).thenReturn(app);
                 when(applicationMapper.toDto(app)).thenReturn(expectedResponse);
 
-                ApplicationResponseDto result = applicationService.changeStatus(app.getId(), dto, orgId, userId);
+                ApplicationResponseDto result = applicationService.changeStatus(app.getId(), dto, orgId, userId, true);
 
                 assertThat(result.status()).isEqualTo(ApplicationStatus.MANDATE);
                 verify(historyRepository, times(1)).save(any());
@@ -137,6 +138,7 @@ class ApplicationServiceImplTest {
                 Application app = new Application();
                 app.setId(UUID.randomUUID());
                 app.setStatus(ApplicationStatus.MEETING);
+                app.setDeal(adminAssignedDeal());
 
                 // Transition MEETING directly to DISBURSED is invalid
                 ChangeApplicationStatusRequestDto dto = new ChangeApplicationStatusRequestDto(
@@ -146,7 +148,7 @@ class ApplicationServiceImplTest {
                 when(applicationRepository.findByIdAndOrganizationIdAndDeletedAtIsNull(app.getId(), orgId))
                                 .thenReturn(Optional.of(app));
 
-                assertThatThrownBy(() -> applicationService.changeStatus(app.getId(), dto, orgId, userId))
+                assertThatThrownBy(() -> applicationService.changeStatus(app.getId(), dto, orgId, userId, true))
                                 .isInstanceOf(IllegalArgumentException.class)
                                 .hasMessageContaining("Invalid status transition from MEETING to DISBURSED");
         }
@@ -159,8 +161,14 @@ class ApplicationServiceImplTest {
                 when(applicationRepository.findByIdAndOrganizationIdAndDeletedAtIsNull(missingAppId, orgId))
                                 .thenReturn(Optional.empty());
 
-                assertThatThrownBy(() -> applicationService.getApplicationById(missingAppId, orgId))
+                assertThatThrownBy(() -> applicationService.getApplicationById(missingAppId, orgId, userId, true))
                                 .isInstanceOf(EntityNotFoundException.class)
                                 .hasMessageContaining("Application not found: " + missingAppId);
+        }
+
+        private Deal adminAssignedDeal() {
+                // Only used with isAdmin=true in these tests, so assignment doesn't matter,
+                // but Application.getDeal() must not be null when assertVisible() runs.
+                return new Deal();
         }
 }

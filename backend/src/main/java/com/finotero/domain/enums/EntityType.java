@@ -1,5 +1,5 @@
 package com.finotero.domain.enums;
 
 public enum EntityType {
-    INDIVIDUAL, COMPANY
+    SOLE_PROPRIETORSHIP, PRIVATE_LIMITED_COMPANY, PARTNERSHIP_FIRM_LLP
 }

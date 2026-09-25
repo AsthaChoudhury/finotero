@@ -1,0 +1,75 @@
+package com.finotero.domain.controller;
+
+import com.finotero.domain.dto.ApiResponse;
+import com.finotero.domain.dto.deal.DealRequest;
+import com.finotero.domain.dto.deal.DealResponse;
+import com.finotero.domain.enums.UserRole;
+import com.finotero.domain.security.UserPrincipal;
+import com.finotero.domain.service.DealService;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/v1/deals")
+public class DealController {
+
+    private final DealService dealService;
+
+    public DealController(DealService dealService) {
+        this.dealService = dealService;
+    }
+
+    @GetMapping
+    public ResponseEntity<ApiResponse<List<DealResponse>>> getAllDeals(
+            @AuthenticationPrincipal UserPrincipal currentUser) {
+        List<DealResponse> deals = dealService.getAllDeals(currentUser.getOrganizationId(), currentUser.getId(),
+                isAdmin(currentUser));
+        return ResponseEntity.ok(ApiResponse.success(deals, "Deals retrieved successfully"));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<ApiResponse<DealResponse>> getDealById(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal UserPrincipal currentUser) {
+        DealResponse deal = dealService.getDealById(id, currentUser.getOrganizationId(), currentUser.getId(),
+                isAdmin(currentUser));
+        return ResponseEntity.ok(ApiResponse.success(deal, "Deal retrieved successfully"));
+    }
+
+    @PostMapping
+    public ResponseEntity<ApiResponse<DealResponse>> createDeal(
+            @Valid @RequestBody DealRequest request,
+            @AuthenticationPrincipal UserPrincipal currentUser) {
+        DealResponse deal = dealService.createDeal(request, currentUser.getOrganizationId(), currentUser.getId());
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success(deal, "Deal created successfully"));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<ApiResponse<DealResponse>> updateDeal(
+            @PathVariable UUID id,
+            @Valid @RequestBody DealRequest request,
+            @AuthenticationPrincipal UserPrincipal currentUser) {
+        DealResponse deal = dealService.updateDeal(id, request, currentUser.getOrganizationId(), currentUser.getId(),
+                isAdmin(currentUser));
+        return ResponseEntity.ok(ApiResponse.success(deal, "Deal updated successfully"));
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<ApiResponse<Void>> deleteDeal(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal UserPrincipal currentUser) {
+        dealService.softDeleteDeal(id, currentUser.getOrganizationId(), currentUser.getId(), isAdmin(currentUser));
+        return ResponseEntity.ok(ApiResponse.success(null, "Deal deleted successfully"));
+    }
+
+    private boolean isAdmin(UserPrincipal currentUser) {
+        return currentUser.getRole() == UserRole.ADMIN;
+    }
+}

@@ -3,6 +3,7 @@ package com.finotero.domain.controller;
 import com.finotero.domain.dto.*;
 import com.finotero.domain.dto.application.*;
 import com.finotero.domain.enums.ApplicationStatus;
+import com.finotero.domain.enums.UserRole;
 import com.finotero.domain.security.UserPrincipal;
 import com.finotero.domain.service.ApplicationService;
 import jakarta.validation.Valid;
@@ -31,14 +32,16 @@ public class ApplicationController {
             @RequestParam(required = false) ApplicationStatus status,
             Pageable pageable,
             @AuthenticationPrincipal UserPrincipal principal) {
-        return ResponseEntity.ok(applicationService.getApplications(principal.getOrganizationId(), status, pageable));
+        return ResponseEntity.ok(applicationService.getApplications(principal.getOrganizationId(), status, pageable,
+                principal.getId(), isAdmin(principal)));
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<ApplicationResponseDto> getApplicationById(
             @PathVariable UUID id,
             @AuthenticationPrincipal UserPrincipal principal) {
-        return ResponseEntity.ok(applicationService.getApplicationById(id, principal.getOrganizationId()));
+        return ResponseEntity.ok(applicationService.getApplicationById(id, principal.getOrganizationId(),
+                principal.getId(), isAdmin(principal)));
     }
 
     @PostMapping
@@ -46,7 +49,8 @@ public class ApplicationController {
             @Valid @RequestBody CreateApplicationRequestDto dto,
             @AuthenticationPrincipal UserPrincipal principal) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(applicationService.createApplication(dto, principal.getOrganizationId(), principal.getId()));
+                .body(applicationService.createApplication(dto, principal.getOrganizationId(), principal.getId(),
+                        isAdmin(principal)));
     }
 
     @PutMapping("/{id}")
@@ -55,7 +59,8 @@ public class ApplicationController {
             @Valid @RequestBody UpdateApplicationRequestDto dto,
             @AuthenticationPrincipal UserPrincipal principal) {
         return ResponseEntity
-                .ok(applicationService.updateApplication(id, dto, principal.getOrganizationId(), principal.getId()));
+                .ok(applicationService.updateApplication(id, dto, principal.getOrganizationId(), principal.getId(),
+                        isAdmin(principal)));
     }
 
     @PatchMapping("/{id}/status")
@@ -64,14 +69,16 @@ public class ApplicationController {
             @Valid @RequestBody ChangeApplicationStatusRequestDto dto,
             @AuthenticationPrincipal UserPrincipal principal) {
         return ResponseEntity
-                .ok(applicationService.changeStatus(id, dto, principal.getOrganizationId(), principal.getId()));
+                .ok(applicationService.changeStatus(id, dto, principal.getOrganizationId(), principal.getId(),
+                        isAdmin(principal)));
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteApplication(
             @PathVariable UUID id,
             @AuthenticationPrincipal UserPrincipal principal) {
-        applicationService.deleteApplication(id, principal.getOrganizationId(), principal.getId());
+        applicationService.deleteApplication(id, principal.getOrganizationId(), principal.getId(),
+                isAdmin(principal));
         return ResponseEntity.noContent().build();
     }
 
@@ -79,6 +86,11 @@ public class ApplicationController {
     public ResponseEntity<List<StageHistoryResponseDto>> getStageHistory(
             @PathVariable UUID id,
             @AuthenticationPrincipal UserPrincipal principal) {
-        return ResponseEntity.ok(applicationService.getStageHistory(id, principal.getOrganizationId()));
+        return ResponseEntity.ok(applicationService.getStageHistory(id, principal.getOrganizationId(),
+                principal.getId(), isAdmin(principal)));
+    }
+
+    private boolean isAdmin(UserPrincipal principal) {
+        return principal.getRole() == UserRole.ADMIN;
     }
 }

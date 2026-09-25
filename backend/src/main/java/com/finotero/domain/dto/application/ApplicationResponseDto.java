@@ -8,8 +8,9 @@ import java.util.UUID;
 
 public record ApplicationResponseDto(
                 UUID id,
-                UUID customerId,
-                String customerName,
+                UUID dealId,
+                UUID companyId,
+                String companyName,
                 UUID lenderId,
                 String lenderName,
                 UUID productId,

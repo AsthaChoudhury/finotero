@@ -14,6 +14,7 @@ import com.finotero.domain.service.ApplicationService;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,7 +27,7 @@ public class ApplicationServiceImpl implements ApplicationService {
 
         private final ApplicationRepository applicationRepository;
         private final ApplicationStageHistoryRepository historyRepository;
-        private final CustomerRepository customerRepository;
+        private final DealRepository dealRepository;
         private final LenderRepository lenderRepository;
         private final ProductRepository productRepository;
         private final ApplicationMapper applicationMapper;
@@ -82,13 +83,13 @@ public class ApplicationServiceImpl implements ApplicationService {
 
         public ApplicationServiceImpl(ApplicationRepository applicationRepository,
                         ApplicationStageHistoryRepository historyRepository,
-                        CustomerRepository customerRepository,
+                        DealRepository dealRepository,
                         LenderRepository lenderRepository,
                         ProductRepository productRepository,
                         ApplicationMapper applicationMapper) {
                 this.applicationRepository = applicationRepository;
                 this.historyRepository = historyRepository;
-                this.customerRepository = customerRepository;
+                this.dealRepository = dealRepository;
                 this.lenderRepository = lenderRepository;
                 this.productRepository = productRepository;
                 this.applicationMapper = applicationMapper;
@@ -96,29 +97,47 @@ public class ApplicationServiceImpl implements ApplicationService {
 
         @Override
         @Transactional(readOnly = true)
-        public Page<ApplicationResponseDto> getApplications(UUID orgId, ApplicationStatus status, Pageable pageable) {
-                if (status != null) {
-                        return applicationRepository
-                                        .findAllByOrganizationIdAndStatusAndDeletedAtIsNull(orgId, status, pageable)
+        public Page<ApplicationResponseDto> getApplications(UUID orgId, ApplicationStatus status, Pageable pageable,
+                        UUID currentUserId, boolean isAdmin) {
+                if (isAdmin) {
+                        if (status != null) {
+                                return applicationRepository
+                                                .findAllByOrganizationIdAndStatusAndDeletedAtIsNull(orgId, status, pageable)
+                                                .map(applicationMapper::toDto);
+                        }
+                        return applicationRepository.findAllByOrganizationIdAndDeletedAtIsNull(orgId, pageable)
                                         .map(applicationMapper::toDto);
                 }
-                return applicationRepository.findAllByOrganizationIdAndDeletedAtIsNull(orgId, pageable)
+                if (status != null) {
+                        return applicationRepository
+                                        .findAllByOrganizationIdAndStatusAndAssignedUserAndDeletedAtIsNull(orgId, status,
+                                                        currentUserId, pageable)
+                                        .map(applicationMapper::toDto);
+                }
+                return applicationRepository
+                                .findAllByOrganizationIdAndAssignedUserAndDeletedAtIsNull(orgId, currentUserId, pageable)
                                 .map(applicationMapper::toDto);
         }
 
         @Override
         @Transactional(readOnly = true)
-        public ApplicationResponseDto getApplicationById(UUID id, UUID orgId) {
+        public ApplicationResponseDto getApplicationById(UUID id, UUID orgId, UUID currentUserId, boolean isAdmin) {
                 Application app = applicationRepository.findByIdAndOrganizationIdAndDeletedAtIsNull(id, orgId)
                                 .orElseThrow(() -> new EntityNotFoundException("Application not found: " + id));
+                assertVisible(app, currentUserId, isAdmin);
                 return applicationMapper.toDto(app);
         }
 
         @Override
-        public ApplicationResponseDto createApplication(CreateApplicationRequestDto dto, UUID orgId, UUID userId) {
-                Customer customer = customerRepository.findByIdAndOrganizationId(dto.customerId(), orgId)
+        public ApplicationResponseDto createApplication(CreateApplicationRequestDto dto, UUID orgId, UUID userId,
+                        boolean isAdmin) {
+                Deal deal = dealRepository.findByIdAndOrganizationId(dto.dealId(), orgId)
                                 .orElseThrow(() -> new EntityNotFoundException(
-                                                "Customer not found or invalid organization"));
+                                                "Deal not found or invalid organization"));
+
+                if (!isAdmin && (deal.getAssignedTo() == null || !deal.getAssignedTo().getId().equals(userId))) {
+                        throw new AccessDeniedException("You are not assigned to this deal");
+                }
 
                 Lender lender = lenderRepository.findByIdAndOrganizationId(dto.lenderId(), orgId)
                                 .orElseThrow(() -> new EntityNotFoundException(
@@ -128,14 +147,14 @@ public class ApplicationServiceImpl implements ApplicationService {
                                 .orElseThrow(() -> new EntityNotFoundException(
                                                 "Product not found or invalid organization"));
 
-                if (applicationRepository.existsActiveApplication(customer.getId(), lender.getId(), orgId)) {
+                if (applicationRepository.existsActiveApplication(deal.getId(), lender.getId(), orgId)) {
                         throw new IllegalArgumentException(
-                                        "An active application already exists for this customer and lender.");
+                                        "An active application already exists for this deal and lender.");
                 }
 
                 Application app = new Application();
                 app.setOrganizationId(orgId);
-                app.setCustomer(customer);
+                app.setDeal(deal);
                 app.setLender(lender);
                 app.setProduct(product);
                 app.setStatus(ApplicationStatus.MEETING);
@@ -154,9 +173,10 @@ public class ApplicationServiceImpl implements ApplicationService {
 
         @Override
         public ApplicationResponseDto updateApplication(UUID id, UpdateApplicationRequestDto dto, UUID orgId,
-                        UUID userId) {
+                        UUID userId, boolean isAdmin) {
                 Application app = applicationRepository.findByIdAndOrganizationIdAndDeletedAtIsNull(id, orgId)
                                 .orElseThrow(() -> new EntityNotFoundException("Application not found: " + id));
+                assertVisible(app, userId, isAdmin);
 
                 app.setLenderRemarks(dto.lenderRemarks());
                 app.setLoggedAmount(dto.loggedAmount());
@@ -171,9 +191,10 @@ public class ApplicationServiceImpl implements ApplicationService {
 
         @Override
         public ApplicationResponseDto changeStatus(UUID id, ChangeApplicationStatusRequestDto dto, UUID orgId,
-                        UUID userId) {
+                        UUID userId, boolean isAdmin) {
                 Application app = applicationRepository.findByIdAndOrganizationIdAndDeletedAtIsNull(id, orgId)
                                 .orElseThrow(() -> new EntityNotFoundException("Application not found: " + id));
+                assertVisible(app, userId, isAdmin);
 
                 ApplicationStatus currentStatus = app.getStatus();
                 ApplicationStatus newStatus = dto.newStatus();
@@ -195,9 +216,10 @@ public class ApplicationServiceImpl implements ApplicationService {
         }
 
         @Override
-        public void deleteApplication(UUID id, UUID orgId, UUID userId) {
+        public void deleteApplication(UUID id, UUID orgId, UUID userId, boolean isAdmin) {
                 Application app = applicationRepository.findByIdAndOrganizationIdAndDeletedAtIsNull(id, orgId)
                                 .orElseThrow(() -> new EntityNotFoundException("Application not found: " + id));
+                assertVisible(app, userId, isAdmin);
 
                 app.setDeletedAt(OffsetDateTime.now());
                 app.setUpdatedBy(userId);
@@ -206,13 +228,24 @@ public class ApplicationServiceImpl implements ApplicationService {
 
         @Override
         @Transactional(readOnly = true)
-        public List<StageHistoryResponseDto> getStageHistory(UUID id, UUID orgId) {
-                // Ensure org ownership
-                getApplicationById(id, orgId);
+        public List<StageHistoryResponseDto> getStageHistory(UUID id, UUID orgId, UUID currentUserId,
+                        boolean isAdmin) {
+                // Ensure org ownership and assignment visibility
+                getApplicationById(id, orgId, currentUserId, isAdmin);
                 return historyRepository.findByApplicationIdOrderByChangedAtDesc(id)
                                 .stream()
                                 .map(applicationMapper::toHistoryDto)
                                 .toList();
+        }
+
+        private void assertVisible(Application app, UUID currentUserId, boolean isAdmin) {
+                if (isAdmin) {
+                        return;
+                }
+                User assignedTo = app.getDeal().getAssignedTo();
+                if (assignedTo == null || !assignedTo.getId().equals(currentUserId)) {
+                        throw new AccessDeniedException("You are not assigned to this deal");
+                }
         }
 
         private void recordHistory(UUID appId, ApplicationStatus from, ApplicationStatus to, String reason,

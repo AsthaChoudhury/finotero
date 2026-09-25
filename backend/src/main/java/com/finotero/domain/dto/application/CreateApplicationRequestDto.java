@@ -7,7 +7,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 public record CreateApplicationRequestDto(
-                @NotNull UUID customerId,
+                @NotNull UUID dealId,
                 @NotNull UUID lenderId,
                 @NotNull UUID productId,
                 @DecimalMin("0.00") BigDecimal loggedAmount,

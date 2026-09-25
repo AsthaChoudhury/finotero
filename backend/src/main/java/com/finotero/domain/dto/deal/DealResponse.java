@@ -1,23 +1,19 @@
-package com.finotero.domain.dto.customer;
-
-import com.finotero.domain.enums.EntityType;
+package com.finotero.domain.dto.deal;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
-public record CustomerResponse(
+public record DealResponse(
         UUID id,
         UUID organizationId,
-        String name,
-        EntityType entityType,
+        UUID companyId,
+        String companyName,
         UUID existingLenderId,
         BigDecimal amountRequested,
         UUID productId,
         String referrer,
-        String contactEmail,
-        String contactPhone,
         LocalDate renewalDate,
         String remarks,
         String driveFolderId,

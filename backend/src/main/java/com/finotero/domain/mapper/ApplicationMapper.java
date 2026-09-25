@@ -12,8 +12,9 @@ public class ApplicationMapper {
     public ApplicationResponseDto toDto(Application app) {
         return new ApplicationResponseDto(
                 app.getId(),
-                app.getCustomer().getId(),
-                app.getCustomer().getName(),
+                app.getDeal().getId(),
+                app.getDeal().getCompany().getId(),
+                app.getDeal().getCompany().getName(),
                 app.getLender().getId(),
                 app.getLender().getName(),
                 app.getProduct().getId(),

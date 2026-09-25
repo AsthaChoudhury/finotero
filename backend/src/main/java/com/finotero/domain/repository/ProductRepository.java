@@ -13,7 +13,7 @@ import com.finotero.domain.entity.Product;
 @Repository
 public interface ProductRepository extends JpaRepository<Product, UUID> {
 
-    @Query("SELECT u FROM Product u WHERE u.id = :id AND u.organization.id = :orgId AND u.deletedAt IS NULL")
+    @Query("SELECT u FROM Product u WHERE u.id = :id AND u.organization.id = :orgId")
     Optional<Product> findByIdAndOrganizationId(@Param("id") UUID id, @Param("orgId") UUID orgId);
 
 }

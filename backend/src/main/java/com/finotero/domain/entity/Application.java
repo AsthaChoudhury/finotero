@@ -20,8 +20,8 @@ public class Application {
     private UUID organizationId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "customer_id", nullable = false)
-    private Customer customer;
+    @JoinColumn(name = "deal_id", nullable = false)
+    private Deal deal;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "lender_id", nullable = false)
@@ -109,12 +109,12 @@ public class Application {
         this.organizationId = organizationId;
     }
 
-    public Customer getCustomer() {
-        return customer;
+    public Deal getDeal() {
+        return deal;
     }
 
-    public void setCustomer(Customer customer) {
-        this.customer = customer;
+    public void setDeal(Deal deal) {
+        this.deal = deal;
     }
 
     public Lender getLender() {

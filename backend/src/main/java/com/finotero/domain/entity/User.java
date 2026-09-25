@@ -29,7 +29,7 @@ public class User {
 
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
-    @Column(nullable = false)
+    @Column(nullable = false, columnDefinition = "user_role")
     private UserRole role = UserRole.AGENT;
 
     @Column(name = "password_hash", nullable = false)

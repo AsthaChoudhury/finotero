@@ -96,7 +96,8 @@ class ApplicationControllerTest {
     @DisplayName("DELETE /api/applications/{id} - 204 No Content")
     void deleteApplication_ReturnsNoContent() throws Exception {
         UUID appId = UUID.randomUUID();
-        doNothing().when(applicationService).deleteApplication(eq(appId), any(UUID.class), any(UUID.class));
+        doNothing().when(applicationService).deleteApplication(eq(appId), any(UUID.class), any(UUID.class),
+                        any(Boolean.class));
 
         mockMvc.perform(delete("/api/applications/" + appId)
                 .with(SecurityMockMvcRequestPostProcessors.user(mockPrincipal)))
