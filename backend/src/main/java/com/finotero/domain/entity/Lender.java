@@ -1,14 +1,10 @@
 package com.finotero.domain.entity;
 
-import com.finotero.domain.enums.LenderAgreementStatus;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.UUID;
-
-import org.hibernate.annotations.JdbcType;
-import org.hibernate.dialect.PostgreSQLEnumJdbcType;
 
 @Entity
 @Table(name = "lenders")
@@ -34,10 +30,10 @@ public class Lender {
     @Column(name = "payout_percentage", precision = 6, scale = 3)
     private BigDecimal payoutPercentage;
 
-    @Enumerated(EnumType.STRING)
-    @JdbcType(PostgreSQLEnumJdbcType.class)
-    @Column(name = "agreement_status", nullable = false, columnDefinition = "lender_agreement_status")
-    private LenderAgreementStatus agreementStatus = LenderAgreementStatus.DRAFT;
+    // 'pending' | 'drafted' | 'sent' | 'signed' | 'live' — matches the
+    // frontend's LAGR_ST ids exactly.
+    @Column(name = "agreement_status", nullable = false)
+    private String agreementStatus = "pending";
 
     @Column(name = "agreement_text")
     private String agreementText;
@@ -128,11 +124,11 @@ public class Lender {
         this.payoutPercentage = payoutPercentage;
     }
 
-    public LenderAgreementStatus getAgreementStatus() {
+    public String getAgreementStatus() {
         return agreementStatus;
     }
 
-    public void setAgreementStatus(LenderAgreementStatus agreementStatus) {
+    public void setAgreementStatus(String agreementStatus) {
         this.agreementStatus = agreementStatus;
     }
 
