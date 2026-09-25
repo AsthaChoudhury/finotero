@@ -1,0 +1,84 @@
+package com.finotero.domain.controller;
+
+import com.finotero.domain.dto.*;
+import com.finotero.domain.dto.application.*;
+import com.finotero.domain.enums.ApplicationStatus;
+import com.finotero.domain.security.UserPrincipal;
+import com.finotero.domain.service.ApplicationService;
+import jakarta.validation.Valid;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/applications")
+public class ApplicationController {
+
+    private final ApplicationService applicationService;
+
+    public ApplicationController(ApplicationService applicationService) {
+        this.applicationService = applicationService;
+    }
+
+    @GetMapping
+    public ResponseEntity<Page<ApplicationResponseDto>> getApplications(
+            @RequestParam(required = false) ApplicationStatus status,
+            Pageable pageable,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(applicationService.getApplications(principal.getOrganizationId(), status, pageable));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<ApplicationResponseDto> getApplicationById(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(applicationService.getApplicationById(id, principal.getOrganizationId()));
+    }
+
+    @PostMapping
+    public ResponseEntity<ApplicationResponseDto> createApplication(
+            @Valid @RequestBody CreateApplicationRequestDto dto,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(applicationService.createApplication(dto, principal.getOrganizationId(), principal.getId()));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<ApplicationResponseDto> updateApplication(
+            @PathVariable UUID id,
+            @Valid @RequestBody UpdateApplicationRequestDto dto,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity
+                .ok(applicationService.updateApplication(id, dto, principal.getOrganizationId(), principal.getId()));
+    }
+
+    @PatchMapping("/{id}/status")
+    public ResponseEntity<ApplicationResponseDto> changeStatus(
+            @PathVariable UUID id,
+            @Valid @RequestBody ChangeApplicationStatusRequestDto dto,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity
+                .ok(applicationService.changeStatus(id, dto, principal.getOrganizationId(), principal.getId()));
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteApplication(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        applicationService.deleteApplication(id, principal.getOrganizationId(), principal.getId());
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/{id}/history")
+    public ResponseEntity<List<StageHistoryResponseDto>> getStageHistory(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(applicationService.getStageHistory(id, principal.getOrganizationId()));
+    }
+}

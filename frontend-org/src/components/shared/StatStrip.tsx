@@ -1,0 +1,23 @@
+import type { FC, ReactNode } from 'react';
+
+export interface StatStripItem {
+  label: string;
+  value: ReactNode;
+  sub?: ReactNode;
+  color?: string;
+}
+
+// Matches statStrip() — a row of .kpi tiles. Home, Analytics, LenderDetail
+// all hand-rolled this same markup before this existed; worth pulling out
+// once a third copy showed up.
+export const StatStrip: FC<{ items: StatStripItem[] }> = ({ items }) => (
+  <div className="kpis">
+    {items.map((it, i) => (
+      <div className="kpi" key={i}>
+        <div className="lbl">{it.label}</div>
+        <div className="v mono" style={it.color ? { color: it.color } : undefined}>{it.value}</div>
+        {it.sub && <div className="s">{it.sub}</div>}
+      </div>
+    ))}
+  </div>
+);

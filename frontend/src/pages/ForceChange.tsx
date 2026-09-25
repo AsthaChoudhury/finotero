@@ -1,0 +1,44 @@
+import { useState, type FC } from 'react';
+import { useAuth } from '../context/AuthContext';
+
+// Matches renderForceChange() — shown once, right after a first sign-in
+// with a temporary password the admin set.
+export const ForceChange: FC = () => {
+  const { completeForceChange, logout } = useAuth();
+  const [pw, setPw] = useState('');
+  const [pw2, setPw2] = useState('');
+  const [err, setErr] = useState('');
+
+  const submit = () => {
+    const r = completeForceChange(pw, pw2);
+    if (!r.ok) setErr(r.error);
+  };
+
+  return (
+    <div style={{ maxWidth: 360, margin: '70px auto' }} className="panel">
+      <div style={{ padding: '22px 22px 4px' }}>
+        <h1 style={{ fontSize: 19 }}>Choose your password</h1>
+        <div className="subT">Your admin set a temporary one for you</div>
+      </div>
+      <div style={{ padding: '10px 22px 22px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <label style={{ fontSize: 12, color: 'var(--mut)' }}>
+          New password
+          <input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} style={{ width: '100%', marginTop: 4 }} />
+        </label>
+        <label style={{ fontSize: 12, color: 'var(--mut)' }}>
+          Confirm
+          <input
+            type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)}
+            style={{ width: '100%', marginTop: 4 }}
+            onKeyDown={(e) => e.key === 'Enter' && submit()}
+          />
+        </label>
+        {err && <div style={{ color: 'var(--red)', fontSize: 12 }}>{err}</div>}
+        <button className="btn pri" style={{ justifyContent: 'center' }} onClick={submit}>Save and continue</button>
+        <button className="btn gh" style={{ justifyContent: 'center' }} onClick={logout}>Sign out</button>
+      </div>
+    </div>
+  );
+};
+
+export default ForceChange;
