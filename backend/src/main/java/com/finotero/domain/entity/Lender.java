@@ -7,6 +7,9 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
+import org.hibernate.annotations.JdbcType;
+import org.hibernate.dialect.PostgreSQLEnumJdbcType;
+
 @Entity
 @Table(name = "lenders")
 public class Lender {
@@ -32,7 +35,8 @@ public class Lender {
     private BigDecimal payoutPercentage;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "agreement_status", nullable = false)
+    @JdbcType(PostgreSQLEnumJdbcType.class)
+    @Column(name = "agreement_status", nullable = false, columnDefinition = "lender_agreement_status")
     private LenderAgreementStatus agreementStatus = LenderAgreementStatus.DRAFT;
 
     @Column(name = "agreement_text")

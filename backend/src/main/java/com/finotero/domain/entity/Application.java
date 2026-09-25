@@ -8,6 +8,9 @@ import java.util.UUID;
 
 import com.finotero.domain.enums.ApplicationStatus;
 
+import org.hibernate.annotations.JdbcType;
+import org.hibernate.dialect.PostgreSQLEnumJdbcType;
+
 @Entity
 @Table(name = "applications")
 public class Application {
@@ -23,16 +26,19 @@ public class Application {
     @JoinColumn(name = "deal_id", nullable = false)
     private Deal deal;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "lender_id", nullable = false)
+    // Nullable: the source sheet's own convention is NULL/'-' = "Unassigned"
+    // lender, and the applications table has never enforced NOT NULL here.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "lender_id")
     private Lender lender;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "product_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "product_id")
     private Product product;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "status", nullable = false)
+    @JdbcType(PostgreSQLEnumJdbcType.class)
+    @Column(name = "status", nullable = false, columnDefinition = "application_status")
     private ApplicationStatus status;
 
     @Column(name = "stage_at")
@@ -84,6 +90,7 @@ public class Application {
     @PrePersist
     protected void onCreate() {
         this.createdAt = OffsetDateTime.now();
+        this.updatedAt = this.createdAt;
         this.stageAt = OffsetDateTime.now();
     }
 

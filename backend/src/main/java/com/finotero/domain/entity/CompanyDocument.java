@@ -6,6 +6,9 @@ import jakarta.persistence.*;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
+import org.hibernate.annotations.JdbcType;
+import org.hibernate.dialect.PostgreSQLEnumJdbcType;
+
 // KYC-style documents belong to the Company (its identity docs don't repeat
 // per Deal), unlike lender-facing documents which stay per-Application.
 @Entity
@@ -25,10 +28,13 @@ public class CompanyDocument {
     private DocChecklistItem checklistItem;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    @JdbcType(PostgreSQLEnumJdbcType.class)
+    @Column(nullable = false, columnDefinition = "document_status")
     private DocumentStatus status = DocumentStatus.PENDING;
 
     @Enumerated(EnumType.STRING)
+    @JdbcType(PostgreSQLEnumJdbcType.class)
+    @Column(columnDefinition = "document_source")
     private DocumentSource source;
 
     @Column(name = "drive_file_id")

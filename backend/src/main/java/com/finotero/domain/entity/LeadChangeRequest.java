@@ -5,6 +5,9 @@ import jakarta.persistence.*;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
+import org.hibernate.annotations.JdbcType;
+import org.hibernate.dialect.PostgreSQLEnumJdbcType;
+
 @Entity
 @Table(name = "lead_change_requests")
 public class LeadChangeRequest {
@@ -30,7 +33,8 @@ public class LeadChangeRequest {
     private String reason;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    @JdbcType(PostgreSQLEnumJdbcType.class)
+    @Column(nullable = false, columnDefinition = "change_request_status")
     private ChangeRequestStatus status = ChangeRequestStatus.PENDING;
 
     @ManyToOne(fetch = FetchType.LAZY)

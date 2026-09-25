@@ -5,6 +5,9 @@ import jakarta.persistence.*;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
+import org.hibernate.annotations.JdbcType;
+import org.hibernate.dialect.PostgreSQLEnumJdbcType;
+
 @Entity
 @Table(name = "doc_checklist_items")
 public class DocChecklistItem {
@@ -18,7 +21,8 @@ public class DocChecklistItem {
     private Organization organization;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "entity_type", nullable = false)
+    @JdbcType(PostgreSQLEnumJdbcType.class)
+    @Column(name = "entity_type", nullable = false, columnDefinition = "entity_type")
     private EntityType entityType;
 
     private String category;

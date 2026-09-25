@@ -147,9 +147,10 @@ public class ApplicationServiceImpl implements ApplicationService {
                                 .orElseThrow(() -> new EntityNotFoundException(
                                                 "Product not found or invalid organization"));
 
-                if (applicationRepository.existsActiveApplication(deal.getId(), lender.getId(), orgId)) {
+                if (applicationRepository.existsActiveApplication(deal.getId(), lender.getId(), product.getId(),
+                                orgId)) {
                         throw new IllegalArgumentException(
-                                        "An active application already exists for this deal and lender.");
+                                        "An active application already exists for this deal, lender, and product.");
                 }
 
                 Application app = new Application();

@@ -1,5 +1,6 @@
 package com.finotero.domain.repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -15,5 +16,8 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
 
     @Query("SELECT u FROM Product u WHERE u.id = :id AND u.organization.id = :orgId")
     Optional<Product> findByIdAndOrganizationId(@Param("id") UUID id, @Param("orgId") UUID orgId);
+
+    @Query("SELECT u FROM Product u WHERE u.organization.id = :orgId")
+    List<Product> findAllByOrganizationId(@Param("orgId") UUID orgId);
 
 }

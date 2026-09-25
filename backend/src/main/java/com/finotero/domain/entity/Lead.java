@@ -5,6 +5,9 @@ import jakarta.persistence.*;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
+import org.hibernate.annotations.JdbcType;
+import org.hibernate.dialect.PostgreSQLEnumJdbcType;
+
 @Entity
 @Table(name = "leads")
 public class Lead {
@@ -32,7 +35,8 @@ public class Lead {
     private Product product;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    @JdbcType(PostgreSQLEnumJdbcType.class)
+    @Column(nullable = false, columnDefinition = "lead_stage")
     private LeadStage stage = LeadStage.NEW;
 
     @ManyToOne(fetch = FetchType.LAZY)

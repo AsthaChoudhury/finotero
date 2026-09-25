@@ -93,7 +93,8 @@ class ApplicationServiceImplTest {
                 when(dealRepository.findByIdAndOrganizationId(dealId, orgId)).thenReturn(Optional.of(deal));
                 when(lenderRepository.findByIdAndOrganizationId(lenderId, orgId)).thenReturn(Optional.of(lender));
                 when(productRepository.findByIdAndOrganizationId(productId, orgId)).thenReturn(Optional.of(product));
-                when(applicationRepository.existsActiveApplication(dealId, lenderId, orgId)).thenReturn(false);
+                when(applicationRepository.existsActiveApplication(dealId, lenderId, productId, orgId))
+                                .thenReturn(false);
                 when(applicationRepository.save(any(Application.class))).thenReturn(savedApp);
                 when(applicationMapper.toDto(savedApp)).thenReturn(expectedResponse);
 

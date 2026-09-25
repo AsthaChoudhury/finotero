@@ -32,7 +32,7 @@ public interface ApplicationRepository extends JpaRepository<Application, UUID>,
                         @Param("orgId") UUID organizationId, @Param("status") ApplicationStatus status,
                         @Param("userId") UUID userId, Pageable pageable);
 
-        @Query("SELECT COUNT(a) > 0 FROM Application a WHERE a.deal.id = :dealId AND a.lender.id = :lenderId AND a.organizationId = :orgId AND a.deletedAt IS NULL AND a.status NOT IN ('REJECTED', 'CUSTREJ', 'DISBURSED')")
+        @Query("SELECT COUNT(a) > 0 FROM Application a WHERE a.deal.id = :dealId AND a.lender.id = :lenderId AND a.product.id = :productId AND a.organizationId = :orgId AND a.deletedAt IS NULL AND a.status NOT IN ('REJECTED', 'CUSTREJ', 'DISBURSED')")
         boolean existsActiveApplication(@Param("dealId") UUID dealId, @Param("lenderId") UUID lenderId,
-                        @Param("orgId") UUID organizationId);
+                        @Param("productId") UUID productId, @Param("orgId") UUID organizationId);
 }
