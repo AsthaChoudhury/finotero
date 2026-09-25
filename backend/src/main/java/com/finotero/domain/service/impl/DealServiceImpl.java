@@ -136,7 +136,16 @@ public class DealServiceImpl implements DealService {
         deal.setRenewalDate(request.renewalDate());
         deal.setRemarks(request.remarks());
         deal.setMandateDate(request.mandateDate());
-        deal.setStatus(request.status());
+        deal.setMandateStatus(request.mandateStatus() != null ? request.mandateStatus() : "pending");
+        deal.setMandateFeePct(request.mandateFeePct());
+        deal.setMandateValidityMonths(request.mandateValidityMonths());
+        deal.setMandateMinFee(request.mandateMinFee());
+        deal.setMandateTrigger(request.mandateTrigger());
+        deal.setMandateExclusive(request.mandateExclusive());
+        deal.setMandateText(request.mandateText());
+        deal.setMandateApprovedAt(request.mandateApprovedAt());
+        deal.setMandateSentAt(request.mandateSentAt());
+        deal.setMandateFwdAt(request.mandateFwdAt());
 
         if (request.existingLenderId() != null) {
             Lender lender = lenderRepository.findById(request.existingLenderId())
@@ -187,7 +196,16 @@ public class DealServiceImpl implements DealService {
                 deal.getAssignedAt(),
                 deal.getAssignedBy() != null ? deal.getAssignedBy().getId() : null,
                 deal.getMandateDate(),
-                deal.getStatus(),
+                deal.getMandateStatus(),
+                deal.getMandateFeePct(),
+                deal.getMandateValidityMonths(),
+                deal.getMandateMinFee(),
+                deal.getMandateTrigger(),
+                deal.getMandateExclusive(),
+                deal.getMandateText(),
+                deal.getMandateApprovedAt(),
+                deal.getMandateSentAt(),
+                deal.getMandateFwdAt(),
                 deal.getVersion(),
                 deal.getCreatedAt(),
                 deal.getUpdatedAt());

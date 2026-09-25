@@ -63,7 +63,40 @@ public class Deal {
     @Column(name = "mandate_date")
     private LocalDate mandateDate;
 
-    private String status;
+    // Mirrors the lender-side agreement workflow (Lender.agreementStatus/
+    // agreementText/agreementDate/agreementValidUntil/approvedAt/sentAt/
+    // liveAt) — same shape of thing, other side of the relationship.
+    @Column(name = "mandate_status", nullable = false)
+    private String mandateStatus = "pending";
+
+    @Column(name = "mandate_fee_pct", precision = 6, scale = 3)
+    private BigDecimal mandateFeePct;
+
+    @Column(name = "mandate_validity_months")
+    private Integer mandateValidityMonths;
+
+    @Column(name = "mandate_min_fee", precision = 18, scale = 2)
+    private BigDecimal mandateMinFee;
+
+    // 'disbursement' or 'sanction'
+    @Column(name = "mandate_trigger")
+    private String mandateTrigger;
+
+    // 'Non-exclusive' or 'Exclusive'
+    @Column(name = "mandate_exclusive")
+    private String mandateExclusive;
+
+    @Column(name = "mandate_text", columnDefinition = "TEXT")
+    private String mandateText;
+
+    @Column(name = "mandate_approved_at")
+    private OffsetDateTime mandateApprovedAt;
+
+    @Column(name = "mandate_sent_at")
+    private OffsetDateTime mandateSentAt;
+
+    @Column(name = "mandate_fwd_at")
+    private OffsetDateTime mandateFwdAt;
 
     @Version
     @Column(nullable = false)
@@ -212,12 +245,84 @@ public class Deal {
         this.mandateDate = mandateDate;
     }
 
-    public String getStatus() {
-        return status;
+    public String getMandateStatus() {
+        return mandateStatus;
     }
 
-    public void setStatus(String status) {
-        this.status = status;
+    public void setMandateStatus(String mandateStatus) {
+        this.mandateStatus = mandateStatus;
+    }
+
+    public BigDecimal getMandateFeePct() {
+        return mandateFeePct;
+    }
+
+    public void setMandateFeePct(BigDecimal mandateFeePct) {
+        this.mandateFeePct = mandateFeePct;
+    }
+
+    public Integer getMandateValidityMonths() {
+        return mandateValidityMonths;
+    }
+
+    public void setMandateValidityMonths(Integer mandateValidityMonths) {
+        this.mandateValidityMonths = mandateValidityMonths;
+    }
+
+    public BigDecimal getMandateMinFee() {
+        return mandateMinFee;
+    }
+
+    public void setMandateMinFee(BigDecimal mandateMinFee) {
+        this.mandateMinFee = mandateMinFee;
+    }
+
+    public String getMandateTrigger() {
+        return mandateTrigger;
+    }
+
+    public void setMandateTrigger(String mandateTrigger) {
+        this.mandateTrigger = mandateTrigger;
+    }
+
+    public String getMandateExclusive() {
+        return mandateExclusive;
+    }
+
+    public void setMandateExclusive(String mandateExclusive) {
+        this.mandateExclusive = mandateExclusive;
+    }
+
+    public String getMandateText() {
+        return mandateText;
+    }
+
+    public void setMandateText(String mandateText) {
+        this.mandateText = mandateText;
+    }
+
+    public OffsetDateTime getMandateApprovedAt() {
+        return mandateApprovedAt;
+    }
+
+    public void setMandateApprovedAt(OffsetDateTime mandateApprovedAt) {
+        this.mandateApprovedAt = mandateApprovedAt;
+    }
+
+    public OffsetDateTime getMandateSentAt() {
+        return mandateSentAt;
+    }
+
+    public void setMandateSentAt(OffsetDateTime mandateSentAt) {
+        this.mandateSentAt = mandateSentAt;
+    }
+
+    public OffsetDateTime getMandateFwdAt() {
+        return mandateFwdAt;
+    }
+
+    public void setMandateFwdAt(OffsetDateTime mandateFwdAt) {
+        this.mandateFwdAt = mandateFwdAt;
     }
 
     public Long getVersion() {

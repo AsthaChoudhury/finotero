@@ -1,9 +1,11 @@
 package com.finotero.domain.dto.deal;
 
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.UUID;
 
 public record DealRequest(
@@ -17,5 +19,18 @@ public record DealRequest(
         String remarks,
         UUID assignedToId,
         LocalDate mandateDate,
-        String status) {
+
+        @Pattern(regexp = "pending|drafted|sent|signed", message = "Invalid mandate status") String mandateStatus,
+        BigDecimal mandateFeePct,
+        Integer mandateValidityMonths,
+        BigDecimal mandateMinFee,
+
+        @Pattern(regexp = "disbursement|sanction", message = "Invalid mandate trigger") String mandateTrigger,
+
+        @Pattern(regexp = "Non-exclusive|Exclusive", message = "Invalid mandate exclusivity") String mandateExclusive,
+
+        String mandateText,
+        OffsetDateTime mandateApprovedAt,
+        OffsetDateTime mandateSentAt,
+        OffsetDateTime mandateFwdAt) {
 }
