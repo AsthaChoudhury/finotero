@@ -3,8 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { fmtA, isSettled } from '../types/pipeline';
 import { StatStrip, type StatStripItem } from '../components/shared/StatStrip';
 import { CommonActions } from '../components/shared/CommonActions';
-import type { Application } from '../types/customer';
-import { mockApplications } from '../data/mockData';
+import type { Application } from '../types/deal';
+import { mockApplications, mockDeals, mockDisbursements, lenderNameFor } from '../data/mockData';
 
 interface ProductStat {
   p: string; n: number; live: number; logged: number; sanc: number; disb: number;
@@ -17,26 +17,28 @@ interface ProductStat {
 export const Products: FC = () => {
   const navigate = useNavigate();
   const [apps] = useState<Application[]>(mockApplications);
+  const dealCompanyId = useMemo(() => new Map(mockDeals.map((d) => [d.id, d.companyId])), []);
 
   // Matches prodStats() — one row per product, aggregated from applications.
   const list = useMemo<ProductStat[]>(() => {
     const m: Record<string, ProductStat & { custSet: Set<string>; lendSet: Set<string>; tat: number[] }> = {};
     apps.forEach((a) => {
-      const k = a.product || '—';
+      const k = a.productId || '—';
       const o = m[k] || (m[k] = { p: k, n: 0, live: 0, logged: 0, sanc: 0, disb: 0, won: 0, lost: 0, avg: null, rate: null, custCount: 0, lendCount: 0, custSet: new Set(), lendSet: new Set(), tat: [] });
       o.n++;
       if (!isSettled(a.status)) o.live++;
-      o.logged += a.loggedAmt || 0;
-      o.sanc += a.sanctionedAmt || 0;
-      o.disb += a.disbursements.reduce((s, d) => s + d.amount, 0);
+      o.logged += a.loggedAmount || 0;
+      o.sanc += a.sanctionedAmount || 0;
+      o.disb += mockDisbursements.filter((ds) => ds.applicationId === a.id).reduce((s, ds) => s + ds.amount, 0);
       if (a.status === 'disbursed') o.won++;
       if (['rejected', 'custrej'].includes(a.status)) o.lost++;
       if (a.loginDate && a.outcomeDate) {
         const t = Math.round((new Date(a.outcomeDate).getTime() - new Date(a.loginDate).getTime()) / 86400000);
         if (t >= 0) o.tat.push(t);
       }
-      o.custSet.add(a.customerId);
-      o.lendSet.add(a.lender);
+      const companyId = dealCompanyId.get(a.dealId);
+      if (companyId) o.custSet.add(companyId);
+      o.lendSet.add(lenderNameFor(a.lenderId));
     });
     return Object.values(m).map((o) => ({
       ...o,
@@ -45,7 +47,7 @@ export const Products: FC = () => {
       custCount: o.custSet.size,
       lendCount: o.lendSet.size,
     })).sort((a, b) => b.disb - a.disb || b.sanc - a.sanc || b.n - a.n);
-  }, [apps]);
+  }, [apps, dealCompanyId]);
 
   const tot = list.reduce((s, o) => s + o.logged, 0) || 1;
   const widest = [...list].sort((a, b) => b.custCount - a.custCount)[0];

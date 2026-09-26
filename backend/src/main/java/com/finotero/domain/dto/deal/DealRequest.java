@@ -20,6 +20,11 @@ public record DealRequest(
         UUID assignedToId,
         LocalDate mandateDate,
 
+        @Pattern(regexp = "Due|Under discussion|Applied|Renewed|Dropped",
+                message = "Invalid renewal status") String renewalStatus,
+        @Pattern(regexp = "3day|weekly|fortnight|monthly|off", message = "Invalid cadence") String cadence,
+        OffsetDateTime lastStatusAt,
+
         @Pattern(regexp = "pending|drafted|sent|signed", message = "Invalid mandate status") String mandateStatus,
         BigDecimal mandateFeePct,
         Integer mandateValidityMonths,

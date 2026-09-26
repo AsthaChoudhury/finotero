@@ -1,29 +1,32 @@
 import { useMemo, useState, type FC } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ENTITY_TYPE_LABELS } from '../types/pipeline';
+import { ENTITY_TYPE_LABELS } from '../types/company';
 import { entityChecklist, type DocRecord } from '../types/documents';
 import { DocChips } from '../components/shared/DocChips';
 import { IconChevR, IconChevD, IconRefresh, IconWhatsapp, IconMail, IconCheck, IconSpark, IconDownload } from '../components/icons/icon';
 import { SourcesBar, defaultSources } from '../components/shared/SourcesBar';
 import { DOC_STATES } from '../types/pipeline';
-import { mockCustomers, mockApplications, mockCustomerDocs } from '../data/mockData';
+import { mockCompanies, dealsForCompany, lenderNameFor, mockApplications, mockCompanyDocs } from '../data/mockData';
 import { CommonActions } from '../components/shared/CommonActions';
 
 // TODO: replace with real shared data + `GET/PATCH /api/documents` once the
 // backend exists. Reads the same mock dataset as the other pages.
 export const Documents: FC = () => {
   const navigate = useNavigate();
-  const [docs, setDocs] = useState<Record<string, Record<string, DocRecord>>>(mockCustomerDocs);
+  const [docs, setDocs] = useState<Record<string, Record<string, DocRecord>>>(mockCompanyDocs);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const anySrc = defaultSources.some((s) => s.connected); // TODO: real S.sources[x].on once sources exist
 
-  const rows = useMemo(() => mockCustomers.map((c) => {
+  const rows = useMemo(() => mockCompanies.map((c) => {
     const need = entityChecklist(ENTITY_TYPE_LABELS[c.entityType]);
     const records = docs[c.id] || {};
     const inHand = need.filter((n) => ['received', 'sent'].includes((records[n] || {}).st || 'pending'));
     const pending = need.filter((n) => !['received', 'sent', 'query'].includes((records[n] || {}).st || 'pending'));
     const query = need.filter((n) => (records[n] || {}).st === 'query');
-    const lenders = [...new Set(mockApplications.filter((a) => a.customerId === c.id).map((a) => a.lender))].filter((l) => l !== 'Unassigned');
+    const dealIds = new Set(dealsForCompany(c.id).map((d) => d.id));
+    const lenders = [...new Set(
+      mockApplications.filter((a) => dealIds.has(a.dealId)).map((a) => lenderNameFor(a.lenderId)),
+    )].filter((l) => l !== 'Unassigned');
     return { c, need, records, inHand, pending, query, lenders, fullyDocumented: need.length > 0 && inHand.length === need.length };
   }).filter((r) => !r.fullyDocumented || r.query.length), [docs]);
 
@@ -102,7 +105,7 @@ export const Documents: FC = () => {
                 {open && (
                   <div className="docBody">
                     <div style={{ paddingTop: 11 }}>
-                      <DocChips need={need} records={records} driveLink={c.driveLink || undefined} onSetStatus={(n, s) => setDocStatus(c.id, n, s)} />
+                      <DocChips need={need} records={records} onSetStatus={(n, s) => setDocStatus(c.id, n, s)} />
                     </div>
                     <div style={{ display: 'flex', gap: 10, marginTop: 11, alignItems: 'center', flexWrap: 'wrap' }}>
                       <button className="btn gh" style={{ fontSize: 12, color: 'var(--teal)' }}><IconRefresh />Read new files</button>

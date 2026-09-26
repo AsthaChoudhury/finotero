@@ -136,6 +136,9 @@ public class DealServiceImpl implements DealService {
         deal.setRenewalDate(request.renewalDate());
         deal.setRemarks(request.remarks());
         deal.setMandateDate(request.mandateDate());
+        deal.setRenewalStatus(request.renewalStatus());
+        deal.setCadence(request.cadence() != null ? request.cadence() : "off");
+        deal.setLastStatusAt(request.lastStatusAt());
         deal.setMandateStatus(request.mandateStatus() != null ? request.mandateStatus() : "pending");
         deal.setMandateFeePct(request.mandateFeePct());
         deal.setMandateValidityMonths(request.mandateValidityMonths());
@@ -196,6 +199,9 @@ public class DealServiceImpl implements DealService {
                 deal.getAssignedAt(),
                 deal.getAssignedBy() != null ? deal.getAssignedBy().getId() : null,
                 deal.getMandateDate(),
+                deal.getRenewalStatus(),
+                deal.getCadence(),
+                deal.getLastStatusAt(),
                 deal.getMandateStatus(),
                 deal.getMandateFeePct(),
                 deal.getMandateValidityMonths(),

@@ -32,7 +32,7 @@ export interface Lead {
   assignedTo: string | null;
   nextAt: string | null; // ISO date — follow-up due date
   note: string;
-  customerId: string | null; // set once converted
+  companyId: string | null; // set once converted — was customerId
 }
 
 export interface LeadChangeRequest {

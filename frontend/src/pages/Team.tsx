@@ -1,21 +1,24 @@
 import { useMemo, useState, type FC } from 'react';
 import { fmtA } from '../types/pipeline';
 import type { User } from '../types/team';
-import type { Customer, Application } from '../types/customer';
+import type { Deal, Application } from '../types/deal';
 import { IconPlus } from '../components/icons/icon';
-import { mockCustomers, mockApplications, mockUsers } from '../data/mockData';
+import { mockDeals, mockApplications, mockUsers, companyNameFor, lenderNameFor } from '../data/mockData';
 import { CommonActions } from '../components/shared/CommonActions';
 
 interface AgentStats { custN: number; liveN: number; pipeVal: number; overdue: number; disb: number }
 
-// TODO: replace with real shared data (`GET /api/users`, `GET /api/customers`,
+// Assignment lives on Deal now, not Company (confirmed grain — a company
+// with two concurrent deals can have each one owned by a different agent).
+// "Customers" below means distinct companies among an agent's deals.
+// TODO: replace with real shared data (`GET /api/v1/users`, `GET /api/v1/deals`,
 // `GET /api/applications`) once the backend exists. Empty for now — the
 // current user starts as the one seeded admin, matching a fresh workspace.
 const CURRENT_USER_ID = 'u_owner';
 
 export const Team: FC = () => {
   const [users, setUsers] = useState<User[]>(mockUsers);
-  const [customers] = useState<Customer[]>(mockCustomers);
+  const [deals] = useState<Deal[]>(mockDeals);
   const [apps] = useState<Application[]>(mockApplications);
   const [teamQ, setTeamQ] = useState('');
   const [teamFilt, setTeamFilt] = useState('all');
@@ -24,40 +27,38 @@ export const Team: FC = () => {
   const [newRole, setNewRole] = useState<'agent' | 'admin'>('agent');
 
   const agentUsers = users.filter((u) => u.role === 'agent');
-  const unassignedC = customers.filter((c) => !c.assignedTo).length;
+  const unassignedC = deals.filter((d) => !d.assignedTo).length;
   const isSettled = (status: string) => status === 'disbursed' || ['hold', 'rejected', 'custrej'].includes(status);
   const unassignedA = apps.filter((a) => {
-    const c = customers.find((x) => x.id === a.customerId);
-    return c && !c.assignedTo && !isSettled(a.status);
+    const d = deals.find((x) => x.id === a.dealId);
+    return d && !d.assignedTo && !isSettled(a.status);
   }).length;
 
   const statsFor = (uid: string): AgentStats => {
-    const myApps = apps.filter((a) => {
-      const c = customers.find((x) => x.id === a.customerId);
-      return c?.assignedTo === uid;
-    });
+    const myDeals = deals.filter((d) => d.assignedTo === uid);
+    const dealIds = new Set(myDeals.map((d) => d.id));
+    const myApps = apps.filter((a) => dealIds.has(a.dealId));
     const live = myApps.filter((a) => !isSettled(a.status));
-    const custIds = new Set(customers.filter((c) => c.assignedTo === uid).map((c) => c.id));
     const t0 = new Date().toISOString().slice(0, 10);
-    const overdue = live.filter((a) => a.nextDate && a.nextDate <= t0).length;
-    const pipeVal = live.reduce((s, a) => s + (a.loggedAmt || 0), 0);
+    const overdue = live.filter((a) => a.nextActionDate && a.nextActionDate <= t0).length;
+    const pipeVal = live.reduce((s, a) => s + (a.loggedAmount || 0), 0);
     const disb = myApps.filter((a) => a.status === 'disbursed').length;
-    return { custN: custIds.size, liveN: live.length, pipeVal, overdue, disb };
+    return { custN: new Set(myDeals.map((d) => d.companyId)).size, liveN: live.length, pipeVal, overdue, disb };
   };
 
-  const custRows = useMemo(() => {
+  const dealRows = useMemo(() => {
     const tq = teamQ.trim().toLowerCase();
-    return customers
-      .map((c) => ({ c, live: apps.filter((a) => a.customerId === c.id && !isSettled(a.status)) }))
-      .filter(({ c, live }) => {
-        if (teamFilt === 'unassigned' && c.assignedTo) return false;
+    return deals
+      .map((d) => ({ d, live: apps.filter((a) => a.dealId === d.id && !isSettled(a.status)) }))
+      .filter(({ d, live }) => {
+        if (teamFilt === 'unassigned' && d.assignedTo) return false;
         if (teamFilt === 'active' && !live.length) return false;
-        if (teamFilt.startsWith('u_') && teamFilt !== 'u_owner' && c.assignedTo !== teamFilt) return false;
-        if (tq && !`${c.name} ${c.fi || ''} ${c.product || ''}`.toLowerCase().includes(tq)) return false;
+        if (teamFilt.startsWith('u_') && teamFilt !== 'u_owner' && d.assignedTo !== teamFilt) return false;
+        if (tq && !`${companyNameFor(d.companyId)} ${d.referrer || ''} ${d.productId || ''}`.toLowerCase().includes(tq)) return false;
         return true;
       })
-      .sort((a, b) => (a.c.assignedTo || '\uffff').localeCompare(b.c.assignedTo || '\uffff') || a.c.name.localeCompare(b.c.name));
-  }, [customers, apps, teamQ, teamFilt]);
+      .sort((a, b) => (a.d.assignedTo || '￿').localeCompare(b.d.assignedTo || '￿') || companyNameFor(a.d.companyId).localeCompare(companyNameFor(b.d.companyId)));
+  }, [deals, apps, teamQ, teamFilt]);
 
   const addAgent = () => {
     if (!newName.trim()) return;
@@ -69,7 +70,7 @@ export const Team: FC = () => {
   };
 
   const lendCell = (live: Application[]) => {
-    const ns = live.map((a) => a.lender);
+    const ns = live.map((a) => lenderNameFor(a.lenderId));
     if (!ns.length) return '—';
     const head = ns.slice(0, 3).join(', ');
     return ns.length > 3 ? `${head} +${ns.length - 3}` : head;
@@ -106,7 +107,7 @@ export const Team: FC = () => {
             <div className="panel" style={{ padding: 14, flex: 1, minWidth: 200 }}>
               <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 8 }}>Unassigned</div>
               <div className="kpis" style={{ gap: 8 }}>
-                <div className="kpi" style={{ padding: 8 }}><div className="lbl" style={{ fontSize: 9 }}>Leads</div><div className="v mono" style={{ fontSize: 16 }}>{unassignedC}</div></div>
+                <div className="kpi" style={{ padding: 8 }}><div className="lbl" style={{ fontSize: 9 }}>Deals</div><div className="v mono" style={{ fontSize: 16 }}>{unassignedC}</div></div>
                 <div className="kpi" style={{ padding: 8 }}><div className="lbl" style={{ fontSize: 9 }}>Files</div><div className="v mono" style={{ fontSize: 16 }}>{unassignedA}</div></div>
               </div>
             </div>
@@ -172,17 +173,17 @@ export const Team: FC = () => {
           <div className="panel" style={{ padding: 16 }}>
             <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 4 }}>Assign work</div>
             <div style={{ fontSize: 11, color: 'var(--dim)', marginBottom: 10 }}>
-              One owner per customer. Whoever holds the lead has every right on it — lender files, documents, forwarding, drafts and escalation.
+              One owner per deal. Whoever holds it has every right on that requirement — lender files, documents, forwarding, drafts and escalation.
             </div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10, flexWrap: 'wrap' }}>
               <input placeholder="Find a customer" style={{ fontSize: 12, padding: '4px 8px', minWidth: 170 }} value={teamQ} onChange={(e) => setTeamQ(e.target.value)} />
-              {([['all', `All (${customers.length})`], ['unassigned', `Unassigned (${unassignedC})`], ['active', 'With live files'],
+              {([['all', `All (${deals.length})`], ['unassigned', `Unassigned (${unassignedC})`], ['active', 'With live files'],
               ...agentUsers.map((u) => [u.id, u.name] as [string, string])] as [string, string][]).map(([k, l]) => (
                 <button key={k} className={`btn${teamFilt === k ? ' pri' : ' gh'}`} style={{ fontSize: 11 }} onClick={() => setTeamFilt(k)}>{l}</button>
               ))}
-              <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--dim)' }}>{custRows.length} shown</span>
+              <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--dim)' }}>{dealRows.length} shown</span>
             </div>
-            {custRows.length ? (
+            {dealRows.length ? (
               <div style={{ overflowX: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead>
@@ -193,16 +194,16 @@ export const Team: FC = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {custRows.map(({ c, live }) => (
-                      <tr key={c.id} style={{ borderTop: '1px solid var(--line)' }}>
-                        <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}><button className="lnk">{c.name}</button></td>
+                    {dealRows.map(({ d, live }) => (
+                      <tr key={d.id} style={{ borderTop: '1px solid var(--line)' }}>
+                        <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}><button className="lnk">{companyNameFor(d.companyId)}</button></td>
                         <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}>
-                          <select style={{ fontSize: 12, padding: '3px 6px' }} value={c.assignedTo || ''} onChange={() => { }}>
+                          <select style={{ fontSize: 12, padding: '3px 6px' }} value={d.assignedTo || ''} onChange={() => { }}>
                             <option value="">Unassigned</option>
                             {agentUsers.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
                           </select>
                         </td>
-                        <td style={{ padding: '8px 10px', fontSize: 12, color: 'var(--mut)', whiteSpace: 'nowrap' }}>{c.product || '—'}</td>
+                        <td style={{ padding: '8px 10px', fontSize: 12, color: 'var(--mut)', whiteSpace: 'nowrap' }}>{d.productId || '—'}</td>
                         <td className="mono" style={{ padding: '8px 10px', fontSize: 12 }}>{live.length}</td>
                         <td style={{ padding: '8px 10px', fontSize: 11, color: 'var(--dim)', maxWidth: 280, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{lendCell(live)}</td>
                       </tr>

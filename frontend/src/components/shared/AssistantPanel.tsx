@@ -7,7 +7,9 @@ import {
 } from '../../lib/assistantParsing';
 import { parseInstruction, runIntent } from '../../lib/assistantIntents';
 import { IconX, IconRefresh, IconDownload } from '../icons/icon';
-import type { Customer, Application } from '../../types/customer';
+import type { Company } from '../../types/company';
+import type { Deal, Application, Disbursement } from '../../types/deal';
+import type { Lender } from '../../types/lender';
 import type { DocRecord } from '../../types/documents';
 
 interface LogEntry { html: string; me: boolean }
@@ -15,10 +17,13 @@ interface LogEntry { html: string; me: boolean }
 interface AssistantPanelProps {
   open: boolean;
   onClose: () => void;
-  customers: Customer[];
+  companies: Company[];
+  deals: Deal[];
   applications: Application[];
+  lenders: Lender[];
+  disbursements: Disbursement[];
   meetings: Meeting[];
-  docsByCustomer: Record<string, Record<string, DocRecord>>;
+  docsByCompany: Record<string, Record<string, DocRecord>>;
   onAddMeeting: (m: Meeting) => void;
   onDeleteMeeting: (id: string) => void;
 }
@@ -34,7 +39,7 @@ const todayISO = () => new Date().toISOString().slice(0, 10);
 // where it can be done by hand today — see runIntent() in
 // lib/assistantIntents.ts.
 export const AssistantPanel: FC<AssistantPanelProps> = ({
-  open, onClose, customers, applications, meetings, docsByCustomer, onAddMeeting, onDeleteMeeting,
+  open, onClose, companies, deals, applications, lenders, disbursements, meetings, docsByCompany, onAddMeeting, onDeleteMeeting,
 }) => {
   const navigate = useNavigate();
   const [text, setText] = useState('');
@@ -48,7 +53,10 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
     () => meetings.filter((m) => m.date >= todayISO()).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)),
     [meetings],
   );
-  const suggestions = useMemo<Suggestion[]>(() => (open ? suggestFor(text, customers, applications) : []), [open, text, customers, applications]);
+  const suggestions = useMemo<Suggestion[]>(
+    () => (open ? suggestFor(text, companies, applications, lenders) : []),
+    [open, text, companies, applications, lenders],
+  );
 
   const say = (html: string, me = false) => setLog((prev) => [...prev, { html, me }]);
 
@@ -58,7 +66,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
     say(t, true);
     setText('');
 
-    const p = parseInstruction(t, customers, applications);
+    const p = parseInstruction(t, companies, deals, applications, lenders);
 
     if (p.kind === 'schedule') {
       if (!p.who) { say("I couldn't tell who this is with — mention their name, e.g. \"meet Acme Corp tomorrow 4pm\"."); return; }
@@ -71,11 +79,11 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
     }
 
     if (p.kind === 'unsure') {
-      say('I wasn\u2019t sure if that\u2019s a question or a task. Ask about a customer, e.g. <b>status of Acme Corp</b>, or schedule with <b>meet Acme Corp tomorrow 4pm</b>.');
+      say('I wasn’t sure if that’s a question or a task. Ask about a customer, e.g. <b>status of Acme Corp</b>, or schedule with <b>meet Acme Corp tomorrow 4pm</b>.');
       return;
     }
 
-    const result = runIntent(p, customers, applications, docsByCustomer);
+    const result = runIntent(p, companies, deals, applications, lenders, disbursements, docsByCompany);
     say(result.say);
     if (result.navigateTo && (p.kind === 'nav' || p.kind === 'view' || p.kind === 'openfile' || p.kind === 'newcust')) {
       onClose();

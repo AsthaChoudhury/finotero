@@ -2,11 +2,11 @@ import { useMemo, useState, type FC } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { STAGES, fmtA, isSettled } from '../types/pipeline';
 import { CommonActions } from '../components/shared/CommonActions';
-import { mockApplications, custNameFor } from '../data/mockData';
-import type { Application } from '../types/customer';
+import { mockApplications, companyNameFor, companyIdForDeal, lenderNameFor } from '../data/mockData';
+import type { Application } from '../types/deal';
 
 // TODO: replace with real shared data — Customers/Deals need one data
-// source (`GET /api/applications` with the customer embedded or joined)
+// source (`GET /api/applications` with the company embedded or joined)
 // once the backend exists.
 interface DealApp extends Application {
   customerName: string;
@@ -26,11 +26,13 @@ const MIN_VAL_TABS: [number, string][] = [[0, 'All'], [1, '≥ 1 Cr'], [5, '≥ 
 
 export const Deals: FC = () => {
   const navigate = useNavigate();
-  const [apps, setApps] = useState<DealApp[]>(mockApplications.map((a) => ({ ...a, customerName: custNameFor(a.customerId) })));
+  const [apps, setApps] = useState<DealApp[]>(
+    mockApplications.map((a) => ({ ...a, customerName: companyNameFor(companyIdForDeal(a.dealId)) })),
+  );
   const [minVal, setMinVal] = useState(0);
   const [dragId, setDragId] = useState<string | null>(null);
 
-  const val = (a: DealApp) => Number(a.sanctionedAmt || a.loggedAmt) || 0;
+  const val = (a: DealApp) => Number(a.sanctionedAmount || a.loggedAmount) || 0;
 
   const columns = useMemo(() => cols.map((s) => {
     let list = apps.filter((a) => a.status === s.id && val(a) >= minVal);
@@ -41,6 +43,8 @@ export const Deals: FC = () => {
     return { stage: s, list, tot };
   }), [apps, minVal]);
 
+  // Writes to Application.status — unchanged by the Company/Deal split,
+  // this is the same field name/shape it always was.
   const handleDrop = (stageId: string) => {
     if (dragId) setApps((prev) => prev.map((a) => (a.id === dragId ? { ...a, status: stageId } : a)));
     setDragId(null);
@@ -97,11 +101,11 @@ export const Deals: FC = () => {
                       </div>
                       <div style={{ marginTop: 4 }}>
                         <button className="heroLink" style={{ fontSize: 12, color: 'var(--mut)', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'block' }}>
-                          {a.lender}
+                          {lenderNameFor(a.lenderId)}
                         </button>
                       </div>
                       <div style={{ fontSize: 11, color: 'var(--dim)', marginTop: 2 }}>
-                        {a.product}
+                        {a.productId}
                         {!isSettled(a.status) && age > 7 && <> · <span style={{ color: 'var(--red)' }}>{age}d</span></>}
                       </div>
                     </div>

@@ -29,7 +29,7 @@ const computeStats = (leads: Lead[]): Stats => {
         by,
         due: leads.filter((l) => l.nextAt && l.nextAt <= t).length,
         unassigned: leads.filter((l) => !l.assignedTo).length,
-        converted: leads.filter((l) => l.customerId).length,
+        converted: leads.filter((l) => l.companyId).length,
     };
 };
 
@@ -212,7 +212,7 @@ export const Leads: FC = () => {
                                                 <td className="mono" style={{ padding: '6px 9px' }}>{c('contacted')}</td>
                                                 <td className="mono" style={{ padding: '6px 9px', color: 'var(--amb)' }}>{c('interested')}</td>
                                                 <td className="mono" style={{ padding: '6px 9px', color: 'var(--grn)' }}>{c('qualified')}</td>
-                                                <td className="mono" style={{ padding: '6px 9px', color: 'var(--grn)' }}>{ls.filter((l) => l.customerId).length}</td>
+                                                <td className="mono" style={{ padding: '6px 9px', color: 'var(--grn)' }}>{ls.filter((l) => l.companyId).length}</td>
                                                 <td className="mono" style={{ padding: '6px 9px' }}>{ls.filter((l) => l.nextAt && l.nextAt <= t).length}</td>
                                             </tr>
                                         );
@@ -330,7 +330,7 @@ export const Leads: FC = () => {
                                                             {pendingFor(l.id).length} pending
                                                         </span>
                                                     )}
-                                                    {l.customerId && <span style={{ marginLeft: 6, fontSize: 10, color: 'var(--grn)' }}>customer</span>}
+                                                    {l.companyId && <span style={{ marginLeft: 6, fontSize: 10, color: 'var(--grn)' }}>customer</span>}
                                                     {(l.company || l.title) && (
                                                         <div style={{ fontSize: 11, color: 'var(--dim)' }}>
                                                             {[l.title, l.company, l.city].filter(Boolean).join(' · ')}

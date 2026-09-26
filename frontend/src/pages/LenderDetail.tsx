@@ -7,26 +7,29 @@ import { DocChips } from '../components/shared/DocChips';
 import { LENDER_DOCS, type DocRecord } from '../types/documents';
 import { CommonActions } from '../components/shared/CommonActions';
 import { IconSpark, IconMail, IconChevR, IconChevD, IconSend, IconDrive } from '../components/icons/icon';
-import type { Application } from '../types/customer';
-import { mockLenders, mockApplications, mockLenderDocs, custNameFor } from '../data/mockData';
+import type { Application } from '../types/deal';
+import { mockLenders, mockApplications, mockDeals, mockDisbursements, mockLenderDocs, companyNameFor, lenderNameFor } from '../data/mockData';
 
-// TODO: replace with real shared data (`GET /api/lenders/{name}`,
+// TODO: replace with real shared data (`GET /api/v1/lenders/{name}`,
 // `GET /api/applications?lender=`) once the backend exists.
 export const LenderDetail: FC = () => {
   const { name = '' } = useParams();
   // TODO: wire real editing (setLender + onChange handlers) once this reads
   // from and writes to the backend — inputs are read-only for now.
   const [lender] = useState<Lender>(
-    mockLenders.find((l) => l.name === name) || { name, spoc: '', email: '', agrStatus: 'pending', agrDate: null, agrValidityM: null, payoutPct: null },
+    mockLenders.find((l) => l.name === name) || { id: '', name, spoc: '', email: '', agrStatus: 'pending', agrDate: null, agrValidityM: null, payoutPct: null },
   );
-  const [files] = useState<Application[]>(mockApplications.filter((a) => a.lender === name));
+  const [files] = useState<Application[]>(mockApplications.filter((a) => lenderNameFor(a.lenderId) === name));
   const [docs, setDocs] = useState<Record<string, DocRecord>>(mockLenderDocs[name] || {});
   const [agrOpen, setAgrOpen] = useState(false);
 
+  const dealCompanyId = new Map(mockDeals.map((d) => [d.id, d.companyId]));
+  const tranchesFor = (appId: string) => mockDisbursements.filter((ds) => ds.applicationId === appId);
+
   const live = files.filter((a) => !['disbursed', 'rejected', 'custrej'].includes(a.status));
-  const disb = files.reduce((s, a) => s + a.disbursements.reduce((x, d) => x + d.amount, 0), 0);
-  const sanc = files.reduce((s, a) => s + (a.sanctionedAmt || 0), 0);
-  const logged = files.reduce((s, a) => s + (a.loggedAmt || 0), 0);
+  const disb = files.reduce((s, a) => s + tranchesFor(a.id).reduce((x, d) => x + d.amount, 0), 0);
+  const sanc = files.reduce((s, a) => s + (a.sanctionedAmount || 0), 0);
+  const logged = files.reduce((s, a) => s + (a.loggedAmount || 0), 0);
   const tats = files.filter((a) => a.loginDate && a.outcomeDate).map((a) => Math.round((new Date(a.outcomeDate!).getTime() - new Date(a.loginDate!).getTime()) / 86400000));
   const tat = tats.length ? Math.round(tats.reduce((x, y) => x + y, 0) / tats.length) : null;
   const won = files.filter((a) => a.status === 'disbursed').length;
@@ -84,19 +87,22 @@ export const LenderDetail: FC = () => {
                         </tr>
                       </thead>
                       <tbody>
-                        {files.map((a) => (
-                          <tr key={a.id}>
-                            <td style={{ fontWeight: 500 }}><button className="heroLink">{custNameFor(a.customerId)}</button></td>
-                            <td>{a.product}</td>
-                            <td>{a.status}</td>
-                            <td className="mono" style={{ textAlign: 'right' }}>{fmtA(a.loggedAmt)}</td>
-                            <td className="mono" style={{ textAlign: 'right' }}>{fmtA(a.sanctionedAmt)}</td>
-                            <td>{fmtD(a.loginDate)}</td>
-                            <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                              <button className="gearbtn" title={`Email documents to ${name}`} aria-label={`Email documents to ${name}`}><IconMail /></button>
-                            </td>
-                          </tr>
-                        ))}
+                        {files.map((a) => {
+                          const companyId = dealCompanyId.get(a.dealId);
+                          return (
+                            <tr key={a.id}>
+                              <td style={{ fontWeight: 500 }}><button className="heroLink">{companyId ? companyNameFor(companyId) : '—'}</button></td>
+                              <td>{a.productId}</td>
+                              <td>{a.status}</td>
+                              <td className="mono" style={{ textAlign: 'right' }}>{fmtA(a.loggedAmount)}</td>
+                              <td className="mono" style={{ textAlign: 'right' }}>{fmtA(a.sanctionedAmount)}</td>
+                              <td>{fmtD(a.loginDate)}</td>
+                              <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                <button className="gearbtn" title={`Email documents to ${name}`} aria-label={`Email documents to ${name}`}><IconMail /></button>
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>

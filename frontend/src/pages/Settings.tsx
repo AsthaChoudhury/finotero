@@ -6,7 +6,7 @@ import { SourcesBar, defaultSources } from '../components/shared/SourcesBar';
 import { IconDownload, IconRefresh, IconPlus, IconX } from '../components/icons/icon';
 import { exportBookCsv } from '../lib/exportCsv';
 import { showToast } from '../components/shared/Toast';
-import { mockCustomers, mockApplications, mockCustomerDocs } from '../data/mockData';
+import { mockCompanies, mockDeals, mockApplications, mockLenders, mockDisbursements, mockCompanyDocs } from '../data/mockData';
 import { CommonActions } from '../components/shared/CommonActions';
 
 // TODO: replace with real workspace settings (`GET/PATCH /api/settings`)
@@ -134,7 +134,7 @@ export const Settings: FC = () => {
                   className="btn pri"
                   onClick={() => {
                     // TODO: use real shared/live data once the backend exists.
-                    const n = exportBookCsv(mockCustomers, mockApplications, mockCustomerDocs);
+                    const n = exportBookCsv(mockCompanies, mockDeals, mockApplications, mockLenders, mockDisbursements, mockCompanyDocs);
                     showToast(`Exported ${n} row${n === 1 ? '' : 's'} to CSV`);
                   }}
                 >

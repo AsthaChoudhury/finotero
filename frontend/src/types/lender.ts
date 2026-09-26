@@ -15,10 +15,15 @@ export const ast = (id: string | null | undefined): AgreementStatus =>
   LAGR_ST.find((m) => m.id === (id || 'pending')) || LAGR_ST[0];
 
 export interface Lender {
+  id: string;
   name: string;
   spoc: string;
   email: string;
-  agrStatus: string; // one of LAGR_ST ids
+  agrStatus: string; // one of LAGR_ST ids — matches the backend's
+  // lenders.agreement_status exactly (V10__lender_agreement_status_vocab.sql
+  // moved it off its old DRAFT/SENT/APPROVED/LIVE/EXPIRED vocabulary onto
+  // these same ids). No LenderController exists yet, so nothing reads or
+  // writes this from a real API yet either way.
   agrDate: string | null;
   agrValidityM: number | null;
   payoutPct: number | null;

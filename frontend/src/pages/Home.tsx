@@ -14,15 +14,15 @@ import { CommonActions } from '../components/shared/CommonActions';
 // Spring Boot endpoint exists. Real-zero state, not fabricated numbers —
 // matches what a brand-new workspace with no data would actually show.
 interface WaitingItem {
-  appId: string; customerId: string; customerName: string; lender: string; status: string;
+  appId: string; companyId: string; customerName: string; lender: string; status: string;
   outcomeDate: string | null; ageDays: number | null; value: number;
 }
 interface NeedsItem {
-  appId: string; customerId: string; customerName: string; lender: string; status: string;
+  appId: string; companyId: string; customerName: string; lender: string; status: string;
   nextAction: string; kind: 'due' | 'quiet'; daysUntilOrQuiet: number;
 }
-interface ClosingItem { appId: string; customerId: string; customerName: string; lender: string; status: string; value: number }
-interface RenewalItem { customerId: string; customerName: string; lender: string; renewalStatus: string; daysUntil: number }
+interface ClosingItem { appId: string; companyId: string; customerName: string; lender: string; status: string; value: number }
+interface RenewalItem { companyId: string; customerName: string; lender: string; renewalStatus: string; daysUntil: number }
 interface ScheduleItem { id: string; date: string; time: string; title: string; note: string; daysUntil: number }
 
 interface KpiMonth { loginsM: number; loginsLM: number; sancM: number; sancLM: number; disbLM: number; winRate: number; wonCount: number; lostCount: number; medianTatDays: number | null }
@@ -249,7 +249,7 @@ export const Home: FC = () => {
               <Panel title="Renewals inside 90 days">
                 {d.renewals.length ? d.renewals.slice(0, 4).map((r) => (
                   <ListItem
-                    key={r.customerId}
+                    key={r.companyId}
                     title={r.customerName}
                     sub={`${r.lender || 'no lender on file'} · ${r.renewalStatus || 'Due'}`}
                     trailing={<span className="mono" style={{ fontSize: 11, color: r.daysUntil < 0 ? 'var(--red)' : r.daysUntil <= 30 ? 'var(--gold)' : 'var(--mut)' }}>{r.daysUntil < 0 ? `${-r.daysUntil}d over` : `${r.daysUntil}d`}</span>}

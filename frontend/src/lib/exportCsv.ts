@@ -1,10 +1,16 @@
 // Ported from exportCsv() in the HTML — same columns, same CSV-with-BOM
 // approach (not a real .xlsx; Excel opens a BOM'd CSV fine, which is all
 // the original ever did despite the button saying "Export Excel").
-import type { Customer, Application } from '../types/customer';
+//
+// Grain is now one row per Application, with Company (identity) and Deal
+// (requirement/mandate) columns repeated per row — documents are company-
+// level (they don't repeat per deal), everything else is deal-level.
+import type { Company } from '../types/company';
+import type { Deal, Application, Disbursement } from '../types/deal';
+import type { Lender } from '../types/lender';
 import { MANDATE_ST } from '../types/pipeline';
 import { entityChecklist } from '../types/documents';
-import { ENTITY_TYPE_LABELS } from '../types/pipeline';
+import { ENTITY_TYPE_LABELS } from '../types/company';
 import type { DocRecord } from '../types/documents';
 
 const HEAD = [
@@ -19,8 +25,8 @@ const HEAD = [
 // Columns that get written as bare numbers, not quoted strings.
 const NUM_COLS = new Set([2, 11, 12, 13, 14, 18, 26, 28, 29, 30]);
 
-const ageOf = (a: Application, c?: Customer): number | '' => {
-  const ref = a.stageAt || a.loginDate || c?.createdAt;
+const ageOf = (a: Application, d?: Deal): number | '' => {
+  const ref = a.stageAt || a.loginDate || d?.createdAt;
   return ref ? Math.round((Date.now() - new Date(ref).getTime()) / 86400000) : '';
 };
 
@@ -32,55 +38,75 @@ const cell = (v: unknown, i: number): string => {
 };
 
 export function exportBookCsv(
-  customers: Customer[],
+  companies: Company[],
+  deals: Deal[],
   applications: Application[],
-  docsByCustomer: Record<string, Record<string, DocRecord>>,
+  lenders: Lender[],
+  disbursements: Disbursement[],
+  docsByCompany: Record<string, Record<string, DocRecord>>,
   query = '',
 ): number {
   const q = query.trim().toLowerCase();
-  const filtered = q
-    ? applications.filter((a) => customers.find((c) => c.id === a.customerId)?.name.toLowerCase().includes(q))
-    : applications;
-  const shownC = new Set(filtered.map((a) => a.customerId));
+  const companyById = new Map(companies.map((c) => [c.id, c]));
+  const dealById = new Map(deals.map((d) => [d.id, d]));
+  const lenderNameById = new Map(lenders.map((l) => [l.id, l.name]));
+  const lenderNameFor = (id: string | null) => (id ? lenderNameById.get(id) : undefined) || 'Unassigned';
 
-  const docStats = (c: Customer) => {
+  const dealCompany = (d: Deal) => companyById.get(d.companyId);
+
+  const filtered = q
+    ? applications.filter((a) => {
+      const d = dealById.get(a.dealId);
+      const c = d && dealCompany(d);
+      return c?.name.toLowerCase().includes(q);
+    })
+    : applications;
+  const shownDeals = new Set(filtered.map((a) => a.dealId));
+
+  const docStats = (c: Company) => {
     const need = entityChecklist(ENTITY_TYPE_LABELS[c.entityType]);
-    const records = docsByCustomer[c.id] || {};
+    const records = docsByCompany[c.id] || {};
     const inHand = need.filter((n) => ['received', 'sent'].includes((records[n] || {}).st || 'pending'));
     const query = need.filter((n) => (records[n] || {}).st === 'query');
     return { need, inHand, query };
   };
 
-  const cRow = (c: Customer) => [c.name, c.fi, c.amt, c.product, c.referredBy, c.email, c.phone];
-  const cTail = (c: Customer) => {
+  const cRow = (c: Company, d: Deal) => [
+    c.name, d.existingLenderId ? lenderNameFor(d.existingLenderId) : '', d.amountRequested, d.productId,
+    d.referrer, c.contactEmail, c.contactPhone,
+  ];
+  const cTail = (c: Company, d: Deal) => {
     const ds = docStats(c);
-    const mand = MANDATE_ST.find((m) => m.id === c.mandateStatus) || MANDATE_ST[0];
-    return [c.remarks, c.renewalDate, c.renewalStatus, mand.n, c.mandateFeePct, c.mandateDate,
-      ds.inHand.length, ds.need.length, ds.query.length, c.driveLink];
+    const mand = MANDATE_ST.find((m) => m.id === d.mandateStatus) || MANDATE_ST[0];
+    return [d.remarks, d.renewalDate, d.renewalStatus, mand.n, d.mandateFeePct, d.mandateDate,
+      ds.inHand.length, ds.need.length, ds.query.length, d.driveFolderUrl];
   };
 
   const rows: unknown[][] = [];
   filtered.forEach((a) => {
-    const c = customers.find((x) => x.id === a.customerId);
-    if (!c) return;
-    const trs = a.disbursements.filter((x) => x.amount || x.date);
+    const d = dealById.get(a.dealId);
+    const c = d && dealCompany(d);
+    if (!d || !c) return;
+    const trs = disbursements.filter((x) => x.applicationId === a.id && (x.amount || x.date));
     const disb = trs.reduce((s, x) => s + (x.amount || 0), 0);
     const last = [...trs].sort((x, y) => String(y.date).localeCompare(String(x.date)))[0];
     const tat = a.loginDate && a.outcomeDate ? Math.round((new Date(a.outcomeDate).getTime() - new Date(a.loginDate).getTime()) / 86400000) : '';
     rows.push([
-      ...cRow(c), a.lender, a.product, a.status, a.loginDate, ageOf(a, c) ?? '',
-      a.loggedAmt, a.sanctionedAmt, disb || '', last?.date || '', last?.utr || '', a.outcomeDate, tat,
-      a.nextAction, a.nextDate, a.remarksLender, ...cTail(c),
+      ...cRow(c, d), lenderNameFor(a.lenderId), a.productId, a.status, a.loginDate, ageOf(a, d) ?? '',
+      a.loggedAmount, a.sanctionedAmount, disb || '', last?.date || '', last?.reference || '', a.outcomeDate, tat,
+      a.nextAction, a.nextActionDate, a.lenderRemarks, ...cTail(c, d),
     ]);
   });
 
-  // Customers with no lender file yet would otherwise vanish from the export.
-  customers.filter((c) => !applications.some((a) => a.customerId === c.id) && (!q || !shownC.size || shownC.has(c.id))).forEach((c) => {
+  // Deals with no lender file yet would otherwise vanish from the export.
+  deals.filter((d) => !applications.some((a) => a.dealId === d.id) && (!q || !shownDeals.size || shownDeals.has(d.id))).forEach((d) => {
+    const c = dealCompany(d);
+    if (!c) return;
     if (q && !c.name.toLowerCase().includes(q)) return;
-    rows.push([...cRow(c), '', '', 'No lender logged', '', '', '', '', '', '', '', '', '', '', '', '', ...cTail(c)]);
+    rows.push([...cRow(c, d), '', '', 'No lender logged', '', '', '', '', '', '', '', '', '', '', '', '', ...cTail(c, d)]);
   });
 
-  const csv = '\ufeff' + [HEAD, ...rows].map((r) => r.map(cell).join(',')).join('\r\n');
+  const csv = '﻿' + [HEAD, ...rows].map((r) => r.map(cell).join(',')).join('\r\n');
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
   const el = document.createElement('a');
   el.href = url;

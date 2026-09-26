@@ -1,12 +1,21 @@
 // Ported from parseWhen()/fuzzyFind()/fuzzyFindBoth()/gcalLink()/icsFor().
 // Real date-phrase and entity parsing, not a stub — same regex/weekday/
-// month logic as the original.
-import type { Customer, Application } from '../types/customer';
+// month logic as the original. 'cust' entities are Company-grained now;
+// lender names are resolved via the Lender[] list since Application only
+// carries lenderId.
+import type { Company } from '../types/company';
+import type { Deal, Application } from '../types/deal';
+import type { Lender } from '../types/lender';
 import { searchEntities, type EntityHit } from './fuzzySearch';
 
 const WD = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const d2s = (d: Date) => d.toISOString().slice(0, 10);
+
+const lenderNamesFor = (applications: Application[], lenders: Lender[]): string[] => {
+  const byId = new Map(lenders.map((l) => [l.id, l.name]));
+  return [...new Set(applications.map((a) => (a.lenderId && byId.get(a.lenderId)) || 'Unassigned'))].filter((l) => l !== 'Unassigned');
+};
 
 export interface WhenResult { date: string; time: string }
 
@@ -62,19 +71,18 @@ export function parseWhen(txt: string): WhenResult | null {
   return { date, time: time || '10:00' };
 }
 
-// Best single customer/lender mentioned in the sentence — typo tolerant.
-export function fuzzyFind(txt: string, customers: Customer[], applications: Application[]): EntityHit | null {
+// Best single company/lender mentioned in the sentence — typo tolerant.
+export function fuzzyFind(txt: string, companies: Company[], deals: Deal[], applications: Application[], lenders: Lender[]): EntityHit | null {
   const t = (txt || '').toLowerCase();
   let best: EntityHit | null = null;
-  customers.forEach((c) => {
+  companies.forEach((c) => {
     const n = c.name.toLowerCase();
     if (n.length > 2 && t.includes(n.slice(0, Math.min(n.length, 18)))) {
       const sc = 100 + n.length;
       if (!best || sc > best.score) best = { type: 'cust', id: c.id, label: c.name, score: sc };
     }
   });
-  const lenders = [...new Set(applications.map((a) => a.lender))].filter((l) => l !== 'Unassigned');
-  lenders.forEach((l) => {
+  lenderNamesFor(applications, lenders).forEach((l) => {
     const n = l.toLowerCase();
     if (n.length > 2 && t.includes(n)) {
       const sc = 100 + n.length + 0.5;
@@ -82,24 +90,25 @@ export function fuzzyFind(txt: string, customers: Customer[], applications: Appl
     }
   });
   if (best) return best;
-  const e = searchEntities(t, customers, applications, 1)[0];
+  const e = searchEntities(t, companies, deals, applications, lenders, 1)[0];
   return e && e.score > 0.55 ? e : null;
 }
 
-// The best customer AND the best lender mentioned, independently — lets
+// The best company AND the best lender mentioned, independently — lets
 // "ICICI Acme Corp" resolve to both at once.
-export function fuzzyFindBoth(txt: string, customers: Customer[], applications: Application[]): { cust: EntityHit | null; lender: EntityHit | null } {
+export function fuzzyFindBoth(
+  txt: string, companies: Company[], applications: Application[], lenders: Lender[],
+): { cust: EntityHit | null; lender: EntityHit | null } {
   const t = (txt || '').toLowerCase();
   let cust: EntityHit | null = null, lender: EntityHit | null = null;
-  customers.forEach((c) => {
+  companies.forEach((c) => {
     const n = c.name.toLowerCase();
     if (n.length > 2 && t.includes(n.slice(0, Math.min(n.length, 18)))) {
       const sc = 100 + n.length;
       if (!cust || sc > cust.score) cust = { type: 'cust', id: c.id, label: c.name, score: sc };
     }
   });
-  const lenders = [...new Set(applications.map((a) => a.lender))].filter((l) => l !== 'Unassigned');
-  lenders.forEach((l) => {
+  lenderNamesFor(applications, lenders).forEach((l) => {
     const n = l.toLowerCase();
     if (n.length > 2 && t.includes(n)) {
       const sc = 100 + n.length;
@@ -134,12 +143,12 @@ export function gcalLink(m: Meeting): string {
 }
 
 // suggestFor() — autocomplete chips under the assistant input: blank-state
-// starters, then customer/lender name completion on the last word typed,
+// starters, then company/lender name completion on the last word typed,
 // then contextual follow-ups (a time, a lender, a stage) depending on the
 // verb at the start of the line.
 export interface Suggestion { label: string; value: string; hint: string }
 
-export function suggestFor(txt: string, customers: Customer[], applications: Application[]): Suggestion[] {
+export function suggestFor(txt: string, companies: Company[], applications: Application[], lenders: Lender[]): Suggestion[] {
   const t = txt.trim().toLowerCase();
   const out: Suggestion[] = [];
   if (!t) {
@@ -156,11 +165,11 @@ export function suggestFor(txt: string, customers: Customer[], applications: App
 
   const words = t.split(/\s+/);
   const last = words[words.length - 1];
-  const lenderNames = [...new Set(applications.map((a) => a.lender))].filter((l) => l !== 'Unassigned');
+  const lenderNames = lenderNamesFor(applications, lenders);
 
   if (last.length > 1) {
     const custStarts: string[] = [], custIncl: string[] = [];
-    customers.forEach((c) => {
+    companies.forEach((c) => {
       const nl = c.name.toLowerCase();
       if (nl.startsWith(last)) custStarts.push(c.name); else if (nl.includes(last)) custIncl.push(c.name);
     });

@@ -12,7 +12,7 @@ export const Reminders: FC = () => {
   const [win, setWin] = useState('now');
   const [kind, setKind] = useState('');
   const [sel, setSel] = useState<Record<string, boolean>>({});
-  const pushDays = 3; // TODO: from workspace settings (S.remPushDays)
+  const pushDays: number = 3; // TODO: from workspace settings (S.remPushDays)
 
   const days = (REM_WIN.find((w) => w[0] === win) || REM_WIN[0])[2];
   const inWin = (r: Reminder) => (r.due ? (r.late ?? 999) <= days : win === 'all');

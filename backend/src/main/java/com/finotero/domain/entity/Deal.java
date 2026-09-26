@@ -63,6 +63,17 @@ public class Deal {
     @Column(name = "mandate_date")
     private LocalDate mandateDate;
 
+    // one of REN_ST (types/pipeline.ts) — 'Due' | 'Under discussion' | 'Applied' | 'Renewed' | 'Dropped'
+    @Column(name = "renewal_status")
+    private String renewalStatus;
+
+    // one of CADENCE ids (types/pipeline.ts) — '3day' | 'weekly' | 'fortnight' | 'monthly' | 'off'
+    @Column(name = "cadence", nullable = false)
+    private String cadence = "off";
+
+    @Column(name = "last_status_at")
+    private OffsetDateTime lastStatusAt;
+
     // Mirrors the lender-side agreement workflow (Lender.agreementStatus/
     // agreementText/agreementDate/agreementValidUntil/approvedAt/sentAt/
     // liveAt) — same shape of thing, other side of the relationship.
@@ -243,6 +254,30 @@ public class Deal {
 
     public void setMandateDate(LocalDate mandateDate) {
         this.mandateDate = mandateDate;
+    }
+
+    public String getRenewalStatus() {
+        return renewalStatus;
+    }
+
+    public void setRenewalStatus(String renewalStatus) {
+        this.renewalStatus = renewalStatus;
+    }
+
+    public String getCadence() {
+        return cadence;
+    }
+
+    public void setCadence(String cadence) {
+        this.cadence = cadence;
+    }
+
+    public OffsetDateTime getLastStatusAt() {
+        return lastStatusAt;
+    }
+
+    public void setLastStatusAt(OffsetDateTime lastStatusAt) {
+        this.lastStatusAt = lastStatusAt;
     }
 
     public String getMandateStatus() {

@@ -4,37 +4,41 @@ import { fmtA, fmtD, STAGES, PARKED, isSettled } from '../types/pipeline';
 import { StatStrip, type StatStripItem } from '../components/shared/StatStrip';
 import { ListItem } from '../components/shared/ListItem';
 import { CommonActions } from '../components/shared/CommonActions';
-import type { Application } from '../types/customer';
-import { mockApplications } from '../data/mockData';
+import type { Application } from '../types/deal';
+import { mockApplications, mockDeals, mockDisbursements, lenderNameFor } from '../data/mockData';
 
 // TODO: replace with real shared applications data once the backend exists.
 export const ProductDetail: FC = () => {
   const { name = '' } = useParams();
   const [apps] = useState<Application[]>(mockApplications);
-  const files = useMemo(() => apps.filter((a) => (a.product || '—') === name), [apps, name]);
+  const files = useMemo(() => apps.filter((a) => (a.productId || '—') === name), [apps, name]);
+  const dealCompanyId = useMemo(() => new Map(mockDeals.map((d) => [d.id, d.companyId])), []);
+  const tranchesFor = (appId: string) => mockDisbursements.filter((ds) => ds.applicationId === appId);
 
   const o = useMemo(() => {
     let n = 0, live = 0, logged = 0, sanc = 0, disb = 0, won = 0, lost = 0;
     const cust = new Set<string>(); const tat: number[] = [];
     files.forEach((a) => {
       n++; if (!isSettled(a.status)) live++;
-      logged += a.loggedAmt || 0; sanc += a.sanctionedAmt || 0;
-      disb += a.disbursements.reduce((s, d) => s + d.amount, 0);
+      logged += a.loggedAmount || 0; sanc += a.sanctionedAmount || 0;
+      disb += tranchesFor(a.id).reduce((s, d) => s + d.amount, 0);
       if (a.status === 'disbursed') won++;
       if (['rejected', 'custrej'].includes(a.status)) lost++;
       if (a.loginDate && a.outcomeDate) tat.push(Math.round((new Date(a.outcomeDate).getTime() - new Date(a.loginDate).getTime()) / 86400000));
-      cust.add(a.customerId);
+      const companyId = dealCompanyId.get(a.dealId);
+      if (companyId) cust.add(companyId);
     });
     const avg = tat.length ? Math.round(tat.reduce((x, y) => x + y, 0) / tat.length) : null;
     const rate = won + lost ? Math.round((won / (won + lost)) * 100) : null;
     return { n, live, logged, sanc, disb, won, lost, avg, rate, custCount: cust.size };
-  }, [files]);
+  }, [files, dealCompanyId]);
 
   const topLenders = useMemo(() => {
     const m: Record<string, { n: number; disb: number; won: number; lost: number }> = {};
     files.forEach((a) => {
-      const z = m[a.lender] || (m[a.lender] = { n: 0, disb: 0, won: 0, lost: 0 });
-      z.n++; z.disb += a.disbursements.reduce((s, d) => s + d.amount, 0);
+      const name = lenderNameFor(a.lenderId);
+      const z = m[name] || (m[name] = { n: 0, disb: 0, won: 0, lost: 0 });
+      z.n++; z.disb += tranchesFor(a.id).reduce((s, d) => s + d.amount, 0);
       if (a.status === 'disbursed') z.won++;
       if (['rejected', 'custrej'].includes(a.status)) z.lost++;
     });
@@ -78,11 +82,11 @@ export const ProductDetail: FC = () => {
                 <table style={{ minWidth: 480 }}>
                   <thead><tr><th>Lender</th><th>Stage</th><th style={{ textAlign: 'right' }}>Sanctioned</th><th>Login</th></tr></thead>
                   <tbody>
-                    {[...files].sort((a, b) => (b.sanctionedAmt || b.loggedAmt || 0) - (a.sanctionedAmt || a.loggedAmt || 0)).map((a) => (
+                    {[...files].sort((a, b) => (b.sanctionedAmount || b.loggedAmount || 0) - (a.sanctionedAmount || a.loggedAmount || 0)).map((a) => (
                       <tr key={a.id}>
-                        <td style={{ fontWeight: 500 }}><button className="heroLink">{a.lender}</button></td>
+                        <td style={{ fontWeight: 500 }}><button className="heroLink">{lenderNameFor(a.lenderId)}</button></td>
                         <td>{a.status}</td>
-                        <td className="mono" style={{ textAlign: 'right' }}>{fmtA(a.sanctionedAmt)}</td>
+                        <td className="mono" style={{ textAlign: 'right' }}>{fmtA(a.sanctionedAmount)}</td>
                         <td>{fmtD(a.loginDate)}</td>
                       </tr>
                     ))}

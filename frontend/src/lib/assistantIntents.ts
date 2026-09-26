@@ -2,14 +2,21 @@
 // classifier. runIntent() is new: it executes what's genuinely actionable
 // against the props this app's pages already expose (reads, navigation,
 // export), and gives an honest "not wired up yet, here's where to do it"
-// answer for anything that would need a write to shared customer/
+// answer for anything that would need a write to shared company/deal/
 // application state that doesn't exist (every page still holds its own
 // local copy — same limitation flagged since the Deals pass).
-import type { Customer, Application } from '../types/customer';
+//
+// 'who' is Company-grained (EntityHit.id = companyId) — a company can now
+// have several deals, so anywhere the old code assumed one product/amount
+// per customer, this degrades gracefully (shows it only when the company
+// has exactly one deal) rather than fabricating a value.
+import type { Company } from '../types/company';
+import type { Deal, Application, Disbursement } from '../types/deal';
+import type { Lender } from '../types/lender';
 import { fuzzyFind, fuzzyFindBoth, parseWhen, type WhenResult } from './assistantParsing';
 import type { EntityHit } from './fuzzySearch';
 import { entityChecklist } from '../types/documents';
-import { ENTITY_TYPE_LABELS } from '../types/pipeline';
+import { ENTITY_TYPE_LABELS } from '../types/company';
 import type { DocRecord } from '../types/documents';
 import { exportBookCsv } from './exportCsv';
 
@@ -57,11 +64,14 @@ const STW: [RegExp, string, string][] = [
   [/meeting/, 'meeting', 'Meeting Pending'],
 ];
 
-export function parseInstruction(txt: string, customers: Customer[], applications: Application[]): Instruction {
+export function parseInstruction(
+  txt: string, companies: Company[], deals: Deal[], applications: Application[], lenders: Lender[],
+): Instruction {
   const t = txt.trim();
   const low = t.toLowerCase();
-  const ff = (s: string) => fuzzyFind(s, customers, applications);
-  const lenderNames = [...new Set(applications.map((a) => a.lender))].filter((l) => l !== 'Unassigned');
+  const ff = (s: string) => fuzzyFind(s, companies, deals, applications, lenders);
+  const lenderNameById = new Map(lenders.map((l) => [l.id, l.name]));
+  const lenderNames = [...new Set(applications.map((a) => (a.lenderId && lenderNameById.get(a.lenderId)) || 'Unassigned'))].filter((l) => l !== 'Unassigned');
 
   if (/^(whatsapp|wa|message|msg|text|email|mail)\b/.test(low)) {
     const ch = /^(email|mail)/.test(low) ? 'email' : 'wa';
@@ -120,11 +130,12 @@ export function parseInstruction(txt: string, customers: Customer[], application
     if (nav) return { kind: 'view', view: nav[1], label: nav[0] };
   }
   {
-    const both = fuzzyFindBoth(low, customers, applications);
+    const both = fuzzyFindBoth(low, companies, applications, lenders);
     if (both.cust && both.lender) {
+      const dealIds = new Set(deals.filter((d) => d.companyId === both.cust!.id).map((d) => d.id));
       return {
         kind: 'openfile', cust: both.cust, lender: both.lender,
-        app: applications.find((a) => a.customerId === both.cust!.id && a.lender === both.lender!.name),
+        app: applications.find((a) => dealIds.has(a.dealId) && (a.lenderId && lenderNameById.get(a.lenderId)) === both.lender!.label),
       };
     }
   }
@@ -144,27 +155,40 @@ export interface IntentResult { say: string; navigateTo?: string }
 // honest answer plus a link to where you can actually do it by hand.
 export function runIntent(
   p: Instruction,
-  customers: Customer[],
+  companies: Company[],
+  deals: Deal[],
   applications: Application[],
-  docsByCustomer: Record<string, Record<string, DocRecord>>,
+  lenders: Lender[],
+  disbursements: Disbursement[],
+  docsByCompany: Record<string, Record<string, DocRecord>>,
 ): IntentResult {
-  const custOf = (who: EntityHit | null) => (who && who.type === 'cust' ? customers.find((c) => c.id === who.id) : undefined);
+  const companyOf = (who: EntityHit | null) => (who && who.type === 'cust' ? companies.find((c) => c.id === who.id) : undefined);
+  const dealsOf = (companyId: string) => deals.filter((d) => d.companyId === companyId);
+  const appsOf = (companyId: string) => {
+    const ids = new Set(dealsOf(companyId).map((d) => d.id));
+    return applications.filter((a) => ids.has(a.dealId));
+  };
+  const lenderNameById = new Map(lenders.map((l) => [l.id, l.name]));
+  const lenderNameFor = (id: string | null) => (id && lenderNameById.get(id)) || 'Unassigned';
 
   switch (p.kind) {
     case 'status': {
-      const c = custOf(p.who);
+      const c = companyOf(p.who);
       if (!c) return { say: "I couldn't tell which customer — mention their name, e.g. \"status of Acme Corp\"." };
-      const live = applications.filter((a) => a.customerId === c.id && !isSettled(a.status));
+      const cDeals = dealsOf(c.id);
+      const live = appsOf(c.id).filter((a) => !isSettled(a.status));
       const body = live.length
-        ? live.slice(0, 10).map((a) => `• ${a.lender} — ${a.status}${a.sanctionedAmt ? ` (₹${a.sanctionedAmt} Cr)` : ''}`).join('<br>')
+        ? live.slice(0, 10).map((a) => `• ${lenderNameFor(a.lenderId)} — ${a.status}${a.sanctionedAmount ? ` (₹${a.sanctionedAmount} Cr)` : ''}`).join('<br>')
         : 'No live lender files right now.';
-      return { say: `<b>${c.name}</b> — ${c.product || 'facility'}${c.amt ? ` · ₹${c.amt} Cr` : ''}:<div style="margin-top:8px;line-height:1.8;font-size:12px">${body}</div>`, navigateTo: `/customers/${c.id}` };
+      const single = cDeals.length === 1 ? cDeals[0] : undefined;
+      const headline = single ? `${single.productId || 'facility'}${single.amountRequested ? ` · ₹${single.amountRequested} Cr` : ''}` : `${cDeals.length} deals`;
+      return { say: `<b>${c.name}</b> — ${headline}:<div style="margin-top:8px;line-height:1.8;font-size:12px">${body}</div>`, navigateTo: `/customers/${c.id}` };
     }
     case 'pending': {
-      const c = custOf(p.who);
+      const c = companyOf(p.who);
       if (!c) return { say: "I couldn't tell which customer — mention their name, e.g. \"documents pending for Acme Corp\"." };
       const need = entityChecklist(ENTITY_TYPE_LABELS[c.entityType]);
-      const records = docsByCustomer[c.id] || {};
+      const records = docsByCompany[c.id] || {};
       const inHand = need.filter((n) => ['received', 'sent'].includes((records[n] || {}).st || 'pending'));
       const items = need.filter((n) => (records[n] || {}).st !== 'received' && (records[n] || {}).st !== 'sent');
       return {
@@ -176,12 +200,13 @@ export function runIntent(
       const q = p.q;
       const sanct = applications.filter((a) => ['sanction', 'ts', 'disbpend', 'disbursed'].includes(a.status));
       const logged = applications.filter((a) => a.loginDate);
-      const disbMTD = applications.reduce((s, a) => s + a.disbursements.filter((d) => d.date?.slice(0, 7) === new Date().toISOString().slice(0, 7)).reduce((x, d) => x + d.amount, 0), 0);
-      const disbFY = applications.reduce((s, a) => s + a.disbursements.reduce((x, d) => x + d.amount, 0), 0);
+      const thisMonth = new Date().toISOString().slice(0, 7);
+      const disbMTD = disbursements.filter((d) => d.date?.slice(0, 7) === thisMonth).reduce((s, d) => s + d.amount, 0);
+      const disbFY = disbursements.reduce((s, d) => s + d.amount, 0);
       const stuck = applications.filter((a) => !isSettled(a.status) && (a.stageAt || a.loginDate) && Math.round((Date.now() - new Date(a.stageAt || a.loginDate!).getTime()) / 86400000) > 7);
-      const docQ = customers.filter((c) => {
+      const docQ = companies.filter((c) => {
         const need = entityChecklist(ENTITY_TYPE_LABELS[c.entityType]);
-        const records = docsByCustomer[c.id] || {};
+        const records = docsByCompany[c.id] || {};
         return need.some((n) => (records[n] || {}).st !== 'received' && (records[n] || {}).st !== 'sent');
       });
       let ans: string;
@@ -189,13 +214,13 @@ export function runIntent(
       else if (/disburs|money/.test(q)) ans = (disbMTD ? `<b>₹${disbMTD} Cr</b> disbursed this month` : '<b>Nothing</b> disbursed yet this month') + `, ₹${disbFY} Cr this financial year.`;
       else if (/quiet|stall/.test(q)) ans = `<b>${stuck.length}</b> live files have not moved in 7 days or more.`;
       else if (/pending|document/.test(q)) ans = `<b>${docQ.length}</b> customers still owe documents.`;
-      else if (/customer/.test(q)) ans = `<b>${customers.length}</b> customers, ${applications.length} lender files, ${applications.filter((a) => !isSettled(a.status)).length} of them live.`;
-      else if (/lender/.test(q)) ans = `<b>${new Set(applications.map((a) => a.lender)).size}</b> lenders on record.`;
+      else if (/customer/.test(q)) ans = `<b>${companies.length}</b> customers, ${applications.length} lender files, ${applications.filter((a) => !isSettled(a.status)).length} of them live.`;
+      else if (/lender/.test(q)) ans = `<b>${new Set(applications.map((a) => a.lenderId)).size}</b> lenders on record.`;
       else ans = 'I can answer on sanctions, disbursals, quiet files, documents, customers and lenders.';
       return { say: ans };
     }
     case 'export': {
-      const n = exportBookCsv(customers, applications, docsByCustomer);
+      const n = exportBookCsv(companies, deals, applications, lenders, disbursements, docsByCompany);
       return { say: `Exported ${n} row${n === 1 ? '' : 's'} to CSV.` };
     }
     case 'view':
@@ -209,41 +234,41 @@ export function runIntent(
       if (!p.name) return { say: 'What is the customer called?' };
       return { say: `Head to Customers and use "New customer" to add <b>${p.name}</b>${p.phone ? ` (${p.phone})` : ''} — creating one from here isn't wired up yet.`, navigateTo: '/customers' };
     case 'message': {
-      const c = custOf(p.who);
+      const c = companyOf(p.who);
       if (!c) return { say: "I couldn't tell which customer — mention their name." };
       return { say: `Open <b>${c.name}</b>'s page and use the WhatsApp/Email button — sending a draft from here isn't wired up yet.`, navigateTo: `/customers/${c.id}` };
     }
     case 'log': {
-      const c = custOf(p.who);
+      const c = companyOf(p.who);
       if (!c) return { say: "I couldn't tell which customer — mention their name." };
       return { say: `Open <b>${c.name}</b>'s page to log ${p.lender ? `with <b>${p.lender}</b>` : 'more lenders'} — this isn't wired up from here yet.`, navigateTo: `/customers/${c.id}` };
     }
     case 'stage': {
-      const c = custOf(p.who);
+      const c = companyOf(p.who);
       if (!c) return { say: `I couldn't tell whose file should move to <b>${p.stName}</b> — mention their name.` };
       return { say: `Open <b>${c.name}</b>'s page to move a file to <b>${p.stName}</b> — moving it from here isn't wired up yet.`, navigateTo: `/customers/${c.id}` };
     }
     case 'cadence': {
-      const c = custOf(p.who);
+      const c = companyOf(p.who);
       if (!c) return { say: "I couldn't tell which customer — mention their name." };
-      return { say: `Set this from <b>${c.name}</b>'s Details panel — the "Update cadence" field.`, navigateTo: `/customers/${c.id}` };
+      return { say: `Set this from <b>${c.name}</b>'s deal Details panel — the "Update cadence" field.`, navigateTo: `/customers/${c.id}` };
     }
     case 'snooze':
-      return { say: 'Snoozing isn\u2019t wired up yet — open Reminders and use "Not today" on the ones you want to hide.', navigateTo: '/reminders' };
+      return { say: 'Snoozing isn’t wired up yet — open Reminders and use "Not today" on the ones you want to hide.', navigateTo: '/reminders' };
     case 'sendall':
-      return { say: 'Sending everything due needs Reminders\u2019 bulk-send actions.', navigateTo: '/reminders' };
+      return { say: 'Sending everything due needs Reminders’ bulk-send actions.', navigateTo: '/reminders' };
     case 'note': {
-      const c = custOf(p.who);
+      const c = companyOf(p.who);
       if (!c) return { say: "I couldn't tell which customer — mention their name." };
-      return { say: `Add this from <b>${c.name}</b>'s Details panel — the Remarks field.`, navigateTo: `/customers/${c.id}` };
+      return { say: `Add this from <b>${c.name}</b>'s deal Details panel — the Remarks field.`, navigateTo: `/customers/${c.id}` };
     }
     case 'mandate': {
-      const c = custOf(p.who);
+      const c = companyOf(p.who);
       if (!c) return { say: "I couldn't tell which customer — mention their name." };
       return { say: `Draft it from <b>${c.name}</b>'s Mandate panel.`, navigateTo: `/customers/${c.id}` };
     }
     case 'fit':
-      return { say: 'Lender-fit scoring from your own book isn\u2019t built yet.' };
+      return { say: 'Lender-fit scoring from your own book isn’t built yet.' };
     default:
       return { say: 'Not sure what to do with that yet.' };
   }

@@ -4,11 +4,11 @@ import { fmtA } from '../types/pipeline';
 import { LAGR_ST, type Lender, type LenderStats } from '../types/lender';
 import { StatusSelect } from '../components/shared/StatusSelect';
 import { CommonActions } from '../components/shared/CommonActions';
-import type { Application } from '../types/customer';
-import { mockLenders, mockApplications } from '../data/mockData';
+import type { Application } from '../types/deal';
+import { mockLenders, mockApplications, mockDisbursements, lenderNameFor } from '../data/mockData';
 
 // TODO: replace with real shared data — Lenders needs the lender master
-// list (`GET /api/lenders`) and applications (`GET /api/applications`,
+// list (`GET /api/v1/lenders`) and applications (`GET /api/applications`,
 // shared with Deals/Customers) once the backend exists. Empty for now.
 export const Lenders: FC = () => {
   const navigate = useNavigate();
@@ -20,17 +20,18 @@ export const Lenders: FC = () => {
   const leaderboard = useMemo<LenderStats[]>(() => {
     const m: Record<string, LenderStats> = {};
     apps.forEach((a) => {
-      const o = m[a.lender] || (m[a.lender] = { lender: a.lender, n: 0, logged: 0, sanc: 0, disb: 0, avgTat: null, won: 0, lost: 0 });
+      const name = lenderNameFor(a.lenderId);
+      const o = m[name] || (m[name] = { lender: name, n: 0, logged: 0, sanc: 0, disb: 0, avgTat: null, won: 0, lost: 0 });
       o.n++;
-      o.logged += Number(a.loggedAmt) || 0;
-      o.sanc += Number(a.sanctionedAmt) || 0;
-      o.disb += (a.disbursements || []).reduce((s, x) => s + (Number(x.amount) || 0), 0);
+      o.logged += Number(a.loggedAmount) || 0;
+      o.sanc += Number(a.sanctionedAmount) || 0;
+      o.disb += mockDisbursements.filter((ds) => ds.applicationId === a.id).reduce((s, ds) => s + (Number(ds.amount) || 0), 0);
     });
     return Object.values(m).sort((a, b) => b.logged - a.logged);
   }, [apps]);
 
   const byName = (name: string): Lender =>
-    lenders.find((l) => l.name === name) || { name, spoc: '', email: '', agrStatus: 'pending', agrDate: null, agrValidityM: null, payoutPct: null };
+    lenders.find((l) => l.name === name) || { id: '', name, spoc: '', email: '', agrStatus: 'pending', agrDate: null, agrValidityM: null, payoutPct: null };
 
   return (
     <>

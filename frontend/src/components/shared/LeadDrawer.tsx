@@ -137,13 +137,13 @@ export const LeadDrawer: FC<LeadDrawerProps> = ({
             </div>
           )}
 
-          {canWork && !lead.customerId && (
+          {canWork && !lead.companyId && (
             <div style={{ borderTop: '1px solid var(--line)', marginTop: 12, paddingTop: 12 }}>
               <button className="btn" onClick={onConvert}>Convert to customer</button>
               <div style={{ fontSize: 11, color: 'var(--dim)', marginTop: 6 }}>The lead stays here and links to the new customer.</div>
             </div>
           )}
-          {lead.customerId && (
+          {lead.companyId && (
             <div style={{ borderTop: '1px solid var(--line)', marginTop: 12, paddingTop: 12, fontSize: 12 }}>
               Converted — <button className="lnk">open the customer</button>
             </div>

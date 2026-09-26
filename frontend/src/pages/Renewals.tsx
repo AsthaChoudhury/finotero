@@ -1,35 +1,37 @@
 import { useMemo, useState, type FC } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { fmtA, fmtD, REN_ST } from '../types/pipeline';
+import { fmtA, REN_ST } from '../types/pipeline';
 import { EditableCell } from '../components/customers/Editablecell';
-import { mockCustomers } from '../data/mockData';
-import type { Customer } from '../types/customer';
+import { mockDeals, companyNameFor, lenderNameFor } from '../data/mockData';
+import type { Deal } from '../types/deal';
 import { CommonActions } from '../components/shared/CommonActions';
 
 const daysUntil = (iso: string) => Math.round((new Date(iso).getTime() - Date.now()) / 86400000);
 
-// TODO: replace with real shared customer data once the backend/shared
+// Renewal date/status/requirement/remarks live on Deal now, not Company —
+// one row per Deal, same grain as the Customers list.
+// TODO: replace with real shared deal data once the backend/shared
 // store exists — currently reads the same mock dataset as other pages.
 export const Renewals: FC = () => {
   const navigate = useNavigate();
-  const [customers, setCustomers] = useState<Customer[]>(mockCustomers);
+  const [deals, setDeals] = useState<Deal[]>(mockDeals);
 
   const rows = useMemo(
-    () => customers
-      .filter((c) => c.renewalDate)
-      .map((c) => ({ c, d: daysUntil(c.renewalDate!) }))
-      .sort((a, b) => a.d - b.d),
-    [customers],
+    () => deals
+      .filter((d) => d.renewalDate)
+      .map((d) => ({ d, days: daysUntil(d.renewalDate!) }))
+      .sort((a, b) => a.days - b.days),
+    [deals],
   );
 
-  const patch = (id: string, changes: Partial<Customer>) => {
-    setCustomers((prev) => prev.map((c) => (c.id === id ? { ...c, ...changes } : c)));
+  const patch = (id: string, changes: Partial<Deal>) => {
+    setDeals((prev) => prev.map((d) => (d.id === id ? { ...d, ...changes } : d)));
   };
 
   return (
     <>
       <div className="top">
-        <div><h1>Renewals</h1><div className="subT">Every customer with a renewal date, soonest first</div></div>
+        <div><h1>Renewals</h1><div className="subT">Every deal with a renewal date, soonest first</div></div>
         <div style={{ display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap' }}>
           <CommonActions />
         </div>
@@ -50,30 +52,33 @@ export const Renewals: FC = () => {
                 </tr>
               </thead>
               <tbody>
-                {rows.map(({ c, d }) => (
-                  <tr key={c.id}>
-                    <td className="nm">
-                      <button style={{ fontWeight: 600 }} className="lnk" onClick={() => navigate(`/customers/${c.id}`)}>{c.name}</button>
-                    </td>
-                    <td>
-                      {c.fi
-                        ? <button className="heroLink" style={{ color: 'var(--mut)', fontSize: 12 }} onClick={() => navigate(`/lenders/${encodeURIComponent(c.fi)}`)}>{c.fi}</button>
-                        : <EditableCell value={c.fi} muted onCommit={(v) => patch(c.id, { fi: v })} />}
-                    </td>
-                    <td><EditableCell value={c.renewalDate} type="date" onCommit={(v) => patch(c.id, { renewalDate: v })} /></td>
-                    <td className="mono" style={{ color: d < 0 ? 'var(--red)' : d <= 30 ? 'var(--gold)' : d <= 90 ? '#9C8420' : 'var(--dim)' }}>
-                      {d < 0 ? `${-d}d overdue` : `${d}d`}
-                    </td>
-                    <td>
-                      <select value={c.renewalStatus} onChange={(e) => patch(c.id, { renewalStatus: e.target.value })} style={{ fontSize: 12 }}>
-                        <option value="">—</option>
-                        {REN_ST.map((s) => <option key={s} value={s}>{s}</option>)}
-                      </select>
-                    </td>
-                    <td className="mono" style={{ textAlign: 'right' }}>{fmtA(c.amt)}</td>
-                    <td><EditableCell value={c.remarks} muted width={180} onCommit={(v) => patch(c.id, { remarks: v })} /></td>
-                  </tr>
-                ))}
+                {rows.map(({ d, days }) => {
+                  const existingLenderName = d.existingLenderId ? lenderNameFor(d.existingLenderId) : '';
+                  return (
+                    <tr key={d.id}>
+                      <td className="nm">
+                        <button style={{ fontWeight: 600 }} className="lnk" onClick={() => navigate(`/customers/${d.companyId}`)}>{companyNameFor(d.companyId)}</button>
+                      </td>
+                      <td>
+                        {existingLenderName
+                          ? <button className="heroLink" style={{ color: 'var(--mut)', fontSize: 12 }} onClick={() => navigate(`/lenders/${encodeURIComponent(existingLenderName)}`)}>{existingLenderName}</button>
+                          : <span style={{ color: 'var(--dim)', fontSize: 12 }}>none on file</span>}
+                      </td>
+                      <td><EditableCell value={d.renewalDate} type="date" onCommit={(v) => patch(d.id, { renewalDate: v })} /></td>
+                      <td className="mono" style={{ color: days < 0 ? 'var(--red)' : days <= 30 ? 'var(--gold)' : days <= 90 ? '#9C8420' : 'var(--dim)' }}>
+                        {days < 0 ? `${-days}d overdue` : `${days}d`}
+                      </td>
+                      <td>
+                        <select value={d.renewalStatus ?? ''} onChange={(e) => patch(d.id, { renewalStatus: e.target.value || null })} style={{ fontSize: 12 }}>
+                          <option value="">—</option>
+                          {REN_ST.map((s) => <option key={s} value={s}>{s}</option>)}
+                        </select>
+                      </td>
+                      <td className="mono" style={{ textAlign: 'right' }}>{fmtA(d.amountRequested)}</td>
+                      <td><EditableCell value={d.remarks} muted width={180} onCommit={(v) => patch(d.id, { remarks: v })} /></td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

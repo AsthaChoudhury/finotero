@@ -5,10 +5,10 @@ import { Toast, showToast } from '../shared/Toast';
 import { AssistantPanel } from '../shared/AssistantPanel';
 import { setAssistantOpener } from '../../lib/assistantBus';
 import { exportBookCsv } from '../../lib/exportCsv';
-import { mockCustomers, mockApplications, mockCustomerDocs, mockMeetings } from '../../data/mockData';
+import { mockCompanies, mockDeals, mockApplications, mockLenders, mockDisbursements, mockCompanyDocs, mockMeetings } from '../../data/mockData';
 import type { Meeting } from '../../lib/assistantParsing';
 import { useAuth } from '../../context/AuthContext';
-import { CommandPalette } from '../shared/Commandpalette';
+import { CommandPalette } from '../shared/CommandPalette';
 
 // Matches the HTML's <div class="shell"><nav class="rail">...<main class="main">
 //   ...</main></div>. No shared TopBar — each page owns its own ".top" block
@@ -45,7 +45,7 @@ export const AppLayout: FC = () => {
 
   const handleExport = () => {
     // TODO: use real shared/live data once the backend exists, not the mock set.
-    const n = exportBookCsv(mockCustomers, mockApplications, mockCustomerDocs);
+    const n = exportBookCsv(mockCompanies, mockDeals, mockApplications, mockLenders, mockDisbursements, mockCompanyDocs);
     showToast(`Exported ${n} row${n === 1 ? '' : 's'} to CSV`);
   };
 
@@ -56,14 +56,20 @@ export const AppLayout: FC = () => {
         <Outlet />
       </main>
       <Toast />
-      <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} customers={mockCustomers} applications={mockApplications} />
+      <CommandPalette
+        open={cmdOpen} onClose={() => setCmdOpen(false)}
+        companies={mockCompanies} deals={mockDeals} applications={mockApplications} lenders={mockLenders}
+      />
       <AssistantPanel
         open={assistOpen}
         onClose={() => setAssistOpen(false)}
-        customers={mockCustomers}
+        companies={mockCompanies}
+        deals={mockDeals}
         applications={mockApplications}
+        lenders={mockLenders}
+        disbursements={mockDisbursements}
         meetings={meetings}
-        docsByCustomer={mockCustomerDocs}
+        docsByCompany={mockCompanyDocs}
         onAddMeeting={(m) => setMeetings((prev) => [m, ...prev])}
         onDeleteMeeting={(id) => setMeetings((prev) => prev.filter((m) => m.id !== id))}
       />

@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState, type FC } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { fmtA, stg } from '../../types/pipeline';
 import { searchEntities } from '../../lib/fuzzySearch';
-import type { Customer, Application } from '../../types/customer';
+import type { Company } from '../../types/company';
+import type { Deal, Application } from '../../types/deal';
+import type { Lender } from '../../types/lender';
 
 interface Result {
   label: string;
@@ -14,22 +16,26 @@ interface Result {
 interface CommandPaletteProps {
   open: boolean;
   onClose: () => void;
-  customers: Customer[];
+  companies: Company[];
+  deals: Deal[];
   applications: Application[];
+  lenders: Lender[];
 }
 
-// Matches cmdHtml()/updCmd() — real-time search over customers/lenders,
+// Matches cmdHtml()/updCmd() — real-time search over companies/lenders,
 // with a fuzzy fallback when nothing matches on exact words.
 // NOTE: the HTML's version also offers inline actions from the result list
 // itself (move a file's stage, "log to more lenders" picker). Those need
-// write access to shared application/customer state that doesn't exist yet
+// write access to shared application/company state that doesn't exist yet
 // (each page still holds its own local copy) — deferred until there's one
 // real data layer to write back to. This pass covers search-and-navigate.
-export const CommandPalette: FC<CommandPaletteProps> = ({ open, onClose, customers, applications }) => {
+export const CommandPalette: FC<CommandPaletteProps> = ({ open, onClose, companies, deals, applications, lenders }) => {
   const navigate = useNavigate();
   const [q, setQ] = useState('');
   const [i, setI] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const lenderNameById = useMemo(() => new Map(lenders.map((l) => [l.id, l.name])), [lenders]);
+  const lenderNameFor = (id: string | null) => (id && lenderNameById.get(id)) || 'Unassigned';
 
   useEffect(() => {
     if (open) { setQ(''); setI(0); setTimeout(() => inputRef.current?.focus(), 0); }
@@ -46,34 +52,37 @@ export const CommandPalette: FC<CommandPaletteProps> = ({ open, onClose, custome
 
     if (s) {
       const words = s.split(/\s+/);
-      const custMatches = customers.filter((c) => words.some((w) => w.length > 2 && c.name.toLowerCase().includes(w)));
-      const lenderNames = [...new Set(applications.map((a) => a.lender))];
+      const custMatches = companies.filter((c) => words.some((w) => w.length > 2 && c.name.toLowerCase().includes(w)));
+      const lenderNames = [...new Set(applications.map((a) => lenderNameFor(a.lenderId)))];
       const lenderMatch = lenderNames
         .filter((l) => words.some((w) => w.length > 2 && l.toLowerCase().includes(w)))
         .sort((a, b) => a.length - b.length)[0];
 
       custMatches.forEach((c) => {
-        const list = applications.filter((a) => a.customerId === c.id);
-        const files = (lenderMatch ? list.filter((a) => a.lender === lenderMatch) : list).slice(0, lenderMatch ? 4 : 2);
+        const dealIds = new Set(deals.filter((d) => d.companyId === c.id).map((d) => d.id));
+        const list = applications.filter((a) => dealIds.has(a.dealId));
+        const totalAmt = deals.filter((d) => d.companyId === c.id).reduce((sum, d) => sum + (d.amountRequested || 0), 0);
+        const files = (lenderMatch ? list.filter((a) => lenderNameFor(a.lenderId) === lenderMatch) : list).slice(0, lenderMatch ? 4 : 2);
         files.forEach((a) => out.push({
-          label: `${c.name} × ${a.lender}`, color: stg(a.status).c,
-          sub: `Open the file · ${stg(a.status).name} · ${fmtA(a.sanctionedAmt || a.loggedAmt)}`,
+          label: `${c.name} × ${lenderNameFor(a.lenderId)}`, color: stg(a.status).c,
+          sub: `Open the file · ${stg(a.status).name} · ${fmtA(a.sanctionedAmount || a.loggedAmount)}`,
           onRun: () => navigate(`/file/${a.id}`),
         }));
-        out.push({ label: c.name, sub: `${list.length} lender${list.length === 1 ? '' : 's'} · needs ${fmtA(c.amt)}`, onRun: () => navigate(`/customers/${c.id}`) });
+        out.push({ label: c.name, sub: `${list.length} lender${list.length === 1 ? '' : 's'} · needs ${fmtA(totalAmt)}`, onRun: () => navigate(`/customers/${c.id}`) });
       });
 
       const lmatch = lenderNames.filter((l) => words.some((w) => w.length > 2 && l.toLowerCase().includes(w))).slice(0, 3);
       lmatch.forEach((l) => {
-        const n = applications.filter((a) => a.lender === l).length;
+        const n = applications.filter((a) => lenderNameFor(a.lenderId) === l).length;
         out.push({ label: l, color: '#8F6114', sub: `Open the lender · ${n} file${n === 1 ? '' : 's'}`, onRun: () => navigate(`/lenders/${encodeURIComponent(l)}`) });
       });
     }
 
     if (!out.length && s.length > 2) {
-      searchEntities(s, customers, applications, 6).forEach((e) => {
+      searchEntities(s, companies, deals, applications, lenders, 6).forEach((e) => {
         if (e.type === 'cust') {
-          const n = applications.filter((a) => a.customerId === e.id).length;
+          const dealIds = new Set(deals.filter((d) => d.companyId === e.id).map((d) => d.id));
+          const n = applications.filter((a) => dealIds.has(a.dealId)).length;
           out.push({ label: e.label, color: '#2C7E9B', sub: `${n} lender${n === 1 ? '' : 's'}`, onRun: () => navigate(`/customers/${e.id}`) });
         } else {
           out.push({ label: e.label, color: '#8F6114', sub: `Open the lender · ${e.n} file${e.n === 1 ? '' : 's'}`, onRun: () => navigate(`/lenders/${encodeURIComponent(e.id)}`) });
@@ -82,7 +91,7 @@ export const CommandPalette: FC<CommandPaletteProps> = ({ open, onClose, custome
     }
 
     return out.slice(0, 9);
-  }, [q, customers, applications, navigate]);
+  }, [q, companies, deals, applications, lenders, navigate]);
 
   const run = (r: Result) => { r.onRun(); onClose(); };
 
