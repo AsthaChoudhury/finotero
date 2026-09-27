@@ -6,11 +6,13 @@ public class AuthResponse {
 
     private String token;
     private String tokenType = "Bearer";
+    private String refreshToken;
     private UUID userId;
     private String fullName;
     private String email;
     private String role;
     private UUID organizationId;
+    private boolean mustChangePassword;
 
     public AuthResponse() {
     }
@@ -84,6 +86,22 @@ public class AuthResponse {
 
     public void setOrganizationId(UUID organizationId) {
         this.organizationId = organizationId;
+    }
+
+    public String getRefreshToken() {
+        return refreshToken;
+    }
+
+    public void setRefreshToken(String refreshToken) {
+        this.refreshToken = refreshToken;
+    }
+
+    public boolean isMustChangePassword() {
+        return mustChangePassword;
+    }
+
+    public void setMustChangePassword(boolean mustChangePassword) {
+        this.mustChangePassword = mustChangePassword;
     }
 
     public static class Builder {
