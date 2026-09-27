@@ -1,0 +1,140 @@
+package com.finotero.domain.service.impl;
+
+import com.finotero.domain.dto.document.CompanyDocumentRequest;
+import com.finotero.domain.dto.document.CompanyDocumentResponse;
+import com.finotero.domain.dto.document.DocChecklistItemRequest;
+import com.finotero.domain.dto.document.DocChecklistItemResponse;
+import com.finotero.domain.dto.document.LenderDocumentRequest;
+import com.finotero.domain.dto.document.LenderDocumentResponse;
+import com.finotero.domain.entity.Company;
+import com.finotero.domain.entity.Lender;
+import com.finotero.domain.entity.Organization;
+import com.finotero.domain.entity.User;
+import com.finotero.domain.enums.EntityType;
+import com.finotero.domain.enums.UserRole;
+import com.finotero.domain.repository.CompanyRepository;
+import com.finotero.domain.repository.LenderRepository;
+import com.finotero.domain.repository.OrganizationRepository;
+import com.finotero.domain.repository.UserRepository;
+import com.finotero.domain.service.CompanyDocumentService;
+import com.finotero.domain.service.DocChecklistItemService;
+import com.finotero.domain.service.LenderDocumentService;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@SpringBootTest
+@Transactional
+class DocumentServiceImplIntegrationTest {
+
+    @Autowired
+    private DocChecklistItemService checklistItemService;
+    @Autowired
+    private CompanyDocumentService companyDocumentService;
+    @Autowired
+    private LenderDocumentService lenderDocumentService;
+    @Autowired
+    private OrganizationRepository organizationRepository;
+    @Autowired
+    private UserRepository userRepository;
+    @Autowired
+    private CompanyRepository companyRepository;
+    @Autowired
+    private LenderRepository lenderRepository;
+
+    private Organization org;
+    private User admin;
+    private Company company;
+    private Lender lender;
+
+    private void seed() {
+        if (org != null) {
+            return;
+        }
+        org = new Organization();
+        org.setName("Document Test Org " + UUID.randomUUID());
+        org = organizationRepository.save(org);
+
+        admin = new User();
+        admin.setOrganization(org);
+        admin.setName("Test Admin");
+        admin.setEmail("doc-test-" + UUID.randomUUID() + "@finotero.com");
+        admin.setPasswordHash("x");
+        admin.setRole(UserRole.ADMIN);
+        admin.setMustChangePassword(false);
+        admin = userRepository.save(admin);
+
+        company = new Company();
+        company.setOrganization(org);
+        company.setName("Insolare Renewables");
+        company.setEntityType(EntityType.PRIVATE_LIMITED_COMPANY);
+        company = companyRepository.save(company);
+
+        lender = new Lender();
+        lender.setOrganization(org);
+        lender.setName("Tata Capital");
+        lender = lenderRepository.save(lender);
+    }
+
+    @Test
+    void createChecklistItem_thenFilterByEntityType() {
+        seed();
+        checklistItemService.createChecklistItem(
+                new DocChecklistItemRequest("PRIVATE_LIMITED_COMPANY", "KYC", "PAN Card", 1, true, true),
+                org.getId(), admin.getId());
+        checklistItemService.createChecklistItem(
+                new DocChecklistItemRequest("SOLE_PROPRIETORSHIP", "KYC", "Shop Act License", 1, true, true),
+                org.getId(), admin.getId());
+
+        List<DocChecklistItemResponse> pvtLtdItems = checklistItemService.getChecklistItems(org.getId(),
+                "PRIVATE_LIMITED_COMPANY");
+        assertThat(pvtLtdItems).extracting(DocChecklistItemResponse::docName).containsExactly("PAN Card");
+
+        assertThat(checklistItemService.getChecklistItems(org.getId(), null)).hasSize(2);
+    }
+
+    @Test
+    void upsertCompanyDocument_createsThenUpdatesSameRow() {
+        seed();
+        DocChecklistItemResponse item = checklistItemService.createChecklistItem(
+                new DocChecklistItemRequest("PRIVATE_LIMITED_COMPANY", "KYC", "Certificate of Incorporation", 1,
+                        true, true),
+                org.getId(), admin.getId());
+
+        CompanyDocumentResponse created = companyDocumentService.upsertDocument(company.getId(), item.id(),
+                new CompanyDocumentRequest("RECEIVED", "UPLOAD", "drive-file-1", "https://drive/1"),
+                org.getId(), admin.getId());
+        assertThat(created.status()).isEqualTo("RECEIVED");
+        assertThat(created.docName()).isEqualTo("Certificate of Incorporation");
+
+        CompanyDocumentResponse updated = companyDocumentService.upsertDocument(company.getId(), item.id(),
+                new CompanyDocumentRequest("SENT", "DRIVE", "drive-file-1", "https://drive/1"),
+                org.getId(), admin.getId());
+        assertThat(updated.id()).isEqualTo(created.id());
+        assertThat(updated.status()).isEqualTo("SENT");
+
+        assertThat(companyDocumentService.getDocumentsForCompany(company.getId(), org.getId())).hasSize(1);
+    }
+
+    @Test
+    void upsertLenderDocument_defaultsStatusToPendingWhenOmitted() {
+        seed();
+        DocChecklistItemResponse item = checklistItemService.createChecklistItem(
+                new DocChecklistItemRequest("PRIVATE_LIMITED_COMPANY", "Empanelment", "Signed Agreement", 1, true,
+                        true),
+                org.getId(), admin.getId());
+
+        LenderDocumentResponse created = lenderDocumentService.upsertDocument(lender.getId(), item.id(),
+                new LenderDocumentRequest(null, null, null, null), org.getId(), admin.getId());
+        assertThat(created.status()).isEqualTo("PENDING");
+        assertThat(created.lenderId()).isEqualTo(lender.getId());
+
+        assertThat(lenderDocumentService.getDocumentsForLender(lender.getId(), org.getId())).hasSize(1);
+    }
+}

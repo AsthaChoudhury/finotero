@@ -1,15 +1,27 @@
 package com.finotero.domain.controller;
 
 import com.finotero.domain.dto.ApiResponse;
-import com.finotero.domain.entity.Lead;
+import com.finotero.domain.dto.lead.LeadRequest;
+import com.finotero.domain.dto.lead.LeadResponse;
+import com.finotero.domain.enums.UserRole;
+import com.finotero.domain.security.UserPrincipal;
 import com.finotero.domain.service.LeadService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.UUID;
 
+// Direct edits (PUT/DELETE) are admin-only: an agent proposes a change via
+// LeadChangeRequestController instead of writing straight to the Lead, so
+// every edit an admin didn't make themselves goes through review. Reading
+// is per-assignment like Deal (agents see only their own leads, admins see
+// all); creating a lead has no such restriction — any agent can log a new
+// lead and assign it to themselves or leave it unassigned.
 @RestController
 @RequestMapping("/api/v1/leads")
 public class LeadController {
@@ -21,30 +33,51 @@ public class LeadController {
     }
 
     @GetMapping
-    public ResponseEntity<ApiResponse<List<Lead>>> getAllLeads() {
-        return ResponseEntity.ok(ApiResponse.success(leadService.getAllLeads(), "Fetched all leads"));
+    public ResponseEntity<ApiResponse<List<LeadResponse>>> getAllLeads(
+            @AuthenticationPrincipal UserPrincipal currentUser) {
+        List<LeadResponse> leads = leadService.getAllLeads(currentUser.getOrganizationId(), currentUser.getId(),
+                isAdmin(currentUser));
+        return ResponseEntity.ok(ApiResponse.success(leads, "Leads retrieved successfully"));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<ApiResponse<Lead>> getLeadById(@PathVariable UUID id) {
-        return ResponseEntity.ok(ApiResponse.success(leadService.getLeadById(id), "Fetched lead"));
+    public ResponseEntity<ApiResponse<LeadResponse>> getLeadById(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal UserPrincipal currentUser) {
+        LeadResponse lead = leadService.getLeadById(id, currentUser.getOrganizationId(), currentUser.getId(),
+                isAdmin(currentUser));
+        return ResponseEntity.ok(ApiResponse.success(lead, "Lead retrieved successfully"));
     }
 
     @PostMapping
-    public ResponseEntity<ApiResponse<Lead>> createLead(@RequestBody Lead lead) {
-        Lead created = leadService.createLead(lead);
+    public ResponseEntity<ApiResponse<LeadResponse>> createLead(
+            @Valid @RequestBody LeadRequest request,
+            @AuthenticationPrincipal UserPrincipal currentUser) {
+        LeadResponse lead = leadService.createLead(request, currentUser.getOrganizationId(), currentUser.getId());
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success(created, "Lead created successfully"));
+                .body(ApiResponse.success(lead, "Lead created successfully"));
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<ApiResponse<Lead>> updateLead(@PathVariable UUID id, @RequestBody Lead lead) {
-        return ResponseEntity.ok(ApiResponse.success(leadService.updateLead(id, lead), "Lead updated successfully"));
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<LeadResponse>> updateLead(
+            @PathVariable UUID id,
+            @Valid @RequestBody LeadRequest request,
+            @AuthenticationPrincipal UserPrincipal currentUser) {
+        LeadResponse lead = leadService.updateLead(id, request, currentUser.getOrganizationId(), currentUser.getId());
+        return ResponseEntity.ok(ApiResponse.success(lead, "Lead updated successfully"));
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<ApiResponse<Void>> deleteLead(@PathVariable UUID id) {
-        leadService.deleteLead(id);
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Void>> deleteLead(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal UserPrincipal currentUser) {
+        leadService.softDeleteLead(id, currentUser.getOrganizationId(), currentUser.getId());
         return ResponseEntity.ok(ApiResponse.success(null, "Lead deleted successfully"));
+    }
+
+    private boolean isAdmin(UserPrincipal currentUser) {
+        return currentUser.getRole() == UserRole.ADMIN;
     }
 }
