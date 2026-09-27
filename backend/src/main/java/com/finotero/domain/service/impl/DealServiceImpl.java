@@ -151,7 +151,7 @@ public class DealServiceImpl implements DealService {
         deal.setMandateFwdAt(request.mandateFwdAt());
 
         if (request.existingLenderId() != null) {
-            Lender lender = lenderRepository.findById(request.existingLenderId())
+            Lender lender = lenderRepository.findByIdAndOrganizationId(request.existingLenderId(), orgId)
                     .orElseThrow(() -> new ResourceNotFoundException("Lender", "id", request.existingLenderId()));
             deal.setExistingLender(lender);
         } else {
@@ -159,7 +159,7 @@ public class DealServiceImpl implements DealService {
         }
 
         if (request.productId() != null) {
-            Product product = productRepository.findById(request.productId())
+            Product product = productRepository.findByIdAndOrganizationId(request.productId(), orgId)
                     .orElseThrow(() -> new ResourceNotFoundException("Product", "id", request.productId()));
             deal.setProduct(product);
         } else {

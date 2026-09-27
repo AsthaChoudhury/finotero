@@ -41,8 +41,8 @@ public class Lender {
     @Column(name = "agreement_date")
     private LocalDate agreementDate;
 
-    @Column(name = "agreement_valid_until")
-    private LocalDate agreementValidUntil;
+    @Column(name = "agreement_validity_months")
+    private Integer agreementValidityMonths;
 
     @Column(name = "approved_at")
     private OffsetDateTime approvedAt;
@@ -148,12 +148,12 @@ public class Lender {
         this.agreementDate = agreementDate;
     }
 
-    public LocalDate getAgreementValidUntil() {
-        return agreementValidUntil;
+    public Integer getAgreementValidityMonths() {
+        return agreementValidityMonths;
     }
 
-    public void setAgreementValidUntil(LocalDate agreementValidUntil) {
-        this.agreementValidUntil = agreementValidUntil;
+    public void setAgreementValidityMonths(Integer agreementValidityMonths) {
+        this.agreementValidityMonths = agreementValidityMonths;
     }
 
     public OffsetDateTime getApprovedAt() {
