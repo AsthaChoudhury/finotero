@@ -8,6 +8,7 @@ import com.finotero.domain.security.JwtUtils;
 import com.finotero.domain.security.UserDetailsServiceImpl;
 import com.finotero.domain.security.UserPrincipal;
 import com.finotero.domain.service.ApplicationService;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -17,8 +18,8 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.security.test.context.support.WithMockUser;
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
@@ -61,6 +62,17 @@ class ApplicationControllerTest {
         orgId = UUID.randomUUID();
         userId = UUID.randomUUID();
         mockPrincipal = new UserPrincipal(userId, orgId, "test@finotero.com", "password", true);
+        // addFilters = false skips the security filter chain, so a request
+        // post-processor like .with(user(...)) never reaches
+        // @AuthenticationPrincipal. Put the principal on the context directly;
+        // MockMvc runs the request on this thread.
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(mockPrincipal, null, mockPrincipal.getAuthorities()));
+    }
+
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
     }
 
     @Test
@@ -71,7 +83,6 @@ class ApplicationControllerTest {
                 new BigDecimal("100000.00"), "Note", "Next Step", LocalDate.now());
 
         mockMvc.perform(post("/api/applications")
-                .with(SecurityMockMvcRequestPostProcessors.user(mockPrincipal))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isCreated());
@@ -85,22 +96,19 @@ class ApplicationControllerTest {
                 ApplicationStatus.MANDATE, "Status update");
 
         mockMvc.perform(patch("/api/applications/" + appId + "/status")
-                .with(SecurityMockMvcRequestPostProcessors.user(mockPrincipal))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk());
     }
 
     @Test
-    @WithMockUser(username = "testuser")
     @DisplayName("DELETE /api/applications/{id} - 204 No Content")
     void deleteApplication_ReturnsNoContent() throws Exception {
         UUID appId = UUID.randomUUID();
         doNothing().when(applicationService).deleteApplication(eq(appId), any(UUID.class), any(UUID.class),
                         any(Boolean.class));
 
-        mockMvc.perform(delete("/api/applications/" + appId)
-                .with(SecurityMockMvcRequestPostProcessors.user(mockPrincipal)))
+        mockMvc.perform(delete("/api/applications/" + appId))
                 .andExpect(status().isNoContent());
     }
 }
