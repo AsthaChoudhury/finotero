@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import com.finotero.domain.entity.DocChecklistItem;
+import com.finotero.domain.enums.ChecklistScope;
 import com.finotero.domain.enums.EntityType;
 
 @Repository
@@ -24,4 +25,13 @@ public interface DocChecklistItemRepository extends JpaRepository<DocChecklistIt
     @Query("SELECT d FROM DocChecklistItem d WHERE d.organization.id = :orgId AND d.entityType = :entityType AND d.isActive = true ORDER BY d.sortOrder")
     List<DocChecklistItem> findAllByOrganizationIdAndEntityType(@Param("orgId") UUID orgId,
             @Param("entityType") EntityType entityType);
+
+    @Query("SELECT d FROM DocChecklistItem d WHERE d.organization.id = :orgId AND d.scope = :scope AND d.isActive = true ORDER BY d.entityType, d.sortOrder")
+    List<DocChecklistItem> findAllByOrganizationIdAndScope(@Param("orgId") UUID orgId,
+            @Param("scope") ChecklistScope scope);
+
+    // All rows of a scope, active or not — used to decide whether an org's
+    // checklist for that scope was ever seeded.
+    @Query("SELECT COUNT(d) FROM DocChecklistItem d WHERE d.organization.id = :orgId AND d.scope = :scope")
+    long countByOrganizationIdAndScope(@Param("orgId") UUID orgId, @Param("scope") ChecklistScope scope);
 }

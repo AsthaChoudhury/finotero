@@ -1,5 +1,6 @@
 package com.finotero.domain.entity;
 
+import com.finotero.domain.enums.ChecklistScope;
 import com.finotero.domain.enums.EntityType;
 import jakarta.persistence.*;
 import java.time.OffsetDateTime;
@@ -21,8 +22,13 @@ public class DocChecklistItem {
     private Organization organization;
 
     @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private ChecklistScope scope = ChecklistScope.CUSTOMER;
+
+    // Required for CUSTOMER items, null for LENDER items (DB check constraint).
+    @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
-    @Column(name = "entity_type", nullable = false, columnDefinition = "entity_type")
+    @Column(name = "entity_type", columnDefinition = "entity_type")
     private EntityType entityType;
 
     private String category;
@@ -77,6 +83,14 @@ public class DocChecklistItem {
 
     public EntityType getEntityType() {
         return entityType;
+    }
+
+    public ChecklistScope getScope() {
+        return scope;
+    }
+
+    public void setScope(ChecklistScope scope) {
+        this.scope = scope;
     }
 
     public void setEntityType(EntityType entityType) {

@@ -1,59 +1,16 @@
-import { useState, type FC, type ReactNode } from 'react';
+import { useMemo, useState, type FC, type ReactNode } from 'react';
 import { HeroCard } from '../components/shared/HeroCard';
 import { Panel } from '../components/shared/Panel';
 import { PipelineRow, type PipelineStep } from '../components/shared/PipelineRow';
 import { ListItem } from '../components/shared/ListItem';
 import { FilterChips } from '../components/shared/FilterChips';
-import { fmtA, fmtD, PHASES } from '../types/pipeline';
+import { fmtA, fmtD } from '../types/pipeline';
 import { IconSpark } from '../components/icons/icon';
-import { SourcesBar, defaultSources, type Source } from '../components/shared/SourcesBar';
-import { mockHomeSummary } from '../data/mockData';
+import { SourcesBar } from '../components/shared/SourcesBar';
 import { CommonActions } from '../components/shared/CommonActions';
-
-// TODO: replace with `GET /api/home-summary` (or equivalent) once the
-// Spring Boot endpoint exists. Real-zero state, not fabricated numbers —
-// matches what a brand-new workspace with no data would actually show.
-interface WaitingItem {
-  appId: string; companyId: string; customerName: string; lender: string; status: string;
-  outcomeDate: string | null; ageDays: number | null; value: number;
-}
-interface NeedsItem {
-  appId: string; companyId: string; customerName: string; lender: string; status: string;
-  nextAction: string; kind: 'due' | 'quiet'; daysUntilOrQuiet: number;
-}
-interface ClosingItem { appId: string; companyId: string; customerName: string; lender: string; status: string; value: number }
-interface RenewalItem { companyId: string; customerName: string; lender: string; renewalStatus: string; daysUntil: number }
-interface ScheduleItem { id: string; date: string; time: string; title: string; note: string; daysUntil: number }
-
-interface KpiMonth { loginsM: number; loginsLM: number; sancM: number; sancLM: number; disbLM: number; winRate: number; wonCount: number; lostCount: number; medianTatDays: number | null }
-
-interface HomeSummary {
-  waitingVal: number; waitingCount: number; oldestDays: number;
-  likelyVal: number; likelyCount: number; disbPendCount: number;
-  disbMTD: number; disbFY: number; liveCount: number; pipeVal: number;
-  stuckCount: number; dueCount: number;
-  freshCustomers: { id: string; name: string; product: string; amt: number | null; lenderCount: number; daysAgo: number }[];
-  waiting: WaitingItem[];
-  needs: NeedsItem[];
-  closing: ClosingItem[];
-  renewals: RenewalItem[];
-  schedule: ScheduleItem[];
-  customerCount: number; openDeals: number; docPendingCount: number; overdueFollowups: number; missingContactCount: number;
-  kpi: KpiMonth;
-  sources: Source[];
-}
-
-const emptySummary: HomeSummary = {
-  waitingVal: 0, waitingCount: 0, oldestDays: 0,
-  likelyVal: 0, likelyCount: 0, disbPendCount: 0,
-  disbMTD: 0, disbFY: 0, liveCount: 0, pipeVal: 0,
-  stuckCount: 0, dueCount: 0,
-  freshCustomers: [],
-  waiting: [], needs: [], closing: [], renewals: [], schedule: [],
-  customerCount: 0, openDeals: 0, docPendingCount: 0, overdueFollowups: 0, missingContactCount: 0,
-  kpi: { loginsM: 0, loginsLM: 0, sancM: 0, sancLM: 0, disbLM: 0, winRate: 0, wonCount: 0, lostCount: 0, medianTatDays: null },
-  sources: defaultSources,
-};
+import { useApplications, useCompanies, useDeals, useLenders, useProducts } from '../lib/queries';
+import { buildHomeSummary } from '../lib/homeSummary';
+import { errorMessage } from '../lib/api';
 
 // NEXT_STEPS ported from the HTML — which action buttons a PipelineRow
 // offers, per pipeline stage.
@@ -86,23 +43,70 @@ const delta = (a: number, b: number, lastMonthShort: string) => {
 };
 
 export const Home: FC = () => {
-  const [d] = useState<HomeSummary>({ ...emptySummary, ...mockHomeSummary });
+  const companies = useCompanies();
+  const deals = useDeals();
+  const applications = useApplications();
+  const lenders = useLenders();
+  const products = useProducts();
+  const all = [companies, deals, applications, lenders, products];
+
   const [tipsOn, setTipsOn] = useState(true);
   const [stageFilter, setStageFilter] = useState('');
   const month = new Date().toLocaleString('en', { month: 'long' });
-  const needsStageCounts: Record<string, number> = {}; // TODO: live per-stage counts from backend
+
+  const d = useMemo(() => (
+    companies.data && deals.data && applications.data && lenders.data && products.data
+      ? buildHomeSummary({ companies: companies.data, deals: deals.data, applications: applications.data, lenders: lenders.data, products: products.data })
+      : null
+  ), [companies.data, deals.data, applications.data, lenders.data, products.data]);
+
+  const needsStageCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    d?.needs.forEach((n) => { counts[n.status] = (counts[n.status] || 0) + 1; });
+    return counts;
+  }, [d]);
+
+  const header = (
+    <div className="top">
+      <div>
+        <h1>Overview</h1>
+        <div className="subT">Where your book stands today</div>
+      </div>
+      <div style={{ display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap' }}>
+        <CommonActions />
+      </div>
+    </div>
+  );
+
+  const failed = all.find((q) => q.isError);
+  if (failed) {
+    return (
+      <>
+        {header}
+        <div className="body">
+          <div className="empty" style={{ color: 'var(--red)' }}>
+            Couldn't load your book: {errorMessage(failed.error)}{' '}
+            <button className="btn gh" style={{ fontSize: 11 }} onClick={() => all.forEach((q) => q.isError && q.refetch())}>Retry</button>
+          </div>
+        </div>
+      </>
+    );
+  }
+
+  if (!d) {
+    return (
+      <>
+        {header}
+        <div className="body"><div className="empty">Loading your book…</div></div>
+      </>
+    );
+  }
+
+  const needs = stageFilter ? d.needs.filter((n) => n.status === stageFilter) : d.needs;
 
   return (
     <>
-      <div className="top">
-        <div>
-          <h1>Overview</h1>
-          <div className="subT">Where your book stands today</div>
-        </div>
-        <div style={{ display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap' }}>
-          <CommonActions />
-        </div>
-      </div>
+      {header}
 
 
       <div className="body">
@@ -208,12 +212,12 @@ export const Home: FC = () => {
             <Panel
               title={<>Follow-ups due and stalled files
                 <span style={{ fontWeight: 400, color: 'var(--dim)', fontSize: 12 }}>
-                  {d.needs.length > 5 ? `top 5 of ${d.needs.length}` : `${d.needs.length} open`}
+                  {needs.length > 5 ? `top 5 of ${needs.length}` : `${needs.length} open`}
                 </span>
               </>}
               headerExtra={<FilterChips counts={needsStageCounts} active={stageFilter} compact onChange={setStageFilter} />}
             >
-              {d.needs.length ? d.needs.map((n) => (
+              {needs.length ? needs.slice(0, 5).map((n) => (
                 <PipelineRow
                   key={n.appId}
                   customerName={n.customerName}
@@ -323,16 +327,15 @@ export const Home: FC = () => {
             <Panel title={`Live pipeline by phase · ${d.liveCount} files · ${fmtA(d.pipeVal)}`}>
               <div style={{ padding: '2px 17px 15px' }}>
                 <div className="pstrip">
-                  {PHASES.map((p, i) => {
-                    const v = 0; // TODO: sum of live application values per phase, from backend
-                    return v ? <div key={i} style={{ flex: v, background: p.c }} title={`${p.name} — ${fmtA(v)}`} /> : null;
-                  })}
+                  {d.phases.map((p, i) => (
+                    p.value ? <div key={i} style={{ flex: p.value, background: p.c }} title={`${p.name} — ${fmtA(p.value)}`} /> : null
+                  ))}
                 </div>
                 <div className="plegend">
-                  {PHASES.map((p, i) => (
+                  {d.phases.map((p, i) => (
                     <div className="pleg" key={i}>
                       <i style={{ background: p.c }} />
-                      <div><div>{p.name}</div><div className="pv mono">0 files · {fmtA(0)}</div></div>
+                      <div><div>{p.name}</div><div className="pv mono">{p.count} file{p.count === 1 ? '' : 's'} · {fmtA(p.value)}</div></div>
                     </div>
                   ))}
                 </div>

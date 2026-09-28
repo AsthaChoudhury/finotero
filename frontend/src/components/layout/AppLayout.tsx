@@ -51,7 +51,7 @@ export const AppLayout: FC = () => {
 
   return (
     <div className="shell">
-      <Sidebar isAdmin={currentUser?.role === 'admin'} userName={currentUser?.name} onExport={handleExport} onLogout={logout} />
+      <Sidebar isAdmin={currentUser?.role === 'ADMIN'} userName={currentUser?.fullName} onExport={handleExport} onLogout={logout} />
       <main className="main">
         <Outlet />
       </main>

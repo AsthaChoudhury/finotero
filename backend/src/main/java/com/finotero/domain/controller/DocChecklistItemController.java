@@ -32,9 +32,10 @@ public class DocChecklistItemController {
     @GetMapping
     public ResponseEntity<ApiResponse<List<DocChecklistItemResponse>>> getChecklistItems(
             @RequestParam(required = false) String entityType,
+            @RequestParam(required = false) String scope,
             @AuthenticationPrincipal UserPrincipal currentUser) {
         List<DocChecklistItemResponse> items = checklistItemService.getChecklistItems(
-                currentUser.getOrganizationId(), entityType);
+                currentUser.getOrganizationId(), entityType, scope);
         return ResponseEntity.ok(ApiResponse.success(items, "Checklist items retrieved successfully"));
     }
 

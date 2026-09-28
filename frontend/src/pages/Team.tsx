@@ -1,41 +1,77 @@
 import { useMemo, useState, type FC } from 'react';
-import { fmtA } from '../types/pipeline';
-import type { User } from '../types/team';
-import type { Deal, Application } from '../types/deal';
+import { useNavigate } from 'react-router-dom';
+import { fmtA, isSettled } from '../types/pipeline';
 import { IconPlus } from '../components/icons/icon';
-import { mockDeals, mockApplications, mockUsers, companyNameFor, lenderNameFor } from '../data/mockData';
 import { CommonActions } from '../components/shared/CommonActions';
+import { useAuth } from '../context/AuthContext';
+import { errorMessage } from '../lib/api';
+import { useApplications, useDeals, useProducts, useUsers, type ApiApplication } from '../lib/queries';
+import { useCreateUser, useResetUserPassword, useUpdateDeal, useUpdateUser } from '../lib/mutations';
+import { showToast } from '../components/shared/Toast';
 
 interface AgentStats { custN: number; liveN: number; pipeVal: number; overdue: number; disb: number }
 
 // Assignment lives on Deal now, not Company (confirmed grain — a company
 // with two concurrent deals can have each one owned by a different agent).
 // "Customers" below means distinct companies among an agent's deals.
-// TODO: replace with real shared data (`GET /api/v1/users`, `GET /api/v1/deals`,
-// `GET /api/applications`) once the backend exists. Empty for now — the
-// current user starts as the one seeded admin, matching a fresh workspace.
-const CURRENT_USER_ID = 'u_owner';
+//
+// Users are never deleted (deals, leads and history reference them) —
+// "Remove" deactivates, which also signs them out everywhere.
 
 export const Team: FC = () => {
-  const [users, setUsers] = useState<User[]>(mockUsers);
-  const [deals] = useState<Deal[]>(mockDeals);
-  const [apps] = useState<Application[]>(mockApplications);
+  const navigate = useNavigate();
+  const { currentUser } = useAuth();
+  const isAdmin = currentUser?.role === 'ADMIN';
+
+  const usersQ = useUsers(isAdmin);
+  const dealsQ = useDeals();
+  const appsQ = useApplications();
+  const productsQ = useProducts();
+  const updateDeal = useUpdateDeal();
+  const createUser = useCreateUser();
+  const updateUser = useUpdateUser();
+  const resetPassword = useResetUserPassword();
+
   const [teamQ, setTeamQ] = useState('');
   const [teamFilt, setTeamFilt] = useState('all');
   const [newName, setNewName] = useState('');
+  const [newEmail, setNewEmail] = useState('');
   const [newPin, setNewPin] = useState('');
-  const [newRole, setNewRole] = useState<'agent' | 'admin'>('agent');
+  const [newRole, setNewRole] = useState<'AGENT' | 'ADMIN'>('AGENT');
+  const [resetFor, setResetFor] = useState<string | null>(null);
+  const [resetPin, setResetPin] = useState('');
 
-  const agentUsers = users.filter((u) => u.role === 'agent');
-  const unassignedC = deals.filter((d) => !d.assignedTo).length;
-  const isSettled = (status: string) => status === 'disbursed' || ['hold', 'rejected', 'custrej'].includes(status);
+  const addAgent = () => {
+    if (!newName.trim() || !newEmail.trim()) { showToast('Enter a name and an email'); return; }
+    if (newPin.length < 8) { showToast('Temporary password needs at least 8 characters'); return; }
+    createUser.mutate(
+      { name: newName.trim(), email: newEmail.trim(), role: newRole, temporaryPassword: newPin },
+      { onSuccess: () => { setNewName(''); setNewEmail(''); setNewPin(''); setNewRole('AGENT'); } },
+    );
+  };
+
+  const submitReset = (userId: string) => {
+    if (resetPin.length < 8) { showToast('Temporary password needs at least 8 characters'); return; }
+    resetPassword.mutate({ userId, temporaryPassword: resetPin }, {
+      onSuccess: () => { setResetFor(null); setResetPin(''); },
+    });
+  };
+
+  const users = useMemo(() => usersQ.data ?? [], [usersQ.data]);
+  const deals = useMemo(() => dealsQ.data ?? [], [dealsQ.data]);
+  const apps = useMemo(() => appsQ.data ?? [], [appsQ.data]);
+
+  const agentUsers = users.filter((u) => u.role === 'AGENT' && u.isActive !== false);
+  const productName = (id: string | null) => productsQ.data?.find((p) => p.id === id)?.name ?? '';
+
+  const unassignedC = deals.filter((d) => !d.assignedToId).length;
   const unassignedA = apps.filter((a) => {
     const d = deals.find((x) => x.id === a.dealId);
-    return d && !d.assignedTo && !isSettled(a.status);
+    return d && !d.assignedToId && !isSettled(a.status);
   }).length;
 
   const statsFor = (uid: string): AgentStats => {
-    const myDeals = deals.filter((d) => d.assignedTo === uid);
+    const myDeals = deals.filter((d) => d.assignedToId === uid);
     const dealIds = new Set(myDeals.map((d) => d.id));
     const myApps = apps.filter((a) => dealIds.has(a.dealId));
     const live = myApps.filter((a) => !isSettled(a.status));
@@ -48,40 +84,60 @@ export const Team: FC = () => {
 
   const dealRows = useMemo(() => {
     const tq = teamQ.trim().toLowerCase();
+    const agentName = (id: string | null) => users.find((u) => u.id === id)?.name ?? '';
     return deals
       .map((d) => ({ d, live: apps.filter((a) => a.dealId === d.id && !isSettled(a.status)) }))
       .filter(({ d, live }) => {
-        if (teamFilt === 'unassigned' && d.assignedTo) return false;
+        if (teamFilt === 'unassigned' && d.assignedToId) return false;
         if (teamFilt === 'active' && !live.length) return false;
-        if (teamFilt.startsWith('u_') && teamFilt !== 'u_owner' && d.assignedTo !== teamFilt) return false;
-        if (tq && !`${companyNameFor(d.companyId)} ${d.referrer || ''} ${d.productId || ''}`.toLowerCase().includes(tq)) return false;
+        if (!['all', 'unassigned', 'active'].includes(teamFilt) && d.assignedToId !== teamFilt) return false;
+        if (tq && !`${d.companyName} ${d.referrer || ''} ${productName(d.productId)}`.toLowerCase().includes(tq)) return false;
         return true;
       })
-      .sort((a, b) => (a.d.assignedTo || '￿').localeCompare(b.d.assignedTo || '￿') || companyNameFor(a.d.companyId).localeCompare(companyNameFor(b.d.companyId)));
-  }, [deals, apps, teamQ, teamFilt]);
+      .sort((a, b) => (agentName(a.d.assignedToId) || '￿').localeCompare(agentName(b.d.assignedToId) || '￿') || a.d.companyName.localeCompare(b.d.companyName));
+  }, [deals, apps, users, teamQ, teamFilt]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const addAgent = () => {
-    if (!newName.trim()) return;
-    setUsers((prev) => [...prev, {
-      id: crypto.randomUUID(), name: newName.trim(), username: newName.trim().toLowerCase().replace(/\s+/g, '.'),
-      role: newRole, pinHash: newPin ? 'set' : null, mustChange: true,
-    }]);
-    setNewName(''); setNewPin(''); setNewRole('agent');
-  };
-
-  const lendCell = (live: Application[]) => {
-    const ns = live.map((a) => lenderNameFor(a.lenderId));
+  const lendCell = (live: ApiApplication[]) => {
+    const ns = live.map((a) => a.lenderName || 'Unassigned');
     if (!ns.length) return '—';
     const head = ns.slice(0, 3).join(', ');
     return ns.length > 3 ? `${head} +${ns.length - 3}` : head;
   };
 
+  const header = (
+    <div className="top"><div><h1>Team</h1><div className="subT">Who holds what</div></div>
+      <div style={{ display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap' }}>
+        <CommonActions />
+      </div></div>
+  );
+
+  // /api/v1/users is admin-only, and so is assigning work.
+  if (!isAdmin) {
+    return <>{header}<div className="body"><div className="empty">Only admins can manage the team.</div></div></>;
+  }
+
+  const queries = [usersQ, dealsQ, appsQ, productsQ];
+  const failed = queries.find((q) => q.isError);
+  if (failed) {
+    return (
+      <>
+        {header}
+        <div className="body">
+          <div className="empty" style={{ color: 'var(--red)' }}>
+            Couldn't load the team: {errorMessage(failed.error)}{' '}
+            <button className="btn gh" style={{ fontSize: 11 }} onClick={() => queries.forEach((q) => q.isError && q.refetch())}>Retry</button>
+          </div>
+        </div>
+      </>
+    );
+  }
+  if (queries.some((q) => q.isPending)) {
+    return <>{header}<div className="body"><div className="empty">Loading team…</div></div></>;
+  }
+
   return (
     <>
-      <div className="top"><div><h1>Team</h1><div className="subT">Who holds what</div></div>
-        <div style={{ display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap' }}>
-          <CommonActions />
-        </div></div>
+      {header}
       <div className="body">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {/* ===== per-agent book cards ===== */}
@@ -89,7 +145,7 @@ export const Team: FC = () => {
             {agentUsers.map((u) => {
               const s = statsFor(u.id);
               return (
-                <div key={u.id} className="panel" style={{ padding: 14, flex: 1, minWidth: 200, cursor: 'pointer' }} title="Open this book">
+                <div key={u.id} className="panel" style={{ padding: 14, flex: 1, minWidth: 200, cursor: 'pointer' }} title="Show this agent's deals" onClick={() => setTeamFilt(u.id)}>
                   <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
                     {u.name}<span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--acc)' }}>View book ›</span>
                   </div>
@@ -120,53 +176,81 @@ export const Team: FC = () => {
               <thead>
                 <tr style={{ textAlign: 'left', fontSize: 11, color: 'var(--dim)' }}>
                   <th style={{ padding: '6px 10px' }}>Name</th><th style={{ padding: '6px 10px' }}>Role</th>
-                  <th style={{ padding: '6px 10px' }}>Username</th><th style={{ padding: '6px 10px' }}>Password</th>
+                  <th style={{ padding: '6px 10px' }}>Email</th><th style={{ padding: '6px 10px' }}>Password</th>
                   <th style={{ padding: '6px 10px' }} />
                 </tr>
               </thead>
               <tbody>
-                {users.map((u) => (
-                  <tr key={u.id} style={{ borderTop: '1px solid var(--line)' }}>
+                {users.map((u) => {
+                  const isMe = u.id === currentUser?.id;
+                  return (
+                  <tr key={u.id} style={{ borderTop: '1px solid var(--line)', opacity: u.isActive === false ? 0.55 : undefined }}>
                     <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}>
-                      {u.role === 'agent' ? <button className="lnk" style={{ fontWeight: 600 }}>{u.name}</button> : <span style={{ fontWeight: 600 }}>{u.name}</span>}
+                      {u.role === 'AGENT' ? <button className="lnk" style={{ fontWeight: 600 }} onClick={() => setTeamFilt(u.id)}>{u.name}</button> : <span style={{ fontWeight: 600 }}>{u.name}</span>}
+                      {isMe && <span style={{ fontSize: 11, color: 'var(--dim)' }}> (you)</span>}
+                      {u.isActive === false && <span style={{ fontSize: 11, color: 'var(--dim)' }}> · deactivated</span>}
                     </td>
                     <td style={{ padding: '8px 10px', fontSize: 12 }}>
-                      {u.id === CURRENT_USER_ID
-                        ? <span style={{ color: 'var(--dim)' }}>{u.role === 'admin' ? 'Admin' : 'Agent'}</span>
+                      {isMe
+                        ? <span style={{ color: 'var(--dim)' }}>{u.role === 'ADMIN' ? 'Admin' : 'Agent'}</span>
                         : (
                           <select
                             style={{ fontSize: 12 }} value={u.role}
-                            onChange={(e) => setUsers((prev) => prev.map((x) => (x.id === u.id ? { ...x, role: e.target.value as 'agent' | 'admin' } : x)))}
+                            onChange={(e) => updateUser.mutate({ user: u, changes: { role: e.target.value as 'AGENT' | 'ADMIN' } })}
                           >
-                            <option value="agent">Agent</option><option value="admin">Admin</option>
+                            <option value="AGENT">Agent</option><option value="ADMIN">Admin</option>
                           </select>
                         )}
                     </td>
-                    <td className="mono" style={{ padding: '8px 10px', color: 'var(--mut)', fontSize: 12 }}>{u.username}</td>
-                    <td style={{ padding: '8px 10px', color: 'var(--dim)', fontSize: 12 }}>
-                      {!u.pinHash ? 'Not set yet' : u.mustChange ? 'Temporary' : 'Set'}
-                      {u.id !== CURRENT_USER_ID && <> · <button className="lnk" style={{ fontSize: 11 }}>{u.pinHash ? 'reset' : 'set'}</button></>}
-                    </td>
-                    <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}>
-                      {u.role === 'agent' && (
+                    <td className="mono" style={{ padding: '8px 10px', color: 'var(--mut)', fontSize: 12 }}>{u.email}</td>
+                    <td style={{ padding: '8px 10px', color: 'var(--dim)', fontSize: 12, whiteSpace: 'nowrap' }}>
+                      {resetFor === u.id ? (
+                        <span style={{ display: 'inline-flex', gap: 4 }}>
+                          <input
+                            type="password" autoComplete="new-password" placeholder="New temporary password" autoFocus
+                            style={{ width: 170, fontSize: 12 }} value={resetPin} onChange={(e) => setResetPin(e.target.value)}
+                            onKeyDown={(e) => e.key === 'Enter' && submitReset(u.id)}
+                          />
+                          <button className="btn pri" style={{ fontSize: 11 }} disabled={resetPassword.isPending} onClick={() => submitReset(u.id)}>Set</button>
+                          <button className="btn gh" style={{ fontSize: 11 }} onClick={() => { setResetFor(null); setResetPin(''); }}>Cancel</button>
+                        </span>
+                      ) : (
                         <>
-                          <button className="btn" style={{ fontSize: 11 }}>View book</button>{' '}
-                          <button className="btn gh" style={{ fontSize: 11 }} onClick={() => setUsers((prev) => prev.filter((x) => x.id !== u.id))}>Remove</button>
+                          {u.mustChangePassword ? 'Temporary' : 'Set'}
+                          {!isMe && u.isActive !== false && <> · <button className="lnk" style={{ fontSize: 11 }} onClick={() => { setResetFor(u.id); setResetPin(''); }}>reset</button></>}
                         </>
                       )}
                     </td>
+                    <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}>
+                      {u.role === 'AGENT' && (
+                        <button className="btn" style={{ fontSize: 11 }} onClick={() => setTeamFilt(u.id)}>View book</button>
+                      )}{' '}
+                      {!isMe && (u.isActive === false
+                        ? <button className="btn gh" style={{ fontSize: 11 }} onClick={() => updateUser.mutate({ user: u, changes: { isActive: true } })}>Reactivate</button>
+                        : <button
+                            className="btn gh" style={{ fontSize: 11 }} title="Deactivate — signs them out; their deals stay assigned"
+                            onClick={() => {
+                              if (window.confirm(`Deactivate ${u.name}? They'll be signed out and can't sign in. Their deals stay assigned to them until you reassign them.`)) {
+                                updateUser.mutate({ user: u, changes: { isActive: false } });
+                              }
+                            }}
+                          >Remove</button>)}
+                    </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
-            <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-              <input placeholder="Agent name" style={{ flex: 1, fontSize: 12 }} value={newName} onChange={(e) => setNewName(e.target.value)} />
+            <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+              <input placeholder="Agent name" style={{ flex: 1, minWidth: 140, fontSize: 12 }} value={newName} onChange={(e) => setNewName(e.target.value)} />
+              <input type="email" placeholder="Email — they sign in with this" style={{ flex: 1, minWidth: 180, fontSize: 12 }} value={newEmail} onChange={(e) => setNewEmail(e.target.value)} />
               <input type="password" autoComplete="new-password" placeholder="Temporary password" style={{ width: 160, fontSize: 12 }} value={newPin} onChange={(e) => setNewPin(e.target.value)} />
-              <select style={{ fontSize: 12 }} value={newRole} onChange={(e) => setNewRole(e.target.value as 'agent' | 'admin')}>
-                <option value="agent">Agent</option><option value="admin">Admin</option>
+              <select style={{ fontSize: 12 }} value={newRole} onChange={(e) => setNewRole(e.target.value as 'AGENT' | 'ADMIN')}>
+                <option value="AGENT">Agent</option><option value="ADMIN">Admin</option>
               </select>
-              <button className="btn pri" onClick={addAgent}><IconPlus />Add agent</button>
+              <button className="btn pri" disabled={createUser.isPending} onClick={addAgent}><IconPlus />{createUser.isPending ? 'Adding…' : 'Add agent'}</button>
             </div>
+            <div style={{ fontSize: 11, color: 'var(--dim)', marginTop: 6 }}>They'll be asked to choose their own password the first time they sign in.</div>
           </div>
 
           {/* ===== assign work ===== */}
@@ -196,14 +280,23 @@ export const Team: FC = () => {
                   <tbody>
                     {dealRows.map(({ d, live }) => (
                       <tr key={d.id} style={{ borderTop: '1px solid var(--line)' }}>
-                        <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}><button className="lnk">{companyNameFor(d.companyId)}</button></td>
+                        <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}><button className="lnk" onClick={() => navigate(`/customers/${d.companyId}`)}>{d.companyName}</button></td>
                         <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}>
-                          <select style={{ fontSize: 12, padding: '3px 6px' }} value={d.assignedTo || ''} onChange={() => { }}>
+                          <select
+                            style={{ fontSize: 12, padding: '3px 6px' }} value={d.assignedToId || ''}
+                            onChange={(e) => updateDeal.mutate({ deal: d, changes: { assignedToId: e.target.value || null } })}
+                          >
                             <option value="">Unassigned</option>
                             {agentUsers.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                            {/* still held by someone deactivated, or by an admin */}
+                            {d.assignedToId && !agentUsers.some((u) => u.id === d.assignedToId) && (
+                              <option value={d.assignedToId}>
+                                {(() => { const h = users.find((u) => u.id === d.assignedToId); return h ? `${h.name}${h.isActive === false ? ' (deactivated)' : ''}` : 'Someone else'; })()}
+                              </option>
+                            )}
                           </select>
                         </td>
-                        <td style={{ padding: '8px 10px', fontSize: 12, color: 'var(--mut)', whiteSpace: 'nowrap' }}>{d.productId || '—'}</td>
+                        <td style={{ padding: '8px 10px', fontSize: 12, color: 'var(--mut)', whiteSpace: 'nowrap' }}>{productName(d.productId) || '—'}</td>
                         <td className="mono" style={{ padding: '8px 10px', fontSize: 12 }}>{live.length}</td>
                         <td style={{ padding: '8px 10px', fontSize: 11, color: 'var(--dim)', maxWidth: 280, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{lendCell(live)}</td>
                       </tr>

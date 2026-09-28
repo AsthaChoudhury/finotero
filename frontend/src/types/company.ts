@@ -26,3 +26,6 @@ export interface Company {
     createdAt: string;
     updatedAt: string;
 }
+// Matches documents.ts DEFAULT_ENTITY_TYPE — used when a customer is created
+// from just a name; editable afterwards on the customer page.
+export const DEFAULT_ENTITY_TYPE: EntityType = 'PRIVATE_LIMITED_COMPANY';

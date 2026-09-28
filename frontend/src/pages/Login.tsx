@@ -1,20 +1,23 @@
 import { useState, type FC } from 'react';
-import { useAuth, DEMO_LOGIN } from '../context/AuthContext';
-import { mockUsers } from '../data/mockData';
+import { useAuth } from '../context/AuthContext';
 
-// Matches renderLogin() — a plain username + password form. The HTML's own
-// comment explains why: the old account picker listed every person in the
-// office on an unauthenticated screen, handing anyone who opened the file
-// the staff roster and half of each credential before they typed.
+// Matches renderLogin() — a plain email + password form, now backed by
+// POST /api/auth/login. The old DEMO_LOGIN account picker is gone: it listed
+// every person in the office on an unauthenticated screen.
 export const Login: FC = () => {
   const { login } = useAuth();
-  const [username, setUsername] = useState(DEMO_LOGIN ? 'admin' : '');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  const submit = () => {
-    const r = login(username, password);
-    if (!r.ok) setErr(r.error);
+  const submit = async () => {
+    if (busy) return;
+    if (!email.trim() || !password) { setErr('Enter your email and password.'); return; }
+    setBusy(true);
+    setErr('');
+    const r = await login(email, password);
+    if (!r.ok) { setErr(r.error); setBusy(false); }
   };
 
   return (
@@ -25,10 +28,10 @@ export const Login: FC = () => {
       </div>
       <div style={{ padding: '10px 22px 22px', display: 'flex', flexDirection: 'column', gap: 10 }}>
         <label style={{ fontSize: 12, color: 'var(--mut)' }}>
-          Username
+          Email
           <input
-            autoComplete="username" autoCapitalize="none" spellCheck={false}
-            value={username} onChange={(e) => setUsername(e.target.value)}
+            type="email" autoComplete="username" autoCapitalize="none" spellCheck={false}
+            value={email} onChange={(e) => setEmail(e.target.value)}
             style={{ width: '100%', marginTop: 4 }}
             onKeyDown={(e) => e.key === 'Enter' && submit()}
           />
@@ -42,21 +45,12 @@ export const Login: FC = () => {
             onKeyDown={(e) => e.key === 'Enter' && submit()}
           />
         </label>
-        {DEMO_LOGIN && (
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {mockUsers.map((u) => (
-              <button key={u.id} className="btn gh" style={{ fontSize: 11 }} onClick={() => setUsername(u.username)}>
-                {u.role === 'admin' ? 'Owner' : u.name}
-              </button>
-            ))}
-          </div>
-        )}
         {err && <div style={{ color: 'var(--red)', fontSize: 12 }}>{err}</div>}
-        <button className="btn pri" style={{ justifyContent: 'center', marginTop: 2 }} onClick={submit}>Sign in</button>
+        <button className="btn pri" style={{ justifyContent: 'center', marginTop: 2 }} onClick={submit} disabled={busy}>
+          {busy ? 'Signing in…' : 'Sign in'}
+        </button>
         <div style={{ fontSize: 11, color: 'var(--dim)', lineHeight: 1.6 }}>
-          {DEMO_LOGIN
-            ? 'Demo sign-in is on — any password works for a seeded account. Turn this off and set real passwords before real use.'
-            : 'Forgotten your password? Your admin can set a new one for you.'}
+          Forgotten your password? Your admin can set a new one for you.
         </div>
       </div>
     </div>

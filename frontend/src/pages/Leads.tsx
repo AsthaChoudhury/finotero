@@ -1,15 +1,17 @@
 import { useMemo, useState, type FC } from 'react';
-import { LEAD_STAGES, LEAD_PAGE, lstg, type Lead, type LeadChangeRequest } from '../types/lead';
-import { LeadDrawer } from '../components/shared/LeadDrawer';
-import { mockLeads, mockLeadRequests, mockUsers } from '../data/mockData';
+import { useNavigate } from 'react-router-dom';
+import { LEAD_STAGES, LEAD_PAGE, lstg } from '../types/lead';
+import { DEFAULT_ENTITY_TYPE } from '../types/company';
+import { LeadDrawer, draftFromLead, AGENT_FIELDS, type LeadDraft } from '../components/shared/LeadDrawer';
 import { CommonActions } from '../components/shared/CommonActions';
-
-// TODO: replace with `GET /api/leads` once the Spring Boot endpoint exists.
-// Empty until then — no fabricated leads.
-const isAdmin = true; // TODO: from auth context, once real auth exists
-
-// TODO: real agent list, from `GET /api/users?role=agent` once auth exists.
-const agentUsers = mockUsers.filter((u) => u.role === 'agent').map((u) => ({ id: u.id, name: u.name }));
+import { showToast } from '../components/shared/Toast';
+import { useAuth } from '../context/AuthContext';
+import { errorMessage } from '../lib/api';
+import {
+    leadDate, toNextAt, useDeals, useLeads, usePendingLeadChangeRequests, useUsers,
+    type ApiLead, type ApiLeadChangeRequest,
+} from '../lib/queries';
+import { useConvertLead, useDecideLeadChange, useProposeLeadChange, useUpdateLead, strOrNull } from '../lib/mutations';
 
 interface Stats {
     total: number;
@@ -19,23 +21,46 @@ interface Stats {
     converted: number;
 }
 
-const computeStats = (leads: Lead[]): Stats => {
+const todayISO = () => new Date().toISOString().slice(0, 10);
+const isDue = (l: ApiLead, t: string) => !!l.nextAt && leadDate(l.nextAt) <= t;
+const isConverted = (l: ApiLead) => !!l.convertedDealId || l.stage === 'converted';
+
+const computeStats = (leads: ApiLead[]): Stats => {
     const by: Record<string, number> = {};
     LEAD_STAGES.forEach(([id]) => (by[id] = 0));
     leads.forEach((l) => { by[l.stage] = (by[l.stage] || 0) + 1; });
-    const t = new Date().toISOString().slice(0, 10);
+    const t = todayISO();
     return {
         total: leads.length,
         by,
-        due: leads.filter((l) => l.nextAt && l.nextAt <= t).length,
-        unassigned: leads.filter((l) => !l.assignedTo).length,
-        converted: leads.filter((l) => l.companyId).length,
+        due: leads.filter((l) => isDue(l, t)).length,
+        unassigned: leads.filter((l) => !l.assignedToId).length,
+        converted: leads.filter(isConverted).length,
     };
 };
 
+const CHANGE_LABEL: Record<string, string> = { stage: 'Stage', note: 'Comment', nextAt: 'Follow up' };
+const showChange = (k: string, v: string | null) =>
+    !v ? '—' : k === 'stage' ? lstg(v)[1] : k === 'nextAt' ? leadDate(v) : v.slice(0, 60);
+
 export const Leads: FC = () => {
-    const [leads, setLeads] = useState<Lead[]>(mockLeads);
-    const [requests, setRequests] = useState<LeadChangeRequest[]>(mockLeadRequests);
+    const navigate = useNavigate();
+    const { currentUser } = useAuth();
+    const isAdmin = currentUser?.role === 'ADMIN';
+
+    const leadsQ = useLeads();
+    const dealsQ = useDeals();
+    // Admin-only endpoint; agents see their own pending requests in the drawer.
+    const pendingQ = usePendingLeadChangeRequests(isAdmin);
+    // Admin-only endpoint; agents fall back to generic labels (see useUsers).
+    const usersQ = useUsers(isAdmin);
+
+    const updateLead = useUpdateLead();
+    const proposeChange = useProposeLeadChange();
+    const decide = useDecideLeadChange();
+    const convertLead = useConvertLead();
+
+    const leads = useMemo(() => leadsQ.data ?? [], [leadsQ.data]);
     const [openLeadId, setOpenLeadId] = useState<string | null>(null);
     const [reqSelected, setReqSelected] = useState<Set<string>>(new Set());
     const [query, setQuery] = useState('');
@@ -45,58 +70,96 @@ export const Leads: FC = () => {
     const [importOpen, setImportOpen] = useState(false);
     const [bulkTarget, setBulkTarget] = useState('');
 
+    const userName = (id: string | null) => {
+        if (!id) return 'Unassigned';
+        if (id === currentUser?.id) return 'You';
+        return usersQ.data?.find((u) => u.id === id)?.name ?? 'Agent';
+    };
+    const agentUsers = (usersQ.data ?? []).filter((u) => u.role === 'AGENT' && u.isActive !== false);
+
     const stats = useMemo(() => computeStats(leads), [leads]);
 
     const filtered = useMemo(() => {
         const q = query.trim().toLowerCase();
-        const t = new Date().toISOString().slice(0, 10);
+        const t = todayISO();
         return leads
             .filter((l) => {
-                if (filter === 'unassigned' && l.assignedTo) return false;
-                if (filter === 'due' && (!l.nextAt || l.nextAt > t)) return false;
+                if (filter === 'unassigned' && l.assignedToId) return false;
+                if (filter === 'due' && !isDue(l, t)) return false;
                 if (!['all', 'unassigned', 'due'].includes(filter) && l.stage !== filter) return false;
-                if (q && !`${l.name} ${l.phone} ${l.email} ${l.company} ${l.city} ${l.source}`.toLowerCase().includes(q)) return false;
+                if (q && !`${l.name} ${l.phone ?? ''} ${l.email ?? ''} ${l.companyName ?? ''} ${l.source ?? ''}`.toLowerCase().includes(q)) return false;
                 return true;
             })
-            .sort((a, b) => (a.nextAt || '9999').localeCompare(b.nextAt || '9999') || a.name.localeCompare(b.name));
+            .sort((a, b) => (leadDate(a.nextAt) || '9999').localeCompare(leadDate(b.nextAt) || '9999') || a.name.localeCompare(b.name));
     }, [leads, query, filter]);
 
     const pages = Math.max(1, Math.ceil(filtered.length / LEAD_PAGE));
     const curPage = Math.min(page, pages - 1);
     const rows = filtered.slice(curPage * LEAD_PAGE, curPage * LEAD_PAGE + LEAD_PAGE);
 
-    const pendingFor = (leadId: string) => requests.filter((r) => r.leadId === leadId && r.status === 'pending');
-    const allPending = requests.filter((r) => r.status === 'pending');
+    const allPending = pendingQ.data ?? [];
+    const pendingFor = (leadId: string) => allPending.filter((r) => r.leadId === leadId);
     const openLead = leads.find((l) => l.id === openLeadId) || null;
 
-    const applyChanges = (leadId: string, changes: Record<string, unknown>) => {
-        setLeads((prev) => prev.map((l) => (l.id === leadId ? { ...l, ...changes } : l)));
-    };
+    // Agents may only propose on leads assigned to them.
+    const canWork = (l: ApiLead) => isAdmin || (!!currentUser && l.assignedToId === currentUser.id);
 
-    const handleSave = (changes: Partial<Lead>, reason?: string) => {
+    const handleSave = (draft: LeadDraft, reason: string) => {
         if (!openLead) return;
-        const diffKeys = (Object.keys(changes) as (keyof Lead)[]).filter((k) => changes[k] !== openLead[k]);
-        if (!diffKeys.length) { setOpenLeadId(null); return; }
+        const before = draftFromLead(openLead);
+        const diff = (Object.keys(draft) as (keyof LeadDraft)[]).filter((k) => draft[k] !== before[k]);
+        if (!diff.length) { setOpenLeadId(null); return; }
+        const close = { onSuccess: () => setOpenLeadId(null) };
+
         if (isAdmin) {
-            applyChanges(openLead.id, Object.fromEntries(diffKeys.map((k) => [k, changes[k]])));
-        } else {
-            const req: LeadChangeRequest = {
-                id: crypto.randomUUID(), leadId: openLead.id, by: 'me', status: 'pending',
-                changes: Object.fromEntries(diffKeys.map((k) => [k, { from: openLead[k], to: changes[k] }])),
-                reason,
-            };
-            setRequests((prev) => [req, ...prev]);
+            const changes: Partial<ApiLead> = {};
+            diff.forEach((k) => {
+                if (k === 'nextDate') changes.nextAt = toNextAt(draft.nextDate);
+                else if (k === 'name') changes.name = draft.name.trim();
+                else if (k === 'stage') changes.stage = draft.stage;
+                else changes[k] = strOrNull(draft[k]);
+            });
+            if (changes.name === '') { showToast('A lead needs a name'); return; }
+            updateLead.mutate({ lead: openLead, changes }, close);
+            return;
         }
-        setOpenLeadId(null);
+
+        const proposable = diff.filter((k) => AGENT_FIELDS.includes(k));
+        // Null means "no change" on a change request, so an agent can't
+        // propose clearing the follow-up date.
+        if (proposable.includes('nextDate') && !draft.nextDate) {
+            showToast('Clearing the follow-up date needs an admin — pick a new date instead');
+            return;
+        }
+        if (!proposable.length) { setOpenLeadId(null); return; }
+        proposeChange.mutate({
+            leadId: openLead.id,
+            stage: proposable.includes('stage') ? draft.stage : null,
+            note: proposable.includes('note') ? draft.note : null,
+            nextAt: proposable.includes('nextDate') ? toNextAt(draft.nextDate) : null,
+            reason,
+        }, close);
     };
 
-    const decideRequest = (req: LeadChangeRequest, approve: boolean) => {
-        if (approve) applyChanges(req.leadId, Object.fromEntries(Object.entries(req.changes).map(([k, v]) => [k, v.to])));
-        setRequests((prev) => prev.map((r) => (r.id === req.id ? { ...r, status: approve ? 'approved' : 'rejected' } : r)));
+    const decideRequest = (req: ApiLeadChangeRequest, approve: boolean) =>
+        decide.mutate({ requestId: req.id, leadId: req.leadId, approve });
+
+    const applyBulkAssign = () => {
+        if (!bulkTarget) return;
+        const assignedToId = bulkTarget === '__none' ? null : bulkTarget;
+        const targets = (selected.size ? leads.filter((l) => selected.has(l.id)) : filtered)
+            .filter((l) => l.assignedToId !== assignedToId);
+        if (!targets.length) return;
+        // One PUT per lead — there's no bulk endpoint.
+        targets.forEach((lead) => updateLead.mutate({ lead, changes: { assignedToId } }));
+        showToast(`${assignedToId ? 'Assigning' : 'Unassigning'} ${targets.length} lead${targets.length === 1 ? '' : 's'}`);
+        setSelected(new Set());
+        setBulkTarget('');
     };
 
-    const decideForLead = (leadId: string, approve: boolean) => {
-        pendingFor(leadId).forEach((r) => decideRequest(r, approve));
+    const openCustomerFor = (l: ApiLead) => {
+        const deal = dealsQ.data?.find((d) => d.id === l.convertedDealId);
+        return deal ? () => navigate(`/customers/${deal.companyId}`) : undefined;
     };
 
     const kpi = (label: string, val: number, onClick: () => void, tone?: string) => (
@@ -117,14 +180,41 @@ export const Leads: FC = () => {
         </button>
     );
 
+    const header = (
+        <div className="top">
+            <div><h1>Leads</h1><div className="subT">Cold-outreach contacts, worked toward a customer</div></div>
+            <div style={{ display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap' }}>
+                <CommonActions />
+            </div>
+        </div>
+    );
+
+    if (leadsQ.isError) {
+        return (
+            <>
+                {header}
+                <div className="body">
+                    <div className="empty" style={{ color: 'var(--red)' }}>
+                        Couldn't load leads: {errorMessage(leadsQ.error)}{' '}
+                        <button className="btn gh" style={{ fontSize: 11 }} onClick={() => leadsQ.refetch()}>Retry</button>
+                    </div>
+                </div>
+            </>
+        );
+    }
+    if (leadsQ.isPending) {
+        return <>{header}<div className="body"><div className="empty">Loading leads…</div></div></>;
+    }
+
+    // Per-agent breakdown. With the users list unavailable, group by whoever
+    // the leads are actually assigned to.
+    const agentRows = usersQ.data
+        ? agentUsers.map((u) => ({ id: u.id, name: u.name }))
+        : [...new Set(leads.map((l) => l.assignedToId).filter((x): x is string => !!x))].map((id) => ({ id, name: userName(id) }));
+
     return (
         <>
-            <div className="top">
-                <div><h1>Leads</h1><div className="subT">Cold-outreach contacts, worked toward a customer</div></div>
-                <div style={{ display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap' }}>
-                    <CommonActions />
-                </div>
-            </div>
+            {header}
             <div className="body">
                 {/* ===== overview KPI strip ===== */}
                 <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap', marginBottom: 12 }}>
@@ -139,11 +229,16 @@ export const Leads: FC = () => {
                 </div>
 
                 {/* ===== approvals inbox — admin-only, only when something's pending ===== */}
+                {isAdmin && pendingQ.isError && (
+                    <div className="empty" style={{ color: 'var(--red)', marginBottom: 12 }}>
+                        Couldn't load pending approvals: {errorMessage(pendingQ.error)}
+                    </div>
+                )}
                 {isAdmin && allPending.length > 0 && (
                     <div className="panel" style={{ padding: 16, marginBottom: 12, borderColor: 'var(--amb)' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 2 }}>
                             <div style={{ fontWeight: 600, fontSize: 14, flex: 1 }}>{allPending.length} change{allPending.length === 1 ? '' : 's'} waiting on you</div>
-                            <button className="btn" style={{ fontSize: 11 }} onClick={() => allPending.forEach((r) => decideRequest(r, true))}>Approve all {allPending.length}</button>
+                            <button className="btn" style={{ fontSize: 11 }} disabled={decide.isPending} onClick={() => allPending.forEach((r) => decideRequest(r, true))}>Approve all {allPending.length}</button>
                             {reqSelected.size > 0 && (
                                 <>
                                     <button className="btn pri" style={{ fontSize: 11 }} onClick={() => { allPending.filter((r) => reqSelected.has(r.id)).forEach((r) => decideRequest(r, true)); setReqSelected(new Set()); }}>Approve {reqSelected.size} selected</button>
@@ -163,12 +258,12 @@ export const Leads: FC = () => {
                                         />
                                         <div style={{ flex: 1, minWidth: 230 }}>
                                             <button className="lnk" style={{ fontWeight: 600 }} onClick={() => setOpenLeadId(r.leadId)}>{l?.name || '(lead)'}</button>
-                                            <span style={{ fontSize: 11, color: 'var(--dim)' }}> · {r.by}</span>
+                                            <span style={{ fontSize: 11, color: 'var(--dim)' }}> · {userName(r.requestedById)}</span>
                                             {Object.keys(r.changes).map((k) => (
                                                 <div key={k} style={{ fontSize: 12, marginTop: 2 }}>
-                                                    <span style={{ color: 'var(--mut)' }}>{k}</span>:{' '}
-                                                    <span style={{ textDecoration: 'line-through', color: 'var(--dim)' }}>{String(r.changes[k].from || '—').slice(0, 60)}</span>{' '}
-                                                    → <b>{String(r.changes[k].to).slice(0, 60)}</b>
+                                                    <span style={{ color: 'var(--mut)' }}>{CHANGE_LABEL[k] || k}</span>:{' '}
+                                                    <span style={{ textDecoration: 'line-through', color: 'var(--dim)' }}>{showChange(k, r.changes[k].from)}</span>{' '}
+                                                    → <b>{showChange(k, r.changes[k].to)}</b>
                                                 </div>
                                             ))}
                                             {r.reason && <div style={{ fontSize: 11, color: 'var(--mut)', marginTop: 2 }}>“{r.reason}”</div>}
@@ -199,21 +294,21 @@ export const Leads: FC = () => {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {[...agentUsers, { id: '', name: 'Unassigned' }].map((u) => {
-                                        const ls = leads.filter((l) => (l.assignedTo || '') === u.id);
+                                    {[...agentRows, { id: '', name: 'Unassigned' }].map((u) => {
+                                        const ls = leads.filter((l) => (l.assignedToId || '') === u.id);
                                         if (!ls.length && u.id) return null;
                                         const c = (stage: string) => ls.filter((l) => l.stage === stage).length;
-                                        const t = new Date().toISOString().slice(0, 10);
+                                        const t = todayISO();
                                         return (
                                             <tr key={u.id || 'unassigned'} style={{ borderTop: '1px solid var(--line)' }}>
-                                                <td style={{ padding: '6px 9px' }}>{u.id ? <button className="lnk">{u.name}</button> : <span style={{ color: 'var(--amb)' }}>Unassigned</span>}</td>
+                                                <td style={{ padding: '6px 9px' }}>{u.id ? <span>{u.name}</span> : <span style={{ color: 'var(--amb)' }}>Unassigned</span>}</td>
                                                 <td className="mono" style={{ padding: '6px 9px' }}>{ls.length}</td>
                                                 <td className="mono" style={{ padding: '6px 9px', color: 'var(--dim)' }}>{c('new')}</td>
                                                 <td className="mono" style={{ padding: '6px 9px' }}>{c('contacted')}</td>
                                                 <td className="mono" style={{ padding: '6px 9px', color: 'var(--amb)' }}>{c('interested')}</td>
                                                 <td className="mono" style={{ padding: '6px 9px', color: 'var(--grn)' }}>{c('qualified')}</td>
-                                                <td className="mono" style={{ padding: '6px 9px', color: 'var(--grn)' }}>{ls.filter((l) => l.companyId).length}</td>
-                                                <td className="mono" style={{ padding: '6px 9px' }}>{ls.filter((l) => l.nextAt && l.nextAt <= t).length}</td>
+                                                <td className="mono" style={{ padding: '6px 9px', color: 'var(--grn)' }}>{ls.filter(isConverted).length}</td>
+                                                <td className="mono" style={{ padding: '6px 9px' }}>{ls.filter((l) => isDue(l, t)).length}</td>
                                             </tr>
                                         );
                                     })}
@@ -223,26 +318,16 @@ export const Leads: FC = () => {
                     </div>
                 )}
 
-                {/* ===== import panel — toggled by the Import button below ===== */}
+                {/* ===== import panel — the backend's /api/v1/imports pipeline
+                     brings in customers (companies + deals), not leads, so
+                     there's nothing to post a lead list to yet. ===== */}
                 {isAdmin && importOpen && (
                     <div className="panel" style={{ padding: 16, marginBottom: 12 }}>
                         <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 2 }}>Import more leads</div>
-                        <div style={{ fontSize: 11, color: 'var(--dim)', marginBottom: 9 }}>
-                            Paste from Excel or choose a .csv. First row must be headers — Name, Phone, Email, Company,
-                            Job Title, City, Industry and Source are recognised in any order. Rows already on the list
-                            (same phone or email) are skipped.
+                        <div style={{ fontSize: 12, color: 'var(--mut)', margin: '6px 0 10px' }}>
+                            Lead import isn't available yet — the backend's import only handles customers so far.
                         </div>
-                        <input type="file" accept=".csv,.tsv,.txt" style={{ fontSize: 12, marginBottom: 8 }} />
-                        <textarea className="mono" placeholder="Name,Phone,Email,Company" style={{ width: '100%', height: 100, fontSize: 12 }} />
-                        <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8, flexWrap: 'wrap' }}>
-                            <span style={{ fontSize: 12, color: 'var(--mut)' }}>Assign all to</span>
-                            <select style={{ fontSize: 12 }}>
-                                <option value="">Nobody yet</option>
-                                {agentUsers.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-                            </select>
-                            <button className="btn pri">Import</button>
-                            <button className="btn gh" onClick={() => setImportOpen(false)}>Cancel</button>
-                        </div>
+                        <button className="btn gh" onClick={() => setImportOpen(false)}>Close</button>
                     </div>
                 )}
 
@@ -271,7 +356,8 @@ export const Leads: FC = () => {
                                 {agentUsers.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
                                 <option value="__none">Unassign</option>
                             </select>
-                            <button className="btn" style={{ fontSize: 11 }}>Apply</button>
+                            <button className="btn" style={{ fontSize: 11 }} disabled={!bulkTarget} onClick={applyBulkAssign}>Apply</button>
+                            {!usersQ.data && <span style={{ fontSize: 11, color: 'var(--dim)' }}>Team list unavailable — only unassigning works right now.</span>}
                             {selected.size > 0 && <button className="btn gh" style={{ fontSize: 11 }} onClick={() => setSelected(new Set())}>Clear selection</button>}
                         </div>
                     )}
@@ -307,6 +393,7 @@ export const Leads: FC = () => {
                                 <tbody>
                                     {rows.map((l) => {
                                         const s = lstg(l.stage);
+                                        const nPending = pendingFor(l.id).length;
                                         return (
                                             <tr key={l.id} style={{ borderTop: '1px solid var(--line)' }}>
                                                 {isAdmin && (
@@ -325,15 +412,15 @@ export const Leads: FC = () => {
                                                 )}
                                                 <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}>
                                                     <button className="lnk" style={{ fontWeight: 600 }} onClick={() => setOpenLeadId(l.id)}>{l.name || '—'}</button>
-                                                    {pendingFor(l.id).length > 0 && (
+                                                    {nPending > 0 && (
                                                         <span style={{ marginLeft: 6, fontSize: 10, padding: '1px 6px', borderRadius: 9, border: '1px solid var(--amb)', color: 'var(--amb)' }}>
-                                                            {pendingFor(l.id).length} pending
+                                                            {nPending} pending
                                                         </span>
                                                     )}
-                                                    {l.companyId && <span style={{ marginLeft: 6, fontSize: 10, color: 'var(--grn)' }}>customer</span>}
-                                                    {(l.company || l.title) && (
+                                                    {l.convertedDealId && <span style={{ marginLeft: 6, fontSize: 10, color: 'var(--grn)' }}>customer</span>}
+                                                    {(l.companyName || l.source) && (
                                                         <div style={{ fontSize: 11, color: 'var(--dim)' }}>
-                                                            {[l.title, l.company, l.city].filter(Boolean).join(' · ')}
+                                                            {[l.companyName, l.source].filter(Boolean).join(' · ')}
                                                         </div>
                                                     )}
                                                 </td>
@@ -341,8 +428,8 @@ export const Leads: FC = () => {
                                                 <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}>
                                                     <span style={{ fontSize: 12, color: s[2] }}>{s[1]}</span>
                                                 </td>
-                                                <td style={{ padding: '8px 10px', whiteSpace: 'nowrap', fontSize: 12 }}>{l.nextAt || '—'}</td>
-                                                {isAdmin && <td style={{ padding: '8px 10px', whiteSpace: 'nowrap', fontSize: 12 }}>{l.assignedTo || 'Unassigned'}</td>}
+                                                <td style={{ padding: '8px 10px', whiteSpace: 'nowrap', fontSize: 12 }}>{leadDate(l.nextAt) || '—'}</td>
+                                                {isAdmin && <td style={{ padding: '8px 10px', whiteSpace: 'nowrap', fontSize: 12 }}>{userName(l.assignedToId)}</td>}
                                                 <td style={{ padding: '8px 10px', fontSize: 12, color: 'var(--mut)', maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.note}</td>
                                             </tr>
                                         );
@@ -352,7 +439,7 @@ export const Leads: FC = () => {
                         </div>
                     ) : (
                         <div style={{ padding: 26, textAlign: 'center', fontSize: 12, color: 'var(--mut)' }}>
-                            {isAdmin ? 'No leads yet. Import your list to get started.' : 'No leads assigned to you yet.'}
+                            {leads.length ? 'No leads match this view.' : isAdmin ? 'No leads yet.' : 'No leads assigned to you yet.'}
                         </div>
                     )}
 
@@ -369,19 +456,23 @@ export const Leads: FC = () => {
             </div>
 
             {openLead && (
-                // TODO: canWork should also be true when the lead is assigned to the
-                // current user, once real auth/session exists (need "my id" to check).
                 <LeadDrawer
+                    key={openLead.id}
                     lead={openLead}
                     isAdmin={isAdmin}
-                    canWork={isAdmin}
-                    pending={pendingFor(openLead.id)}
-                    history={requests.filter((r) => r.leadId === openLead.id && r.status !== 'superseded').slice(0, 8)}
+                    canWork={canWork(openLead)}
+                    userName={userName}
+                    saving={updateLead.isPending || proposeChange.isPending}
                     onClose={() => setOpenLeadId(null)}
                     onSave={handleSave}
-                    onApprovePending={() => decideForLead(openLead.id, true)}
-                    onRejectPending={() => decideForLead(openLead.id, false)}
-                    onConvert={() => { /* TODO: wire once Customers has shared state/backend */ }}
+                    onDecide={decideRequest}
+                    // Linking the lead to the new deal is an admin-only PUT.
+                    onConvert={isAdmin ? () => convertLead.mutate(
+                        { lead: openLead, entityType: DEFAULT_ENTITY_TYPE },
+                        { onSuccess: ({ companyId }) => { setOpenLeadId(null); navigate(`/customers/${companyId}`); } },
+                    ) : undefined}
+                    converting={convertLead.isPending}
+                    onOpenCustomer={openCustomerFor(openLead)}
                 />
             )}
         </>

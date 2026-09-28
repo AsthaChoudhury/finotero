@@ -2,6 +2,8 @@ package com.finotero.domain.controller;
 
 import com.finotero.domain.dto.ApiResponse;
 import com.finotero.domain.dto.lead.LeadRequest;
+import com.finotero.domain.dto.lead.ConvertLeadRequest;
+import com.finotero.domain.dto.lead.ConvertLeadResponse;
 import com.finotero.domain.dto.lead.LeadResponse;
 import com.finotero.domain.enums.UserRole;
 import com.finotero.domain.security.UserPrincipal;
@@ -75,6 +77,18 @@ public class LeadController {
             @AuthenticationPrincipal UserPrincipal currentUser) {
         leadService.softDeleteLead(id, currentUser.getOrganizationId(), currentUser.getId());
         return ResponseEntity.ok(ApiResponse.success(null, "Lead deleted successfully"));
+    }
+
+    // Admin-only, like PUT: linking the lead to the new deal is an admin edit.
+    @PostMapping("/{id}/convert")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<ConvertLeadResponse>> convertLead(
+            @PathVariable UUID id,
+            @Valid @RequestBody ConvertLeadRequest request,
+            @AuthenticationPrincipal UserPrincipal currentUser) {
+        ConvertLeadResponse result = leadService.convertLead(id, request, currentUser.getOrganizationId(),
+                currentUser.getId());
+        return ResponseEntity.ok(ApiResponse.success(result, "Lead converted to customer"));
     }
 
     private boolean isAdmin(UserPrincipal currentUser) {

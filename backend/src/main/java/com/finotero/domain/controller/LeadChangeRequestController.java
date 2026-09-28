@@ -4,6 +4,7 @@ import com.finotero.domain.dto.ApiResponse;
 import com.finotero.domain.dto.lead.LeadChangeRequestCreateRequest;
 import com.finotero.domain.dto.lead.LeadChangeRequestDecideRequest;
 import com.finotero.domain.dto.lead.LeadChangeRequestResponse;
+import com.finotero.domain.enums.UserRole;
 import com.finotero.domain.security.UserPrincipal;
 import com.finotero.domain.service.LeadChangeRequestService;
 import jakarta.validation.Valid;
@@ -35,7 +36,7 @@ public class LeadChangeRequestController {
             @Valid @RequestBody LeadChangeRequestCreateRequest request,
             @AuthenticationPrincipal UserPrincipal currentUser) {
         LeadChangeRequestResponse created = leadChangeRequestService.createChangeRequest(leadId, request,
-                currentUser.getOrganizationId(), currentUser.getId());
+                currentUser.getOrganizationId(), currentUser.getId(), isAdmin(currentUser));
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success(created, "Change request submitted"));
     }
@@ -45,7 +46,7 @@ public class LeadChangeRequestController {
             @PathVariable UUID leadId,
             @AuthenticationPrincipal UserPrincipal currentUser) {
         List<LeadChangeRequestResponse> requests = leadChangeRequestService.getChangeRequestsForLead(leadId,
-                currentUser.getOrganizationId());
+                currentUser.getOrganizationId(), currentUser.getId(), isAdmin(currentUser));
         return ResponseEntity.ok(ApiResponse.success(requests, "Change requests retrieved successfully"));
     }
 
@@ -67,5 +68,9 @@ public class LeadChangeRequestController {
         LeadChangeRequestResponse decided = leadChangeRequestService.decideChangeRequest(id, request.approve(),
                 currentUser.getOrganizationId(), currentUser.getId());
         return ResponseEntity.ok(ApiResponse.success(decided, "Change request decided"));
+    }
+
+    private boolean isAdmin(UserPrincipal currentUser) {
+        return currentUser.getRole() == UserRole.ADMIN;
     }
 }

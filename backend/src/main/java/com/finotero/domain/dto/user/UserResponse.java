@@ -12,6 +12,7 @@ public record UserResponse(
                 String email,
                 UserRole role,
                 Boolean isActive,
+                Boolean mustChangePassword,
                 OffsetDateTime lastSeenAt,
                 OffsetDateTime createdAt) {
 }

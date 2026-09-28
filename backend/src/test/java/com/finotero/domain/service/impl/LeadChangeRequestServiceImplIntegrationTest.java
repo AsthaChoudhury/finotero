@@ -12,6 +12,7 @@ import com.finotero.domain.repository.UserRepository;
 import com.finotero.domain.service.LeadChangeRequestService;
 import com.finotero.domain.service.LeadService;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
@@ -75,7 +76,7 @@ class LeadChangeRequestServiceImplIntegrationTest {
                 "Wants a term loan for expansion", null, "Spoke to him this morning");
 
         LeadChangeRequestResponse created = changeRequestService.createChangeRequest(lead.id(), request, org.getId(),
-                agent.getId());
+                agent.getId(), false);
         assertThat(created.status()).isEqualTo("PENDING");
         assertThat(created.changes().get("stage").from()).isEqualTo("CONTACTED");
         assertThat(created.changes().get("stage").to()).isEqualTo("INTERESTED");
@@ -97,7 +98,7 @@ class LeadChangeRequestServiceImplIntegrationTest {
                 "Not interested");
 
         LeadChangeRequestResponse created = changeRequestService.createChangeRequest(lead.id(), request, org.getId(),
-                agent.getId());
+                agent.getId(), false);
 
         LeadChangeRequestResponse decided = changeRequestService.decideChangeRequest(created.id(), false,
                 org.getId(), admin.getId());
@@ -111,7 +112,7 @@ class LeadChangeRequestServiceImplIntegrationTest {
     void decideChangeRequest_alreadyDecided_throws() {
         seed();
         LeadChangeRequestResponse created = changeRequestService.createChangeRequest(lead.id(),
-                new LeadChangeRequestCreateRequest("QUALIFIED", null, null, null), org.getId(), agent.getId());
+                new LeadChangeRequestCreateRequest("QUALIFIED", null, null, null), org.getId(), agent.getId(), false);
         changeRequestService.decideChangeRequest(created.id(), true, org.getId(), admin.getId());
 
         assertThatThrownBy(() -> changeRequestService.decideChangeRequest(created.id(), true, org.getId(),
@@ -123,12 +124,26 @@ class LeadChangeRequestServiceImplIntegrationTest {
     void getPendingChangeRequests_onlyReturnsPending() {
         seed();
         LeadChangeRequestResponse pending = changeRequestService.createChangeRequest(lead.id(),
-                new LeadChangeRequestCreateRequest("QUALIFIED", null, null, null), org.getId(), agent.getId());
+                new LeadChangeRequestCreateRequest("QUALIFIED", null, null, null), org.getId(), agent.getId(), false);
         LeadChangeRequestResponse decided = changeRequestService.createChangeRequest(lead.id(),
-                new LeadChangeRequestCreateRequest("JUNK", null, null, null), org.getId(), agent.getId());
+                new LeadChangeRequestCreateRequest("JUNK", null, null, null), org.getId(), agent.getId(), false);
         changeRequestService.decideChangeRequest(decided.id(), false, org.getId(), admin.getId());
 
         List<LeadChangeRequestResponse> stillPending = changeRequestService.getPendingChangeRequests(org.getId());
         assertThat(stillPending).extracting(LeadChangeRequestResponse::id).containsExactly(pending.id());
+    }
+
+    @Test
+    void createChangeRequest_byAgentNotAssignedToLead_isDenied() {
+        seed();
+        User otherAgent = newUser(UserRole.AGENT);
+
+        assertThatThrownBy(() -> changeRequestService.createChangeRequest(lead.id(),
+                new LeadChangeRequestCreateRequest("QUALIFIED", null, null, null), org.getId(),
+                otherAgent.getId(), false))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> changeRequestService.getChangeRequestsForLead(lead.id(), org.getId(),
+                otherAgent.getId(), false))
+                .isInstanceOf(AccessDeniedException.class);
     }
 }

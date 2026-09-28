@@ -1,62 +1,83 @@
-import { Fragment, useMemo, useState, type FC } from 'react';
+import { Fragment, useMemo, useState, type FC, type FocusEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { fmtA, fmtD, MANDATE_ST, PRODUCTS, stg, REN_ST, CADENCE, cadenceOf, MAND_TRIG, MAND_EXCL } from '../types/pipeline';
-import { ENTITY_TYPE_LABELS } from '../types/company';
+import axios from 'axios';
+import { fmtA, fmtD, MANDATE_ST, stg, REN_ST, CADENCE, cadenceOf, MAND_TRIG, MAND_EXCL, isSettled } from '../types/pipeline';
+import { ENTITY_TYPE_LABELS, type EntityType } from '../types/company';
 import { EditableCell } from '../components/customers/Editablecell';
 import { StageSelect } from '../components/customers/Stageselect';
 import { StatusSelect } from '../components/shared/StatusSelect';
 import { DocChips } from '../components/shared/DocChips';
-import { entityChecklist, type DocRecord } from '../types/documents';
+import type { DocRecord } from '../types/documents';
 import {
-  IconPlus, IconWhatsapp, IconMail, IconSend, IconClock, IconArrow, IconChevR, IconChevD, IconX, IconRefresh, IconSpark,
+  IconPlus, IconWhatsapp, IconMail, IconSend, IconClock, IconArrow, IconChevR, IconChevD, IconRefresh, IconSpark,
 } from '../components/icons/icon';
-import {
-  mockCompanies, mockDeals, mockApplications, mockDisbursements, mockUsers, mockCompanyDocs,
-  lenderNameFor,
-} from '../data/mockData';
-import type { Deal, Application } from '../types/deal';
-import type { Company } from '../types/company';
 import { CommonActions } from '../components/shared/CommonActions';
+import { useAuth } from '../context/AuthContext';
+import { errorMessage } from '../lib/api';
+import {
+  useApplications, useChecklistItems, useCompany, useCompanyDocuments, useDeals, useLenders, useProducts, useUsers,
+  type ApiApplication, type ApiDeal, type ApiLender, type ApiProduct, type ApiUser,
+} from '../lib/queries';
+import {
+  useChangeApplicationStatus, useSetCompanyDocumentStatus, useUpdateApplication, useUpdateCompany, useUpdateDeal,
+  numOrNull, strOrNull,
+} from '../lib/mutations';
 
-const isSettled = (status: string) => status === 'disbursed' || ['hold', 'rejected', 'custrej'].includes(status);
+const DAY = 86400000;
+const appValue = (a: ApiApplication) => a.sanctionedAmount || a.loggedAmount || 0;
+// No disbursements endpoint yet: a file at Disbursed counts its sanctioned
+// amount as disbursed (same proxy as Home). TODO: tranches once the API exists.
+const disbursedOf = (a: ApiApplication) => (a.status === 'disbursed' ? appValue(a) : 0);
 
 // One row-group per Deal (confirmed grain — a company with two concurrent
 // deals, e.g. Meridian Textiles' TL + WCDL, shows as two DealSections,
 // same Insolare-shaped case the Company/Deal split exists for). KYC
 // documents are company-level (they don't repeat per deal); mandate,
 // lender files, assignment and everything else here is per-deal.
-// TODO: fetch from `GET /api/v1/companies/:id` + `GET /api/v1/deals` once
-// wired to the backend.
 export const CustomerDetail: FC = () => {
   const { id = '' } = useParams();
   const navigate = useNavigate();
-  const [companies, setCompanies] = useState<Company[]>(mockCompanies);
-  const [deals, setDeals] = useState<Deal[]>(mockDeals);
-  const [apps, setApps] = useState<Application[]>(mockApplications);
-  const [docs, setDocs] = useState<Record<string, Record<string, DocRecord>>>(mockCompanyDocs);
+  const { currentUser } = useAuth();
+  const isAdmin = currentUser?.role === 'ADMIN';
 
-  const company = companies.find((x) => x.id === id);
-  const companyDeals = useMemo(() => deals.filter((d) => d.companyId === id), [deals, id]);
-  const dealApps = useMemo(
-    () => Object.fromEntries(companyDeals.map((d) => [d.id, apps.filter((a) => a.dealId === d.id)])),
-    [companyDeals, apps],
-  );
+  const companyQ = useCompany(id);
+  const dealsQ = useDeals();
+  const appsQ = useApplications();
+  const lendersQ = useLenders();
+  const productsQ = useProducts();
+  const checklistQ = useChecklistItems();
+  const docsQ = useCompanyDocuments(id);
+  // Optional — see useUsers.
+  const usersQ = useUsers(isAdmin);
+
+  const updateCompany = useUpdateCompany();
+  const setDocStatus = useSetCompanyDocumentStatus();
+
+  const company = companyQ.data;
+  const companyDeals = useMemo(() => (dealsQ.data ?? []).filter((d) => d.companyId === id), [dealsQ.data, id]);
+  const dealApps = useMemo(() => {
+    const apps = appsQ.data ?? [];
+    return Object.fromEntries(companyDeals.map((d) => [d.id, apps.filter((a) => a.dealId === d.id)]));
+  }, [companyDeals, appsQ.data]);
   const allApps = useMemo(() => companyDeals.flatMap((d) => dealApps[d.id] || []), [companyDeals, dealApps]);
 
-  const patchCompany = (changes: Partial<Company>) => {
-    setCompanies((prev) => prev.map((x) => (x.id === id ? { ...x, ...changes } : x)));
-  };
-  const patchDeal = (dealId: string, changes: Partial<Deal>) => {
-    setDeals((prev) => prev.map((x) => (x.id === dealId ? { ...x, ...changes } : x)));
-  };
-  const patchApp = (appId: string, changes: Partial<Application>) => {
-    setApps((prev) => prev.map((x) => (x.id === appId ? { ...x, ...changes } : x)));
-  };
-  const setDocStatus = (name: string, status: string) => {
-    setDocs((prev) => ({ ...prev, [id]: { ...(prev[id] || {}), [name]: { ...(prev[id]?.[name] || { src: '', link: '', at: '' }), st: status } } }));
-  };
+  const need = useMemo(
+    () => (checklistQ.data ?? []).filter((i) => i.entityType === company?.entityType),
+    [checklistQ.data, company?.entityType],
+  );
+  const records = useMemo(() => {
+    const r: Record<string, DocRecord> = {};
+    (docsQ.data ?? []).forEach((d) => {
+      r[d.docName] = { st: d.status, src: d.source ?? '', link: d.driveFileUrl ?? '', at: d.updatedAt };
+    });
+    return r;
+  }, [docsQ.data]);
 
-  if (!company) {
+  const queries = [companyQ, dealsQ, appsQ, lendersQ, productsQ, checklistQ, docsQ];
+  const notFound = axios.isAxiosError(companyQ.error) && companyQ.error.response?.status === 404;
+  const failed = !notFound ? queries.find((q) => q.isError) : undefined;
+
+  if (notFound) {
     return (
       <>
         <div className="top"><div><h1>Customer</h1></div></div>
@@ -64,33 +85,62 @@ export const CustomerDetail: FC = () => {
       </>
     );
   }
+  if (failed) {
+    return (
+      <>
+        <div className="top"><div><h1>Customer</h1></div></div>
+        <div className="body">
+          <div className="empty" style={{ color: 'var(--red)' }}>
+            Couldn't load this customer: {errorMessage(failed.error)}{' '}
+            <button className="btn gh" style={{ fontSize: 11 }} onClick={() => queries.forEach((q) => q.isError && q.refetch())}>Retry</button>
+          </div>
+        </div>
+      </>
+    );
+  }
+  if (!company || queries.some((q) => q.isPending)) {
+    return (
+      <>
+        <div className="top"><div><h1>Customer</h1></div></div>
+        <div className="body"><div className="empty">Loading customer…</div></div>
+      </>
+    );
+  }
 
-  const need = entityChecklist(ENTITY_TYPE_LABELS[company.entityType]);
-  const records = docs[company.id] || {};
-  const inHand = need.filter((n) => ['received', 'sent'].includes((records[n] || {}).st || 'pending'));
-  const pending = need.filter((n) => !['received', 'sent', 'query'].includes((records[n] || {}).st || 'pending'));
-  const query = need.filter((n) => (records[n] || {}).st === 'query');
+  const docSt = (name: string) => records[name]?.st || 'pending';
+  const needNames = need.map((n) => n.docName);
+  const inHand = needNames.filter((n) => ['received', 'sent'].includes(docSt(n)));
+  const pending = needNames.filter((n) => !['received', 'sent', 'query'].includes(docSt(n)));
+  const query = needNames.filter((n) => docSt(n) === 'query');
 
+  const onSetDocStatus = (name: string, status: string) => {
+    const item = need.find((n) => n.docName === name);
+    if (!item) return;
+    setDocStatus.mutate({
+      companyId: company.id, checklistItemId: item.id, status,
+      existing: docsQ.data?.find((d) => d.checklistItemId === item.id),
+    });
+  };
+
+  const entityLabel = ENTITY_TYPE_LABELS[company.entityType];
   const totalRequirement = companyDeals.reduce((s, d) => s + (d.amountRequested || 0), 0);
   const totalSanctioned = allApps.reduce((s, a) => s + (a.sanctionedAmount || 0), 0);
-  const totalDisbursed = mockDisbursements
-    .filter((ds) => allApps.some((a) => a.id === ds.applicationId))
-    .reduce((s, ds) => s + ds.amount, 0);
+  const totalDisbursed = allApps.reduce((s, a) => s + disbursedOf(a), 0);
   const liveApps = allApps.filter((a) => !isSettled(a.status));
-  const earliestDeal = companyDeals.reduce<Deal | null>((m, d) => (!m || d.createdAt < m.createdAt ? d : m), null);
-  const inBook = earliestDeal ? Math.round((Date.now() - new Date(earliestDeal.createdAt).getTime()) / 86400000) : null;
+  const earliestDeal = companyDeals.reduce<ApiDeal | null>((m, d) => (!m || d.createdAt < m.createdAt ? d : m), null);
+  const inBook = earliestDeal ? Math.round((Date.now() - new Date(earliestDeal.createdAt).getTime()) / DAY) : null;
 
   const kpis: [string, string, string, string?][] = [
     ['Requirement', fmtA(totalRequirement), `${companyDeals.length} deal${companyDeals.length === 1 ? '' : 's'}`],
     ['Sanctioned', fmtA(totalSanctioned), `${liveApps.length} live of ${allApps.length} files`, '#9C8420'],
     ['Disbursed', fmtA(totalDisbursed), totalDisbursed ? 'money has landed' : 'nothing yet', 'var(--gold)'],
-    ['Documents', `${inHand.length}/${need.length}`, `${pending.length + query.length} outstanding`, query.length ? 'var(--red)' : undefined],
+    ['Documents', need.length ? `${inHand.length}/${need.length}` : '—', need.length ? `${pending.length + query.length} outstanding` : 'no checklist set up', query.length ? 'var(--red)' : undefined],
   ];
 
   return (
     <>
       <div className="top">
-        <div><h1>{company.name}</h1><div className="subT">{ENTITY_TYPE_LABELS[company.entityType]}{inBook != null ? ` · in book ${inBook}d` : ''}</div></div>
+        <div><h1>{company.name}</h1><div className="subT">{entityLabel}{inBook != null ? ` · in book ${inBook}d` : ''}</div></div>
         <div style={{ display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap' }}>
           <CommonActions />
         </div>
@@ -126,8 +176,10 @@ export const CustomerDetail: FC = () => {
                   key={deal.id}
                   deal={deal}
                   applications={dealApps[deal.id] || []}
-                  onPatchDeal={(changes) => patchDeal(deal.id, changes)}
-                  onPatchApp={patchApp}
+                  lenders={lendersQ.data ?? []}
+                  products={productsQ.data ?? []}
+                  users={usersQ.data}
+                  isAdmin={isAdmin}
                   navigate={navigate}
                 />
               ))}
@@ -139,18 +191,24 @@ export const CustomerDetail: FC = () => {
               <div className="panel">
                 <h3 style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
                   Documents
-                  <span className="mono" style={{ letterSpacing: 0, textTransform: 'none', fontSize: 11, color: 'var(--amber)' }}>{pending.length + query.length} outstanding</span>
+                  {need.length > 0 && <span className="mono" style={{ letterSpacing: 0, textTransform: 'none', fontSize: 11, color: 'var(--amber)' }}>{pending.length + query.length} outstanding</span>}
                   <button className="btn gh" style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--teal)' }}><IconRefresh />Read new files</button>
                 </h3>
                 <div style={{ padding: '0 17px 15px' }}>
-                  <div style={{ fontSize: 11, color: 'var(--dim)', marginBottom: 9 }}>Read automatically from Drive and email. Click one to view it or correct its status.</div>
-                  <DocChips need={need} records={records} onSetStatus={setDocStatus} />
-                  {pending.length > 0 && (
-                    <div className="docHint" style={{ marginTop: 11 }}>
-                      <IconMail />
-                      <div style={{ flex: 1 }}>{pending.length} document{pending.length > 1 ? 's' : ''} still with the customer.</div>
-                      <button className="btn gh" style={{ color: '#1E8E5A' }}><IconWhatsapp />Chase</button>
-                    </div>
+                  {need.length ? (
+                    <>
+                      <div style={{ fontSize: 11, color: 'var(--dim)', marginBottom: 9 }}>Read automatically from Drive and email. Click one to view it or correct its status.</div>
+                      <DocChips need={needNames} records={records} onSetStatus={onSetDocStatus} />
+                      {pending.length > 0 && (
+                        <div className="docHint" style={{ marginTop: 11 }}>
+                          <IconMail />
+                          <div style={{ flex: 1 }}>{pending.length} document{pending.length > 1 ? 's' : ''} still with the customer.</div>
+                          <button className="btn gh" style={{ color: '#1E8E5A' }}><IconWhatsapp />Chase</button>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div style={{ fontSize: 12, color: 'var(--dim)' }}>No document checklist is set up for {entityLabel} yet. An admin can add one in Settings.</div>
                   )}
                 </div>
               </div>
@@ -163,12 +221,12 @@ export const CustomerDetail: FC = () => {
                 </h3>
                 <div style={{ padding: '0 18px 16px' }}>
                   <div className="dRow"><span className="dK">Entity type</span><span className="dV">
-                    <select className="q" value={ENTITY_TYPE_LABELS[company.entityType]} onChange={() => { }}>
-                      {Object.entries(ENTITY_TYPE_LABELS).map(([, label]) => <option key={label}>{label}</option>)}
+                    <select className="q" value={company.entityType} onChange={(e) => updateCompany.mutate({ company, changes: { entityType: e.target.value as EntityType } })}>
+                      {Object.entries(ENTITY_TYPE_LABELS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
                     </select>
                   </span></div>
-                  <div className="dRow"><span className="dK">Email</span><span className="dV"><EditableCell value={company.contactEmail} placeholder="add email — every mail action uses it" width={220} onCommit={(v) => patchCompany({ contactEmail: v })} /></span></div>
-                  <div className="dRow"><span className="dK">Phone</span><span className="dV"><EditableCell value={company.contactPhone} placeholder="add phone — WhatsApp uses it" width={170} onCommit={(v) => patchCompany({ contactPhone: v })} /></span></div>
+                  <div className="dRow"><span className="dK">Email</span><span className="dV"><EditableCell value={company.contactEmail} placeholder="add email — every mail action uses it" width={220} onCommit={(v) => updateCompany.mutate({ company, changes: { contactEmail: strOrNull(v) } })} /></span></div>
+                  <div className="dRow"><span className="dK">Phone</span><span className="dV"><EditableCell value={company.contactPhone} placeholder="add phone — WhatsApp uses it" width={170} onCommit={(v) => updateCompany.mutate({ company, changes: { contactPhone: strOrNull(v) } })} /></span></div>
                 </div>
               </div>
             </div>
@@ -183,38 +241,40 @@ export const CustomerDetail: FC = () => {
 // mandate, details, did-not-proceed, history — everything that varies per
 // requirement rather than per company. =====
 interface DealSectionProps {
-  deal: Deal;
-  applications: Application[];
-  onPatchDeal: (changes: Partial<Deal>) => void;
-  onPatchApp: (appId: string, changes: Partial<Application>) => void;
+  deal: ApiDeal;
+  applications: ApiApplication[];
+  lenders: ApiLender[];
+  products: ApiProduct[];
+  users: ApiUser[] | undefined; // undefined while /api/v1/users is unavailable
+  isAdmin: boolean;
   navigate: (path: string) => void;
 }
 
-const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, onPatchDeal, onPatchApp, navigate }) => {
+const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lenders, products, users, isAdmin, navigate }) => {
   const [expandedApp, setExpandedApp] = useState<Record<string, boolean>>({});
   const [historyOpen, setHistoryOpen] = useState(false);
   const [mandOpen, setMandOpen] = useState(false);
-  const [disbursements, setDisbursements] = useState(mockDisbursements);
 
-  const agentUsers = mockUsers.filter((u) => u.role === 'agent');
-  const isAdmin = true; // TODO: from auth context
+  const updateDeal = useUpdateDeal();
+  const updateApp = useUpdateApplication();
+  const changeStatus = useChangeApplicationStatus();
+  const onPatchDeal = (changes: Partial<ApiDeal>) => updateDeal.mutate({ deal: d, changes });
+  const onPatchApp = (a: ApiApplication, changes: Parameters<typeof updateApp.mutate>[0]['changes']) => updateApp.mutate({ app: a, changes });
 
-  const patchTranche = (trancheId: string, changes: { date?: string; amount?: number; reference?: string }) => {
-    setDisbursements((prev) => prev.map((x) => (x.id === trancheId ? { ...x, ...changes } : x)));
-  };
-  const removeTranche = (trancheId: string) => setDisbursements((prev) => prev.filter((x) => x.id !== trancheId));
-  const addTranche = (appId: string) => setDisbursements((prev) => [...prev, { id: crypto.randomUUID(), applicationId: appId, date: '', amount: 0, reference: '' }]);
+  const agentUsers = (users ?? []).filter((u) => u.role === 'AGENT' && u.isActive !== false);
+  const productName = (id: string | null) => products.find((p) => p.id === id)?.name ?? '';
+  const appProduct = (a: ApiApplication) => a.productName || productName(a.productId);
+  const appLender = (a: ApiApplication) => a.lenderName || 'Unassigned';
 
   const rej = list.filter((a) => a.status === 'rejected');
   const custRej = list.filter((a) => a.status === 'custrej');
   const live = list.filter((a) => !isSettled(a.status));
-  const tranchesFor = (appId: string) => disbursements.filter((ds) => ds.applicationId === appId);
-  const tats = list.filter((a) => a.loginDate && a.outcomeDate).map((a) => Math.round((new Date(a.outcomeDate!).getTime() - new Date(a.loginDate!).getTime()) / 86400000)).filter((v) => v >= 0).sort((x, y) => x - y);
+  const tats = list.filter((a) => a.loginDate && a.outcomeDate).map((a) => Math.round((new Date(a.outcomeDate!).getTime() - new Date(a.loginDate!).getTime()) / DAY)).filter((v) => v >= 0).sort((x, y) => x - y);
   const best = list.reduce((m, a) => Math.max(m, a.sanctionedAmount || 0), 0);
   const firstLogin = list.map((a) => a.loginDate).filter(Boolean).sort()[0];
   const mand = MANDATE_ST.find((m) => m.id === d.mandateStatus) || MANDATE_ST[0];
-  const assignedName = agentUsers.find((u) => u.id === d.assignedTo)?.name || null;
-  const existingLenderName = d.existingLenderId ? lenderNameFor(d.existingLenderId) : '';
+  const assignedName = d.assignedToId ? (users?.find((u) => u.id === d.assignedToId)?.name ?? 'Assigned') : null;
+  const existingLenderName = lenders.find((l) => l.id === d.existingLenderId)?.name ?? '';
 
   const covBits: [string, string | number][] = [
     ['Lenders approached', list.length], ['Live now', live.length], ['Lender rejected', rej.length],
@@ -223,19 +283,30 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, onPatc
     ['First login', firstLogin ? fmtD(firstLogin) : 'not logged'],
   ];
 
+  // Number/text fields in the mandate grid and remarks save on blur, not per
+  // keystroke — each save is a full PUT of the deal. `key` resets them when
+  // the server copy changes.
+  const blurNum = (field: keyof ApiDeal) => (e: FocusEvent<HTMLInputElement>) => {
+    const v = numOrNull(e.target.value);
+    if (v !== d[field]) onPatchDeal({ [field]: v });
+  };
+
   return (
     <div className="panel">
       {/* ---- deal sub-header ---- */}
       <h3 style={{ display: 'flex', alignItems: 'center', gap: 9, flexWrap: 'wrap' }}>
-        {d.productId || 'Deal'} <span className="mono" style={{ fontSize: 13, color: 'var(--mut)' }}>{fmtA(d.amountRequested)}</span>
+        {productName(d.productId) || 'Deal'} <span className="mono" style={{ fontSize: 13, color: 'var(--mut)' }}>{fmtA(d.amountRequested)}</span>
         <span className="stpill" style={{ color: mand.c, background: mand.c + '1A', letterSpacing: 0, textTransform: 'none' }}>{mand.s} mandate</span>
         {isAdmin && (
           <select
-            style={{ fontSize: 11, marginLeft: 'auto' }} value={d.assignedTo || ''}
-            onChange={(e) => onPatchDeal({ assignedTo: e.target.value || null })}
+            style={{ fontSize: 11, marginLeft: 'auto' }} value={d.assignedToId || ''}
+            disabled={!users}
+            title={users ? undefined : 'Team list unavailable'}
+            onChange={(e) => onPatchDeal({ assignedToId: e.target.value || null })}
           >
             <option value="">Unassigned</option>
             {agentUsers.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+            {d.assignedToId && !agentUsers.some((u) => u.id === d.assignedToId) && <option value={d.assignedToId}>{assignedName}</option>}
           </select>
         )}
         {!isAdmin && (assignedName
@@ -250,7 +321,7 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, onPatc
           <button className="btn"><IconClock />Status update to lender</button>
           <button
             className="btn gh" style={{ marginLeft: 'auto' }}
-            onClick={() => list.forEach((a) => !isSettled(a.status) && onPatchApp(a.id, { status: 'hold' }))}
+            onClick={() => live.forEach((a) => changeStatus.mutate({ app: a, to: 'hold', reason: 'Parked all on hold' }))}
           >
             Park all on hold
           </button>
@@ -275,29 +346,25 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, onPatc
               </thead>
               <tbody>
                 {list.map((a) => {
-                  const trs = tranchesFor(a.id);
-                  const d2 = trs.reduce((s, t) => s + t.amount, 0);
+                  const d2 = disbursedOf(a);
                   const open = !!expandedApp[a.id];
                   return (
                     <Fragment key={a.id}>
                       <tr style={{ cursor: 'pointer' }} onClick={() => navigate(`/file/${a.id}`)}>
-                        <td style={{ minWidth: 150, fontWeight: 500 }}>{lenderNameFor(a.lenderId)}</td>
-                        <td onClick={(e) => e.stopPropagation()}>
-                          <select className="q" value={a.productId ?? ''} style={{ color: 'var(--mut)' }} onChange={(e) => onPatchApp(a.id, { productId: e.target.value })}>
-                            {PRODUCTS.map((p) => <option key={p}>{p}</option>)}
-                          </select>
-                        </td>
-                        <td onClick={(e) => e.stopPropagation()}><StageSelect status={a.status} short onChange={(v) => onPatchApp(a.id, { status: v })} /></td>
+                        <td style={{ minWidth: 150, fontWeight: 500 }}>{appLender(a)}</td>
+                        {/* product is fixed at creation — no write path on UpdateApplicationRequestDto */}
+                        <td style={{ color: 'var(--mut)' }}>{appProduct(a) || '—'}</td>
+                        <td onClick={(e) => e.stopPropagation()}><StageSelect status={a.status} short onChange={(v) => changeStatus.mutate({ app: a, to: v })} /></td>
                         <td className="mono" style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
-                          <EditableCell value={a.loggedAmount} type="num" onCommit={(v) => onPatchApp(a.id, { loggedAmount: Number(v) })} />
+                          <EditableCell value={a.loggedAmount} type="num" onCommit={(v) => onPatchApp(a, { loggedAmount: numOrNull(v) })} />
                         </td>
                         <td className="mono" style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
-                          <EditableCell value={a.sanctionedAmount} type="num" onCommit={(v) => onPatchApp(a.id, { sanctionedAmount: Number(v) })} />
+                          <EditableCell value={a.sanctionedAmount} type="num" onCommit={(v) => onPatchApp(a, { sanctionedAmount: numOrNull(v) })} />
                         </td>
                         <td className="mono" style={{ textAlign: 'right', color: d2 ? 'var(--gold)' : 'var(--dim)' }}>{fmtA(d2)}</td>
                         <td onClick={(e) => e.stopPropagation()}>
-                          <EditableCell value={a.nextAction} placeholder="add a step" muted width={130} onCommit={(v) => onPatchApp(a.id, { nextAction: v })} />
-                          {a.nextAction && <EditableCell value={a.nextActionDate} type="date" muted onCommit={(v) => onPatchApp(a.id, { nextActionDate: v })} />}
+                          <EditableCell value={a.nextAction} placeholder="add a step" muted width={130} onCommit={(v) => onPatchApp(a, { nextAction: strOrNull(v) })} />
+                          {a.nextAction && <EditableCell value={a.nextActionDate} type="date" muted onCommit={(v) => onPatchApp(a, { nextActionDate: strOrNull(v) })} />}
                         </td>
                         <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
                           <button className="rowOpen" title="Open this file" onClick={() => navigate(`/file/${a.id}`)}>Open<IconArrow /></button>
@@ -309,37 +376,25 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, onPatc
                       {open && (
                         <tr>
                           <td colSpan={8} style={{ background: 'var(--raise)', padding: '11px 8px', height: 'auto' }}>
+                            {/* login/outcome dates are server-owned — no write path on the backend yet */}
                             <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 12, marginBottom: 8 }}>
-                              <span><span className="lbl">Login </span><EditableCell value={a.loginDate} type="date" muted onCommit={(v) => onPatchApp(a.id, { loginDate: v })} /></span>
-                              <span><span className="lbl">{a.status === 'rejected' ? 'Rejected ' : 'Sanctioned '}</span><EditableCell value={a.outcomeDate} type="date" muted onCommit={(v) => onPatchApp(a.id, { outcomeDate: v })} /></span>
+                              <span><span className="lbl">Login </span>{fmtD(a.loginDate)}</span>
+                              <span><span className="lbl">{a.status === 'rejected' ? 'Rejected ' : 'Sanctioned '}</span>{fmtD(a.outcomeDate)}</span>
                               {a.loginDate && a.outcomeDate && (
                                 <span className="mono" style={{ color: 'var(--dim)' }}>
-                                  TAT {Math.round((new Date(a.outcomeDate).getTime() - new Date(a.loginDate).getTime()) / 86400000)}d
+                                  TAT {Math.round((new Date(a.outcomeDate).getTime() - new Date(a.loginDate).getTime()) / DAY)}d
                                 </span>
                               )}
                             </div>
                             <div style={{ marginBottom: 8 }}>
                               <span className="lbl">What the lender said </span>
-                              <EditableCell value={a.lenderRemarks} placeholder="add a note" muted width={300} onCommit={(v) => onPatchApp(a.id, { lenderRemarks: v })} />
+                              <EditableCell value={a.lenderRemarks} placeholder="add a note" muted width={300} onCommit={(v) => onPatchApp(a, { lenderRemarks: strOrNull(v) })} />
                             </div>
                             <div>
                               <span className="lbl">Tranches </span>
-                              {a.sanctionedAmount != null && d2 < a.sanctionedAmount && (
-                                <span className="mono" style={{ fontSize: 11, color: 'var(--dim)' }}>{fmtA(a.sanctionedAmount - d2)} still to draw</span>
-                              )}
-                              {trs.map((t) => (
-                                <div key={t.id} style={{ display: 'flex', gap: 6, marginTop: 6, maxWidth: 520 }}>
-                                  <input type="date" value={t.date} onChange={(e) => patchTranche(t.id, { date: e.target.value })} style={{ width: 126, padding: '4px 7px', fontSize: 12 }} />
-                                  <input type="number" placeholder="Amount" value={t.amount || ''} onChange={(e) => patchTranche(t.id, { amount: Number(e.target.value) })} style={{ width: 86, padding: '4px 7px', fontSize: 12 }} />
-                                  <input placeholder="Reference no." value={t.reference} onChange={(e) => patchTranche(t.id, { reference: e.target.value })} style={{ flex: 1, padding: '4px 7px', fontSize: 12 }} />
-                                  <button style={{ color: 'var(--dim)' }} onClick={() => removeTranche(t.id)}><IconX /></button>
-                                </div>
-                              ))}
-                              <div>
-                                <button className="btn gh" style={{ marginTop: 6, fontSize: 11 }} onClick={() => addTranche(a.id)}>
-                                  <IconPlus />Add tranche
-                                </button>
-                              </div>
+                              <span style={{ fontSize: 11, color: 'var(--dim)' }}>
+                                Tranche tracking isn't available yet — there's no disbursements endpoint on the backend.
+                              </span>
                             </div>
                           </td>
                         </tr>
@@ -360,12 +415,12 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, onPatc
           {[...rej, ...custRej].map((a) => (
             <div key={a.id} style={{ padding: '8px 0', borderTop: '1px solid var(--line)', cursor: 'pointer' }} onClick={() => navigate(`/file/${a.id}`)}>
               <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
-                <button className="heroLink">{lenderNameFor(a.lenderId)}</button>
+                <button className="heroLink">{appLender(a)}</button>
                 <span style={{ fontSize: 11, color: stg(a.status).c }}>{stg(a.status).short}</span>
                 <span className="mono" style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--dim)' }}>{fmtA(a.loggedAmount)}</span>
               </div>
               <div style={{ fontSize: 11, color: 'var(--mut)', marginTop: 3, lineHeight: 1.5 }} onClick={(e) => e.stopPropagation()}>
-                <EditableCell value={a.lenderRemarks} placeholder="why did they pass?" muted width={300} onCommit={(v) => onPatchApp(a.id, { lenderRemarks: v })} />
+                <EditableCell value={a.lenderRemarks} placeholder="why did they pass?" muted width={300} onCommit={(v) => onPatchApp(a, { lenderRemarks: strOrNull(v) })} />
               </div>
             </div>
           ))}
@@ -383,7 +438,7 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, onPatc
         {mandOpen && (
           <div style={{ padding: '0 17px 15px' }}>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 9 }}>
-              <StatusSelect status={d.mandateStatus} list={MANDATE_ST} onChange={(v) => onPatchDeal({ mandateStatus: v })} />
+              <StatusSelect status={d.mandateStatus ?? 'pending'} list={MANDATE_ST} onChange={(v) => onPatchDeal({ mandateStatus: v })} />
               {d.mandateText ? (
                 <>
                   <button className="btn">View</button>
@@ -405,19 +460,19 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, onPatc
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9 }}>
               <label style={{ display: 'block' }}>
                 <div className="lbl">Fee %</div>
-                <input type="number" step={0.05} value={d.mandateFeePct ?? ''} onChange={(e) => onPatchDeal({ mandateFeePct: Number(e.target.value) })} style={{ width: '100%', marginTop: 4 }} />
+                <input key={`fee-${d.mandateFeePct}`} type="number" step={0.05} defaultValue={d.mandateFeePct ?? ''} onBlur={blurNum('mandateFeePct')} style={{ width: '100%', marginTop: 4 }} />
               </label>
               <label style={{ display: 'block' }}>
                 <div className="lbl">Signed on</div>
-                <input type="date" value={d.mandateDate ?? ''} onChange={(e) => onPatchDeal({ mandateDate: e.target.value })} style={{ width: '100%', marginTop: 4 }} />
+                <input type="date" value={d.mandateDate ?? ''} onChange={(e) => onPatchDeal({ mandateDate: strOrNull(e.target.value) })} style={{ width: '100%', marginTop: 4 }} />
               </label>
               <label style={{ display: 'block' }}>
                 <div className="lbl">Validity (months)</div>
-                <input type="number" value={d.mandateValidityMonths ?? ''} onChange={(e) => onPatchDeal({ mandateValidityMonths: Number(e.target.value) })} style={{ width: '100%', marginTop: 4 }} />
+                <input key={`val-${d.mandateValidityMonths}`} type="number" defaultValue={d.mandateValidityMonths ?? ''} onBlur={blurNum('mandateValidityMonths')} style={{ width: '100%', marginTop: 4 }} />
               </label>
               <label style={{ display: 'block' }}>
                 <div className="lbl">Minimum fee</div>
-                <input type="number" value={d.mandateMinFee ?? ''} onChange={(e) => onPatchDeal({ mandateMinFee: Number(e.target.value) })} style={{ width: '100%', marginTop: 4 }} />
+                <input key={`min-${d.mandateMinFee}`} type="number" defaultValue={d.mandateMinFee ?? ''} onBlur={blurNum('mandateMinFee')} style={{ width: '100%', marginTop: 4 }} />
               </label>
               <label style={{ display: 'block' }}>
                 <div className="lbl">Fee payable on</div>
@@ -435,7 +490,7 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, onPatc
             {d.mandateDate && d.mandateValidityMonths && (() => {
               const exp = new Date(d.mandateDate!);
               exp.setMonth(exp.getMonth() + d.mandateValidityMonths!);
-              const dl = Math.round((exp.getTime() - Date.now()) / 86400000);
+              const dl = Math.round((exp.getTime() - Date.now()) / DAY);
               return (
                 <div className="mono" style={{ fontSize: 11, marginTop: 8, color: dl < 0 ? 'var(--red)' : dl <= 30 ? 'var(--gold)' : 'var(--dim)' }}>
                   {dl < 0 ? `Mandate expired ${-dl}d ago` : `Mandate valid — ${dl}d left`}
@@ -449,10 +504,11 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, onPatc
       {/* ---- deal details ---- */}
       <div style={{ borderTop: '1px solid var(--line)', padding: '10px 17px 4px' }}>
         <h3 style={{ fontSize: 12, marginBottom: 6 }}>Details</h3>
-        <div className="dRow"><span className="dK">Requirement</span><span className="dV"><EditableCell value={d.amountRequested} type="num" placeholder="add amount" onCommit={(v) => onPatchDeal({ amountRequested: Number(v) })} /></span></div>
+        <div className="dRow"><span className="dK">Requirement</span><span className="dV"><EditableCell value={d.amountRequested} type="num" placeholder="add amount" onCommit={(v) => onPatchDeal({ amountRequested: numOrNull(v) })} /></span></div>
         <div className="dRow"><span className="dK">Product</span><span className="dV">
-          <select className="q" value={d.productId ?? ''} onChange={(e) => onPatchDeal({ productId: e.target.value })}>
-            {PRODUCTS.map((p) => <option key={p}>{p}</option>)}
+          <select className="q" value={d.productId ?? ''} onChange={(e) => onPatchDeal({ productId: e.target.value || null })}>
+            <option value="">—</option>
+            {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </span></div>
         <div className="dRow"><span className="dK">Existing lender</span><span className="dV">
@@ -460,31 +516,36 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, onPatc
             ? <button className="heroLink" onClick={() => navigate(`/lenders/${encodeURIComponent(existingLenderName)}`)}>{existingLenderName}</button>
             : <span style={{ color: 'var(--dim)', fontSize: 12 }}>none on file</span>}
         </span></div>
-        <div className="dRow"><span className="dK">Referred by</span><span className="dV"><EditableCell value={d.referrer} placeholder="add source" width={150} onCommit={(v) => onPatchDeal({ referrer: v })} /></span></div>
+        <div className="dRow"><span className="dK">Referred by</span><span className="dV"><EditableCell value={d.referrer} placeholder="add source" width={150} onCommit={(v) => onPatchDeal({ referrer: strOrNull(v) })} /></span></div>
         <div className="dRow"><span className="dK">Update cadence</span><span className="dV">
           <select className="q" value={d.cadence || 'off'} onChange={(e) => onPatchDeal({ cadence: e.target.value })}>
             {CADENCE.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>
           <span style={{ fontSize: 11, color: 'var(--dim)', marginLeft: 6 }}>
-            {cadenceOf(d).why}{cadenceOf(d).days ? ` · every ${cadenceOf(d).days}d` : ''}
+            {cadenceOf({ cadence: d.cadence ?? undefined }).why}{cadenceOf({ cadence: d.cadence ?? undefined }).days ? ` · every ${cadenceOf({ cadence: d.cadence ?? undefined }).days}d` : ''}
             {d.lastStatusAt ? ` · last update ${fmtD(d.lastStatusAt)}` : ''}
           </span>
         </span></div>
         <div className="dRow"><span className="dK">Renewal</span><span className="dV">
-          <EditableCell value={d.renewalDate} type="date" placeholder="add date" onCommit={(v) => onPatchDeal({ renewalDate: v })} />
+          <EditableCell value={d.renewalDate} type="date" placeholder="add date" onCommit={(v) => onPatchDeal({ renewalDate: strOrNull(v) })} />
           <select className="q" style={{ fontSize: 12, marginLeft: 6 }} value={d.renewalStatus ?? ''} onChange={(e) => onPatchDeal({ renewalStatus: e.target.value || null })}>
             <option value="">—</option>
             {REN_ST.map((p) => <option key={p}>{p}</option>)}
           </select>
         </span></div>
+        {/* driveFolderUrl isn't part of DealRequest, so it can't be saved from here yet */}
         <div className="dRow"><span className="dK">Drive folder</span><span className="dV">
           {d.driveFolderUrl
-            ? <><a href={d.driveFolderUrl} target="_blank" rel="noopener noreferrer" style={{ fontSize: 12 }}>Open folder ↗</a> <EditableCell value={d.driveFolderUrl} muted width={220} onCommit={(v) => onPatchDeal({ driveFolderUrl: v })} /></>
-            : <EditableCell value="" placeholder="paste the Drive folder link" width={240} onCommit={(v) => onPatchDeal({ driveFolderUrl: v })} />}
+            ? <a href={d.driveFolderUrl} target="_blank" rel="noopener noreferrer" style={{ fontSize: 12 }}>Open folder ↗</a>
+            : <span style={{ color: 'var(--dim)', fontSize: 12 }}>not linked</span>}
         </span></div>
         <div style={{ margin: '12px 0' }}>
           <div className="lbl" style={{ marginBottom: 5 }}>Remarks</div>
-          <textarea rows={3} value={d.remarks} placeholder="what you need to remember about this deal" style={{ width: '100%', resize: 'vertical', fontSize: 12 }} onChange={(e) => onPatchDeal({ remarks: e.target.value })} />
+          <textarea
+            key={`rem-${d.remarks ?? ''}`} rows={3} defaultValue={d.remarks ?? ''}
+            placeholder="what you need to remember about this deal" style={{ width: '100%', resize: 'vertical', fontSize: 12 }}
+            onBlur={(e) => { const v = strOrNull(e.target.value); if (v !== d.remarks) onPatchDeal({ remarks: v }); }}
+          />
         </div>
       </div>
 
@@ -493,10 +554,10 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, onPatc
         const ev: [string, string, string, string, string?][] = [];
         ev.push([d.createdAt, 'Deal opened', '', '#6B7684']);
         list.forEach((a) => {
-          const lName = lenderNameFor(a.lenderId);
-          if (a.loginDate) ev.push([a.loginDate, `Logged with ${lName}`, `${a.productId} · ${fmtA(a.loggedAmount)}`, '#1F8DA3', a.id]);
+          const lName = appLender(a);
+          if (a.loginDate) ev.push([a.loginDate, `Logged with ${lName}`, `${appProduct(a) || '—'} · ${fmtA(a.loggedAmount)}`, '#1F8DA3', a.id]);
           if (a.outcomeDate) ev.push([a.outcomeDate, a.status === 'rejected' ? `Rejected by ${lName}` : a.status === 'custrej' ? `Dropped — ${lName}` : `Decision from ${lName}`, a.sanctionedAmount ? `sanctioned ${fmtA(a.sanctionedAmount)}` : '', stg(a.status).c, a.id]);
-          tranchesFor(a.id).forEach((t) => { if (t.date) ev.push([t.date, `Disbursed by ${lName}`, `${fmtA(t.amount)}${t.reference ? ` · ref ${t.reference}` : ' · reference pending'}`, '#B7860B', a.id]); });
+          if (a.status === 'disbursed' && a.stageAt) ev.push([a.stageAt, `Disbursed by ${lName}`, fmtA(disbursedOf(a)), '#B7860B', a.id]);
         });
         ([['mandateApprovedAt', 'Mandate drafted'], ['mandateSentAt', 'Mandate sent to customer'], ['mandateDate', 'Mandate signed'], ['mandateFwdAt', 'Mandate forwarded to lender']] as const)
           .forEach(([k, l]) => { if (d[k]) ev.push([d[k] as string, l, '', '#0E8A80']); });

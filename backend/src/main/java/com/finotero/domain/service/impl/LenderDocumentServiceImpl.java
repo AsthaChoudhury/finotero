@@ -6,7 +6,9 @@ import com.finotero.domain.entity.DocChecklistItem;
 import com.finotero.domain.entity.Lender;
 import com.finotero.domain.entity.LenderDocument;
 import com.finotero.domain.entity.User;
+import com.finotero.domain.enums.ChecklistScope;
 import com.finotero.domain.enums.DocumentSource;
+import com.finotero.domain.exception.BadRequestException;
 import com.finotero.domain.enums.DocumentStatus;
 import com.finotero.domain.exception.ResourceNotFoundException;
 import com.finotero.domain.repository.DocChecklistItemRepository;
@@ -40,6 +42,14 @@ public class LenderDocumentServiceImpl implements LenderDocumentService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<LenderDocumentResponse> getDocumentsForOrganization(UUID orgId) {
+        return lenderDocumentRepository.findAllByOrganizationId(orgId).stream()
+                .map(this::mapToResponse)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<LenderDocumentResponse> getDocumentsForLender(UUID lenderId, UUID orgId) {
         lenderRepository.findByIdAndOrganizationId(lenderId, orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("Lender", "id", lenderId));
@@ -56,6 +66,9 @@ public class LenderDocumentServiceImpl implements LenderDocumentService {
                 .orElseThrow(() -> new ResourceNotFoundException("Lender", "id", lenderId));
         DocChecklistItem checklistItem = checklistItemRepository.findByIdAndOrganizationId(checklistItemId, orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("DocChecklistItem", "id", checklistItemId));
+        if (checklistItem.getScope() != ChecklistScope.LENDER) {
+            throw new BadRequestException("That checklist item is a customer document, not a lender one");
+        }
         User currentUser = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
 

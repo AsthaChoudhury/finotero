@@ -1,5 +1,11 @@
 package com.finotero.domain.service.impl;
 
+import com.finotero.domain.dto.company.CompanyRequest;
+import com.finotero.domain.dto.company.CompanyResponse;
+import com.finotero.domain.dto.deal.DealRequest;
+import com.finotero.domain.dto.deal.DealResponse;
+import com.finotero.domain.dto.lead.ConvertLeadRequest;
+import com.finotero.domain.dto.lead.ConvertLeadResponse;
 import com.finotero.domain.dto.lead.LeadRequest;
 import com.finotero.domain.dto.lead.LeadResponse;
 import com.finotero.domain.entity.Deal;
@@ -8,12 +14,15 @@ import com.finotero.domain.entity.Organization;
 import com.finotero.domain.entity.Product;
 import com.finotero.domain.entity.User;
 import com.finotero.domain.enums.LeadStage;
+import com.finotero.domain.exception.ConflictException;
 import com.finotero.domain.exception.ResourceNotFoundException;
 import com.finotero.domain.repository.DealRepository;
 import com.finotero.domain.repository.LeadRepository;
 import com.finotero.domain.repository.OrganizationRepository;
 import com.finotero.domain.repository.ProductRepository;
 import com.finotero.domain.repository.UserRepository;
+import com.finotero.domain.service.CompanyService;
+import com.finotero.domain.service.DealService;
 import com.finotero.domain.service.LeadService;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -31,17 +40,63 @@ public class LeadServiceImpl implements LeadService {
     private final UserRepository userRepository;
     private final ProductRepository productRepository;
     private final DealRepository dealRepository;
+    private final CompanyService companyService;
+    private final DealService dealService;
 
     public LeadServiceImpl(LeadRepository leadRepository,
             OrganizationRepository organizationRepository,
             UserRepository userRepository,
             ProductRepository productRepository,
-            DealRepository dealRepository) {
+            DealRepository dealRepository,
+            CompanyService companyService,
+            DealService dealService) {
         this.leadRepository = leadRepository;
         this.organizationRepository = organizationRepository;
         this.userRepository = userRepository;
         this.productRepository = productRepository;
         this.dealRepository = dealRepository;
+        this.companyService = companyService;
+        this.dealService = dealService;
+    }
+
+    @Override
+    @Transactional
+    public ConvertLeadResponse convertLead(UUID id, ConvertLeadRequest request, UUID orgId, UUID userId) {
+        Lead lead = leadRepository.findByIdAndOrganizationId(id, orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("Lead", "id", id));
+        if (lead.getConvertedDeal() != null) {
+            throw new ConflictException("This lead has already been converted");
+        }
+        User currentUser = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
+
+        String companyName = lead.getCompanyName() != null && !lead.getCompanyName().isBlank()
+                ? lead.getCompanyName().trim()
+                : lead.getName();
+        // Called directly, so @Valid on CompanyRequest doesn't run — drop an
+        // email the Company would have rejected rather than store it.
+        String email = lead.getEmail() != null && lead.getEmail().matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
+                ? lead.getEmail().trim()
+                : null;
+
+        // Both services join this transaction (propagation REQUIRED).
+        CompanyResponse company = companyService.createCompany(
+                new CompanyRequest(companyName, request.entityType(), email, lead.getPhone()),
+                orgId, userId);
+        DealResponse deal = dealService.createDeal(
+                new DealRequest(company.id(), null, null,
+                        lead.getProduct() != null ? lead.getProduct().getId() : null,
+                        lead.getSource(), null, null,
+                        lead.getAssignedTo() != null ? lead.getAssignedTo().getId() : null,
+                        null, null, null, null, null, null, null, null, null, null, null, null, null, null),
+                orgId, userId);
+
+        lead.setStage(LeadStage.CONVERTED);
+        lead.setConvertedDeal(dealRepository.getReferenceById(deal.id()));
+        lead.setUpdatedBy(currentUser);
+        Lead saved = leadRepository.save(lead);
+
+        return new ConvertLeadResponse(company.id(), deal.id(), mapToResponse(saved));
     }
 
     @Override

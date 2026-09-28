@@ -1,12 +1,20 @@
 package com.finotero.domain.service.impl;
 
+import com.finotero.domain.dto.company.CompanyResponse;
+import com.finotero.domain.dto.deal.DealResponse;
+import com.finotero.domain.dto.lead.ConvertLeadRequest;
+import com.finotero.domain.dto.lead.ConvertLeadResponse;
 import com.finotero.domain.dto.lead.LeadRequest;
 import com.finotero.domain.dto.lead.LeadResponse;
 import com.finotero.domain.entity.Organization;
 import com.finotero.domain.entity.User;
+import com.finotero.domain.enums.EntityType;
 import com.finotero.domain.enums.UserRole;
+import com.finotero.domain.exception.ConflictException;
 import com.finotero.domain.repository.OrganizationRepository;
 import com.finotero.domain.repository.UserRepository;
+import com.finotero.domain.service.CompanyService;
+import com.finotero.domain.service.DealService;
 import com.finotero.domain.service.LeadService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +34,10 @@ class LeadServiceImplIntegrationTest {
 
     @Autowired
     private LeadService leadService;
+    @Autowired
+    private CompanyService companyService;
+    @Autowired
+    private DealService dealService;
     @Autowired
     private OrganizationRepository organizationRepository;
     @Autowired
@@ -141,5 +153,45 @@ class LeadServiceImplIntegrationTest {
         assertThat(leadService.getAllLeads(org.getId(), admin.getId(), true))
                 .extracting(LeadResponse::id)
                 .doesNotContain(lead.id());
+    }
+
+    @Test
+    void convertLead_createsCompanyAndDeal_andLinksLead() {
+        seed();
+        LeadResponse lead = leadService.createLead(
+                new LeadRequest("Ravi Kumar", "Kumar Exports", "9876543210", "ravi@kumarexports.in", "Referral",
+                        null, "QUALIFIED", agent.getId(), null, null, null),
+                org.getId(), admin.getId());
+
+        ConvertLeadResponse result = leadService.convertLead(lead.id(),
+                new ConvertLeadRequest(EntityType.PARTNERSHIP_FIRM_LLP), org.getId(), admin.getId());
+
+        CompanyResponse company = companyService.getCompanyById(result.companyId(), org.getId());
+        assertThat(company.name()).isEqualTo("Kumar Exports");
+        assertThat(company.entityType()).isEqualTo(EntityType.PARTNERSHIP_FIRM_LLP);
+        assertThat(company.contactEmail()).isEqualTo("ravi@kumarexports.in");
+        assertThat(company.contactPhone()).isEqualTo("9876543210");
+
+        DealResponse deal = dealService.getDealById(result.dealId(), org.getId(), admin.getId(), true);
+        assertThat(deal.companyId()).isEqualTo(company.id());
+        assertThat(deal.referrer()).isEqualTo("Referral");
+        assertThat(deal.assignedToId()).isEqualTo(agent.getId());
+
+        assertThat(result.lead().stage()).isEqualTo("CONVERTED");
+        assertThat(result.lead().convertedDealId()).isEqualTo(deal.id());
+    }
+
+    @Test
+    void convertLead_twice_isRejected() {
+        seed();
+        LeadResponse lead = leadService.createLead(
+                new LeadRequest("Lead E", null, null, null, null, null, "QUALIFIED", null, null, null, null),
+                org.getId(), admin.getId());
+        leadService.convertLead(lead.id(), new ConvertLeadRequest(EntityType.SOLE_PROPRIETORSHIP), org.getId(),
+                admin.getId());
+
+        assertThatThrownBy(() -> leadService.convertLead(lead.id(),
+                new ConvertLeadRequest(EntityType.SOLE_PROPRIETORSHIP), org.getId(), admin.getId()))
+                .isInstanceOf(ConflictException.class);
     }
 }

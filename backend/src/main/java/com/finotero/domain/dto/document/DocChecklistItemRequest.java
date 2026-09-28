@@ -1,13 +1,15 @@
 package com.finotero.domain.dto.document;
 
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 
+// scope: CUSTOMER (default when null) needs an entityType; LENDER must not
+// have one. Checked in DocChecklistItemServiceImpl.
 public record DocChecklistItemRequest(
-        @NotNull String entityType,
+        String entityType,
         String category,
         @NotBlank String docName,
         Integer sortOrder,
         Boolean isRequired,
-        Boolean isActive) {
+        Boolean isActive,
+        String scope) {
 }

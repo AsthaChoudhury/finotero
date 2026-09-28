@@ -1,60 +1,62 @@
-import { useMemo, useState, type FC } from 'react';
+import { useMemo, type FC } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { fmtA, PRODUCTS, MANDATE_ST, stg } from '../types/pipeline';
+import axios from 'axios';
+import { fmtA, fmtD, MANDATE_ST, stg } from '../types/pipeline';
 import { LAGR_ST } from '../types/lender';
 import { StageSelect } from '../components/customers/Stageselect';
-import { IconArrow, IconBank, IconFile, IconMail, IconClock, IconPlus, IconX, IconWhatsapp } from '../components/icons/icon';
-import { mockApplications, mockDeals, mockCompanies, mockLenders, mockDisbursements, lenderNameFor } from '../data/mockData';
-import type { Application, Disbursement } from '../types/deal';
+import { IconArrow, IconBank, IconFile, IconMail, IconClock, IconPlus, IconWhatsapp } from '../components/icons/icon';
 import { CommonActions } from '../components/shared/CommonActions';
+import { errorMessage } from '../lib/api';
+import { useApplication, useApplications, useDeals, useLenders, useProducts } from '../lib/queries';
+import { canTransition, numOrNull, strOrNull, useChangeApplicationStatus, useUpdateApplication } from '../lib/mutations';
+
+const NEXT_STEPS: Record<string, { label: string; to: string }[]> = {
+  meeting: [{ label: 'Mandate signed', to: 'mandate' }, { label: 'Not interested', to: 'custrej' }],
+  mandate: [{ label: 'Mandate signed', to: 'docs' }, { label: 'Not interested', to: 'custrej' }],
+  docs: [{ label: 'Docs complete', to: 'login' }, { label: 'Park', to: 'hold' }],
+  login: [{ label: 'Awaiting feedback', to: 'feedback' }, { label: 'Rejected', to: 'rejected' }],
+  feedback: [{ label: 'Queries raised', to: 'queries' }, { label: 'Sanctioned', to: 'sanction' }, { label: 'Rejected', to: 'rejected' }],
+  queries: [{ label: 'Queries answered', to: 'feedback' }, { label: 'PD call set', to: 'pd' }, { label: 'Rejected', to: 'rejected' }],
+  pd: [{ label: 'PD done', to: 'sanction' }, { label: 'Rejected', to: 'rejected' }],
+  legal: [{ label: 'Vetting done', to: 'sanction' }, { label: 'Park', to: 'hold' }],
+  sanction: [{ label: 'Term sheet in', to: 'ts' }, { label: 'Rejected', to: 'rejected' }, { label: 'Park', to: 'hold' }],
+  ts: [{ label: 'TS accepted', to: 'disbpend' }, { label: 'Customer dropped', to: 'custrej' }],
+  disbpend: [{ label: 'Money received', to: 'disbursed' }, { label: 'Park', to: 'hold' }],
+};
+
+const tomorrowISO = () => {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  return d.toISOString().slice(0, 10);
+};
 
 // One Application, under its Deal, under its Company. "Same customer,
 // other lenders" is now "same deal, other lenders" — that's the grain a
 // sibling lender submission actually shares (a different deal on the same
 // company is a different requirement, shown from CustomerDetail instead).
-// TODO: replace with real shared data once the backend/shared store exists.
 export const FileDetail: FC = () => {
   const { id = '' } = useParams();
   const navigate = useNavigate();
-  const [apps, setApps] = useState<Application[]>(mockApplications);
-  const [disbursements, setDisbursements] = useState<Disbursement[]>(mockDisbursements);
 
-  const a = apps.find((x) => x.id === id);
-  const deal = a ? mockDeals.find((d) => d.id === a.dealId) : undefined;
-  const company = deal ? mockCompanies.find((c) => c.id === deal.companyId) : undefined;
-  const l = a ? mockLenders.find((x) => x.id === a.lenderId) : undefined;
-  const sibs = useMemo(() => (a ? apps.filter((x) => x.dealId === a.dealId && x.id !== a.id) : []), [apps, a]);
-  const tat = a?.loginDate && a?.outcomeDate ? Math.round((new Date(a.outcomeDate).getTime() - new Date(a.loginDate).getTime()) / 86400000) : null;
-  const tranchesFor = (appId: string) => disbursements.filter((ds) => ds.applicationId === appId);
+  const appQ = useApplication(id);
+  const appsQ = useApplications();
+  const dealsQ = useDeals();
+  const lendersQ = useLenders();
+  const productsQ = useProducts();
 
-  const patch = (changes: Partial<Application>) => {
-    if (!a) return;
-    setApps((prev) => prev.map((x) => (x.id === a.id ? { ...x, ...changes } : x)));
-  };
-  const patchTranche = (trancheId: string, changes: Partial<Disbursement>) => {
-    setDisbursements((prev) => prev.map((d) => (d.id === trancheId ? { ...d, ...changes } : d)));
-  };
-  const addTranche = () => {
-    if (!a) return;
-    setDisbursements((prev) => [...prev, { id: crypto.randomUUID(), applicationId: a.id, date: '', amount: 0, reference: '' }]);
-  };
-  const delTranche = (trancheId: string) => setDisbursements((prev) => prev.filter((d) => d.id !== trancheId));
+  const updateApp = useUpdateApplication();
+  const changeStatus = useChangeApplicationStatus();
 
-  const NEXT_STEPS: Record<string, { label: string; to: string }[]> = {
-    meeting: [{ label: 'Mandate signed', to: 'mandate' }, { label: 'Not interested', to: 'custrej' }],
-    mandate: [{ label: 'Mandate signed', to: 'docs' }, { label: 'Not interested', to: 'custrej' }],
-    docs: [{ label: 'Docs complete', to: 'login' }, { label: 'Park', to: 'hold' }],
-    login: [{ label: 'Awaiting feedback', to: 'feedback' }, { label: 'Rejected', to: 'rejected' }],
-    feedback: [{ label: 'Queries raised', to: 'queries' }, { label: 'Sanctioned', to: 'sanction' }, { label: 'Rejected', to: 'rejected' }],
-    queries: [{ label: 'Queries answered', to: 'feedback' }, { label: 'PD call set', to: 'pd' }, { label: 'Rejected', to: 'rejected' }],
-    pd: [{ label: 'PD done', to: 'sanction' }, { label: 'Rejected', to: 'rejected' }],
-    legal: [{ label: 'Vetting done', to: 'sanction' }, { label: 'Park', to: 'hold' }],
-    sanction: [{ label: 'Term sheet in', to: 'ts' }, { label: 'Rejected', to: 'rejected' }, { label: 'Park', to: 'hold' }],
-    ts: [{ label: 'TS accepted', to: 'disbpend' }, { label: 'Customer dropped', to: 'custrej' }],
-    disbpend: [{ label: 'Money received', to: 'disbursed' }, { label: 'Park', to: 'hold' }],
-  };
+  const a = appQ.data;
+  const deal = a ? dealsQ.data?.find((d) => d.id === a.dealId) : undefined;
+  const l = a ? lendersQ.data?.find((x) => x.id === a.lenderId) : undefined;
+  const sibs = useMemo(() => (a ? (appsQ.data ?? []).filter((x) => x.dealId === a.dealId && x.id !== a.id) : []), [appsQ.data, a]);
 
-  if (!a || !deal || !company) {
+  const queries = [appQ, appsQ, dealsQ, lendersQ, productsQ];
+  const notFound = axios.isAxiosError(appQ.error) && appQ.error.response?.status === 404;
+  const failed = !notFound ? queries.find((q) => q.isError) : undefined;
+
+  if (notFound || (a && dealsQ.data && !deal)) {
     return (
       <>
         <div className="top"><div><h1>File</h1></div></div>
@@ -62,17 +64,47 @@ export const FileDetail: FC = () => {
       </>
     );
   }
+  if (failed) {
+    return (
+      <>
+        <div className="top"><div><h1>File</h1></div></div>
+        <div className="body">
+          <div className="empty" style={{ color: 'var(--red)' }}>
+            Couldn't load this file: {errorMessage(failed.error)}{' '}
+            <button className="btn gh" style={{ fontSize: 11 }} onClick={() => queries.forEach((q) => q.isError && q.refetch())}>Retry</button>
+          </div>
+        </div>
+      </>
+    );
+  }
+  if (!a || !deal || queries.some((q) => q.isPending)) {
+    return (
+      <>
+        <div className="top"><div><h1>File</h1></div></div>
+        <div className="body"><div className="empty">Loading file…</div></div>
+      </>
+    );
+  }
 
-  const lenderName = lenderNameFor(a.lenderId);
-  const disbursed = tranchesFor(a.id).reduce((s, d) => s + d.amount, 0);
+  const tat = a.loginDate && a.outcomeDate ? Math.round((new Date(a.outcomeDate).getTime() - new Date(a.loginDate).getTime()) / 86400000) : null;
+  const lenderName = a.lenderName || l?.name || 'Unassigned';
+  const dealProduct = productsQ.data?.find((p) => p.id === deal.productId)?.name;
+  // No disbursements endpoint yet: a file at Disbursed counts its sanctioned
+  // amount as released (same proxy as Home). TODO: tranches once the API exists.
+  const disbursed = a.status === 'disbursed' ? (a.sanctionedAmount || a.loggedAmount || 0) : 0;
   const mand = MANDATE_ST.find((m) => m.id === deal.mandateStatus) || MANDATE_ST[0];
   const agr = LAGR_ST.find((m) => m.id === (l?.agrStatus || 'pending')) || LAGR_ST[0];
-  const steps = NEXT_STEPS[a.status] || [];
+  // Only offer moves the backend will accept.
+  const steps = (NEXT_STEPS[a.status] || []).filter((s) => canTransition(a.status, s.to));
+  const snoozed = a.snoozeUntil && a.snoozeUntil >= new Date().toISOString().slice(0, 10);
+
+  const patch = (changes: Parameters<typeof updateApp.mutate>[0]['changes']) => updateApp.mutate({ app: a, changes });
+  const move = (to: string) => { if (to !== a.status) changeStatus.mutate({ app: a, to }); };
 
   return (
     <>
       <div className="top">
-        <div><h1>{company.name} × {lenderName}</h1><div className="subT">{a.productId}</div></div>
+        <div><h1>{deal.companyName} × {lenderName}</h1><div className="subT">{a.productName || '—'}</div></div>
         <div style={{ display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap' }}>
           <CommonActions />
         </div>
@@ -82,16 +114,16 @@ export const FileDetail: FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {/* ===== both parties, equal weight ===== */}
           <div className="pairRow">
-            <div className="pairCard" onClick={() => navigate(`/customers/${company.id}`)} style={{ cursor: 'pointer' }}>
+            <div className="pairCard" onClick={() => navigate(`/customers/${deal.companyId}`)} style={{ cursor: 'pointer' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span className="lbl">Customer</span>
                 <span className="openTag">Open customer<IconArrow /></span>
               </div>
-              <div className="pn">{company.name}</div>
-              <div className="ps">{deal.productId || '—'}{deal.amountRequested ? ` · needs ${fmtA(deal.amountRequested)}` : ''}{deal.referrer ? ` · via ${deal.referrer}` : ''}</div>
+              <div className="pn">{deal.companyName}</div>
+              <div className="ps">{dealProduct || '—'}{deal.amountRequested ? ` · needs ${fmtA(deal.amountRequested)}` : ''}{deal.referrer ? ` · via ${deal.referrer}` : ''}</div>
               <div className="ps" style={{ marginTop: 5, color: mand.c }}>Mandate {mand.s.toLowerCase()}</div>
               <div className="pairActs">
-                <button className="pAct" onClick={(e) => { e.stopPropagation(); navigate(`/customers/${company.id}`); }}>Customer page</button>
+                <button className="pAct" onClick={(e) => { e.stopPropagation(); navigate(`/customers/${deal.companyId}`); }}>Customer page</button>
                 <button className="pAct" onClick={(e) => e.stopPropagation()}><IconWhatsapp />WhatsApp</button>
                 <button className="pAct" onClick={(e) => e.stopPropagation()}><IconMail />Email</button>
               </div>
@@ -122,7 +154,7 @@ export const FileDetail: FC = () => {
                 <button className="pAct" onClick={(e) => e.stopPropagation()}><IconFile />Agreement</button>
                 <button className="pAct" onClick={(e) => e.stopPropagation()}><IconMail />Email docs to {lenderName}</button>
                 <button className="pAct" onClick={(e) => e.stopPropagation()}><IconClock />Status update to {lenderName}</button>
-                <button className="pAct" onClick={(e) => { e.stopPropagation(); navigate(`/customers/${company.id}`); }}><IconPlus />Another lender</button>
+                <button className="pAct" onClick={(e) => { e.stopPropagation(); navigate(`/customers/${deal.companyId}`); }}><IconPlus />Another lender</button>
               </div>
             </div>
           </div>
@@ -135,56 +167,74 @@ export const FileDetail: FC = () => {
                 <button
                   key={s.to}
                   className={s.to === 'disbursed' ? 'step go' : ['rejected', 'custrej'].includes(s.to) ? 'step no' : 'step'}
-                  onClick={() => patch({ status: s.to })}
+                  disabled={changeStatus.isPending}
+                  onClick={() => move(s.to)}
                 >
                   {s.label}
                 </button>
               ))}
               <span style={{ marginLeft: 'auto', display: 'flex', gap: 6, alignItems: 'center' }}>
-                <button className="quiet" title="Not today — hide until tomorrow" aria-label="Not today — hide until tomorrow"><IconClock /></button>
+                {snoozed && <span style={{ fontSize: 11, color: 'var(--dim)' }}>hidden until {fmtD(a.snoozeUntil)}</span>}
+                <button
+                  className="quiet" title="Not today — hide until tomorrow" aria-label="Not today — hide until tomorrow"
+                  onClick={() => patch({ snoozeUntil: tomorrowISO() })}
+                ><IconClock /></button>
               </span>
             </div>
+            {/* Text/number fields save on blur (each save is a full PUT); `key`
+                resets them when the server copy changes. Product, login date and
+                decision date have no write path on the backend, so they're read-only. */}
             <div style={{ padding: '0 17px 15px', display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 9 }}>
               <label style={{ display: 'block' }}>
                 <div className="lbl">Stage</div>
-                <div style={{ marginTop: 4 }}><StageSelect status={a.status} onChange={(v) => patch({ status: v })} /></div>
+                <div style={{ marginTop: 4 }}><StageSelect status={a.status} onChange={move} /></div>
               </label>
               <label style={{ display: 'block' }}>
                 <div className="lbl">Product</div>
-                <select value={a.productId ?? ''} onChange={(e) => patch({ productId: e.target.value })} style={{ width: '100%', marginTop: 4 }}>
-                  {PRODUCTS.map((p) => <option key={p}>{p}</option>)}
-                </select>
+                <div style={{ marginTop: 8, fontSize: 13 }}>{a.productName || '—'}</div>
               </label>
               <label style={{ display: 'block' }}>
                 <div className="lbl">Logged amount</div>
-                <input type="number" value={a.loggedAmount ?? ''} onChange={(e) => patch({ loggedAmount: Number(e.target.value) })} style={{ width: '100%', marginTop: 4 }} />
+                <input
+                  key={`log-${a.loggedAmount}`} type="number" defaultValue={a.loggedAmount ?? ''}
+                  onBlur={(e) => { const v = numOrNull(e.target.value); if (v !== a.loggedAmount) patch({ loggedAmount: v }); }}
+                  style={{ width: '100%', marginTop: 4 }}
+                />
               </label>
               <label style={{ display: 'block' }}>
                 <div className="lbl">Sanctioned</div>
-                <input type="number" value={a.sanctionedAmount ?? ''} onChange={(e) => patch({ sanctionedAmount: Number(e.target.value) })} style={{ width: '100%', marginTop: 4 }} />
+                <input
+                  key={`sanc-${a.sanctionedAmount}`} type="number" defaultValue={a.sanctionedAmount ?? ''}
+                  onBlur={(e) => { const v = numOrNull(e.target.value); if (v !== a.sanctionedAmount) patch({ sanctionedAmount: v }); }}
+                  style={{ width: '100%', marginTop: 4 }}
+                />
               </label>
               <label style={{ display: 'block' }}>
                 <div className="lbl">Login date</div>
-                <input type="date" value={a.loginDate ?? ''} onChange={(e) => patch({ loginDate: e.target.value })} style={{ width: '100%', marginTop: 4 }} />
+                <div style={{ marginTop: 8, fontSize: 13 }}>{fmtD(a.loginDate)}</div>
               </label>
               <label style={{ display: 'block' }}>
                 <div className="lbl">{a.status === 'rejected' ? 'Rejected on' : 'Sanction / decision date'}</div>
-                <input type="date" value={a.outcomeDate ?? ''} onChange={(e) => patch({ outcomeDate: e.target.value })} style={{ width: '100%', marginTop: 4 }} />
+                <div style={{ marginTop: 8, fontSize: 13 }}>{fmtD(a.outcomeDate)}</div>
               </label>
               <label style={{ display: 'block' }}>
                 <div className="lbl">Next action</div>
-                <input value={a.nextAction} placeholder="what moves this forward" onChange={(e) => patch({ nextAction: e.target.value })} style={{ width: '100%', marginTop: 4 }} />
+                <input
+                  key={`na-${a.nextAction ?? ''}`} defaultValue={a.nextAction ?? ''} placeholder="what moves this forward"
+                  onBlur={(e) => { const v = strOrNull(e.target.value); if (v !== a.nextAction) patch({ nextAction: v }); }}
+                  style={{ width: '100%', marginTop: 4 }}
+                />
               </label>
               <label style={{ display: 'block' }}>
                 <div className="lbl">On</div>
-                <input type="date" value={a.nextActionDate ?? ''} onChange={(e) => patch({ nextActionDate: e.target.value })} style={{ width: '100%', marginTop: 4 }} />
+                <input type="date" value={a.nextActionDate ?? ''} onChange={(e) => patch({ nextActionDate: strOrNull(e.target.value) })} style={{ width: '100%', marginTop: 4 }} />
               </label>
               <div style={{ gridColumn: '1 / -1' }}>
                 <label style={{ display: 'block' }}>
                   <div className="lbl">What the lender said</div>
                   <textarea
-                    rows={3} value={a.lenderRemarks} placeholder="queries, conditions, why they passed"
-                    onChange={(e) => patch({ lenderRemarks: e.target.value })}
+                    key={`rem-${a.lenderRemarks ?? ''}`} rows={3} defaultValue={a.lenderRemarks ?? ''} placeholder="queries, conditions, why they passed"
+                    onBlur={(e) => { const v = strOrNull(e.target.value); if (v !== a.lenderRemarks) patch({ lenderRemarks: v }); }}
                     style={{ width: '100%', marginTop: 4, resize: 'vertical' }}
                   />
                 </label>
@@ -202,17 +252,14 @@ export const FileDetail: FC = () => {
                     {fmtA(a.sanctionedAmount - disbursed)} still to draw
                   </span>
                 )}
-                <button className="btn gh" style={{ marginLeft: 'auto', fontSize: 11 }} onClick={addTranche}><IconPlus />Add tranche</button>
               </h3>
-              <div style={{ padding: '0 17px 15px' }}>
-                {tranchesFor(a.id).length ? tranchesFor(a.id).map((x) => (
-                  <div key={x.id} style={{ display: 'flex', gap: 7, marginBottom: 7, alignItems: 'center' }}>
-                    <input type="date" value={x.date} onChange={(e) => patchTranche(x.id, { date: e.target.value })} style={{ width: 132 }} />
-                    <input type="number" placeholder="Amount" value={x.amount || ''} onChange={(e) => patchTranche(x.id, { amount: Number(e.target.value) })} style={{ width: 96 }} />
-                    <input placeholder="Reference no." value={x.reference} onChange={(e) => patchTranche(x.id, { reference: e.target.value })} style={{ flex: 1 }} />
-                    <button style={{ color: 'var(--dim)' }} onClick={() => delTranche(x.id)}><IconX /></button>
-                  </div>
-                )) : <div style={{ fontSize: 12, color: 'var(--dim)', padding: '6px 0' }}>Nothing released yet on this file.</div>}
+              <div style={{ padding: '0 17px 15px', fontSize: 12, color: 'var(--dim)' }}>
+                {disbursed
+                  ? <>Marked disbursed on {fmtD(a.stageAt)} — {fmtA(disbursed)}.</>
+                  : 'Nothing released yet on this file.'}
+                <div style={{ marginTop: 6, fontSize: 11 }}>
+                  Tranche tracking isn't available yet — there's no disbursements endpoint on the backend.
+                </div>
               </div>
             </div>
 
@@ -223,8 +270,8 @@ export const FileDetail: FC = () => {
                 <div key={x.id} className="li" onClick={() => navigate(`/file/${x.id}`)} style={{ cursor: 'pointer' }}>
                   <span className="stpill" style={{ color: stg(x.status).c, background: stg(x.status).c + '14', flex: '0 0 auto' }}>{stg(x.status).short}</span>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <button className="hname" onClick={(e) => { e.stopPropagation(); navigate(`/lenders/${encodeURIComponent(lenderNameFor(x.lenderId))}`); }}>{lenderNameFor(x.lenderId)}</button>
-                    <div className="hsub">{x.productId}</div>
+                    <button className="hname" onClick={(e) => { e.stopPropagation(); if (x.lenderName) navigate(`/lenders/${encodeURIComponent(x.lenderName)}`); }}>{x.lenderName || 'Unassigned'}</button>
+                    <div className="hsub">{x.productName || '—'}</div>
                   </div>
                   <span className="mono" style={{ fontSize: 12 }}>{fmtA(x.sanctionedAmount || x.loggedAmount)}</span>
                 </div>

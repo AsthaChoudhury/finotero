@@ -1,59 +1,76 @@
 import { useState, type FC } from 'react';
-import type { Lead, LeadChangeRequest } from '../../types/lead';
-import { LEAD_STAGES } from '../../types/lead';
+import { LEAD_STAGES, lstg } from '../../types/lead';
+import { leadDate, useLeadChangeRequests, type ApiLead, type ApiLeadChangeRequest } from '../../lib/queries';
+
+// The drawer edits these, as plain strings. nextDate is a YYYY-MM-DD date;
+// the page converts it to the backend's OffsetDateTime.
+export interface LeadDraft {
+  name: string; phone: string; email: string; companyName: string; source: string;
+  stage: string; nextDate: string; note: string;
+}
+
+export const draftFromLead = (l: ApiLead): LeadDraft => ({
+  name: l.name ?? '', phone: l.phone ?? '', email: l.email ?? '', companyName: l.companyName ?? '',
+  source: l.source ?? '', stage: l.stage, nextDate: leadDate(l.nextAt), note: l.note ?? '',
+});
 
 const LEAD_LABEL: Record<string, string> = {
-  name: 'Name', phone: 'Phone', phone2: 'Alt phone', email: 'Email',
-  company: 'Company', title: 'Job title', city: 'City', industry: 'Industry',
-  website: 'Website', stage: 'Stage', note: 'Comment', nextAt: 'Follow up',
+  name: 'Name', phone: 'Phone', email: 'Email', companyName: 'Company', source: 'Source',
+  stage: 'Stage', note: 'Comment', nextAt: 'Follow up', nextDate: 'Follow up',
 };
 
+// Only these can be proposed by an agent (LeadChangeRequestCreateRequest);
+// everything else is admin-only via a direct edit.
+export const AGENT_FIELDS: (keyof LeadDraft)[] = ['stage', 'nextDate', 'note'];
+
+const showChange = (k: string, v: string | null) =>
+  !v ? '—' : k === 'stage' ? lstg(v)[1] : k === 'nextAt' ? leadDate(v) : v.slice(0, 60);
+
 interface LeadDrawerProps {
-  lead: Lead;
+  lead: ApiLead;
   isAdmin: boolean;
   canWork: boolean; // isAdmin || assigned to the current user
-  pending: LeadChangeRequest[]; // pending requests for THIS lead
-  history: LeadChangeRequest[]; // recent non-superseded requests for this lead
+  userName: (id: string | null) => string;
+  saving: boolean;
   onClose: () => void;
-  onSave: (changes: Partial<Lead>, reason?: string) => void; // applies directly if admin, else queues a request
-  onApprovePending: () => void;
-  onRejectPending: () => void;
-  onConvert: () => void;
+  // applies directly if admin, else proposes a change request
+  onSave: (draft: LeadDraft, reason: string) => void;
+  onDecide: (req: ApiLeadChangeRequest, approve: boolean) => void;
+  onConvert?: () => void; // admin-only; undefined hides the button
+  converting: boolean;
+  onOpenCustomer?: () => void; // set once converted and the deal is known
 }
 
 // Matches leadPanel() — a modal sheet, not a full page. Every change an
 // agent makes is proposed (queued as a LeadChangeRequest), not applied,
 // unless the current user is an admin.
 export const LeadDrawer: FC<LeadDrawerProps> = ({
-  lead, isAdmin, canWork, pending, history, onClose, onSave, onApprovePending, onRejectPending, onConvert,
+  lead, isAdmin, canWork, userName, saving, onClose, onSave, onDecide, onConvert, converting, onOpenCustomer,
 }) => {
-  const [draft, setDraft] = useState<Partial<Lead>>({ ...lead });
+  const [draft, setDraft] = useState<LeadDraft>(() => draftFromLead(lead));
   const [reason, setReason] = useState('');
+  const historyQ = useLeadChangeRequests(lead.id);
+  const history = (historyQ.data ?? []).slice(0, 8);
+  const pending = (historyQ.data ?? []).filter((r) => r.status === 'pending');
 
-  const pendOn = (k: string) => pending.find((r) => r.changes[k]);
-  const set = (k: keyof Lead, v: string) => setDraft((prev) => ({ ...prev, [k]: v }));
+  const pendOn = (k: string) => pending.find((r) => r.changes[k === 'nextDate' ? 'nextAt' : k]);
+  const set = (k: keyof LeadDraft, v: string) => setDraft((prev) => ({ ...prev, [k]: v }));
+  const editable = (k: keyof LeadDraft) => isAdmin || (canWork && AGENT_FIELDS.includes(k));
 
-  const field = (k: keyof Lead, type?: string) => {
-    const pr = pendOn(k as string);
+  const field = (k: keyof LeadDraft, type?: string) => {
+    const pr = pendOn(k);
     return (
       <label style={{ fontSize: 11, color: 'var(--mut)', display: 'block', marginBottom: 9 }}>
-        {LEAD_LABEL[k as string] || k}
-        {pr && <span style={{ color: 'var(--amb)' }}> · {String(pr.changes[k as string].to).slice(0, 40)} awaiting approval</span>}
+        {LEAD_LABEL[k] || k}
+        {pr && <span style={{ color: 'var(--amb)' }}> · {showChange(k, pr.changes[k]?.to ?? null)} awaiting approval</span>}
         <input
-          value={(draft[k] as string) || ''} type={type} disabled={!canWork}
+          value={draft[k]} type={type} disabled={!editable(k)}
           onChange={(e) => set(k, e.target.value)}
           style={{ width: '100%', marginTop: 3, fontSize: 12 }}
         />
       </label>
     );
   };
-
-  const ro = (label: string, v?: string, href?: boolean) => !v ? null : (
-    <div style={{ fontSize: 12, marginBottom: 5 }}>
-      <span style={{ color: 'var(--dim)' }}>{label}</span>{' '}
-      {href ? <a href={v} target="_blank" rel="noopener noreferrer" className="lnk">{v.slice(0, 54)}</a> : v}
-    </div>
-  );
 
   return (
     <div className="overlay" onClick={onClose}>
@@ -62,8 +79,8 @@ export const LeadDrawer: FC<LeadDrawerProps> = ({
           <div style={{ flex: 1 }}>
             <h3 style={{ fontSize: 17 }}>{lead.name || 'Lead'}</h3>
             <div style={{ fontSize: 11, color: 'var(--dim)' }}>
-              {[lead.title, lead.company].filter(Boolean).join(' · ')}
-              {lead.assignedTo ? ` · ${lead.assignedTo}` : ' · unassigned'}
+              {lead.companyName || ''}
+              {lead.assignedToId ? `${lead.companyName ? ' · ' : ''}${userName(lead.assignedToId)}` : `${lead.companyName ? ' · ' : ''}unassigned`}
             </div>
           </div>
           <button className="btn gh" onClick={onClose}>Close</button>
@@ -73,35 +90,36 @@ export const LeadDrawer: FC<LeadDrawerProps> = ({
           {pending.length > 0 && (
             <div style={{ border: '1px solid var(--amb)', borderRadius: 8, padding: '9px 11px', marginBottom: 12, fontSize: 12, color: 'var(--mut)' }}>
               {pending.length} change{pending.length === 1 ? '' : 's'} awaiting approval on this lead
-              {isAdmin && <> — <button className="lnk" onClick={onApprovePending}>approve them</button> or <button className="lnk" onClick={onRejectPending}>reject</button></>}
+              {isAdmin && <> — <button className="lnk" onClick={() => pending.forEach((r) => onDecide(r, true))}>approve them</button> or <button className="lnk" onClick={() => pending.forEach((r) => onDecide(r, false))}>reject</button></>}
             </div>
           )}
           <div style={{ fontSize: 11, color: 'var(--dim)', marginBottom: 10 }}>
             {isAdmin ? 'You are an admin — your edits apply immediately.'
-              : canWork ? 'Every change here, including the comment, goes to an admin to approve.'
+              : canWork ? 'You can propose a new stage, follow-up date or comment; an admin approves it.'
               : 'This lead is not assigned to you.'}
           </div>
 
-          {field('name')}{field('phone')}{field('phone2')}{field('email', 'email')}
-          {field('company')}{field('title')}{field('city')}
+          {field('name')}{field('phone')}{field('email', 'email')}
+          {field('companyName')}{field('source')}
 
           <label style={{ fontSize: 11, color: 'var(--mut)', display: 'block', marginBottom: 9 }}>
             {LEAD_LABEL.stage}
-            {pendOn('stage') && <span style={{ color: 'var(--amb)' }}> · change awaiting approval</span>}
-            <select disabled={!canWork} value={draft.stage} onChange={(e) => set('stage', e.target.value)} style={{ width: '100%', marginTop: 3, fontSize: 12 }}>
+            {pendOn('stage') && <span style={{ color: 'var(--amb)' }}> · {showChange('stage', pendOn('stage')!.changes.stage.to)} awaiting approval</span>}
+            <select disabled={!editable('stage')} value={draft.stage} onChange={(e) => set('stage', e.target.value)} style={{ width: '100%', marginTop: 3, fontSize: 12 }}>
               {LEAD_STAGES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
             </select>
           </label>
 
           <label style={{ fontSize: 11, color: 'var(--mut)', display: 'block', marginBottom: 9 }}>
             {LEAD_LABEL.nextAt}
-            <input type="date" disabled={!canWork} value={draft.nextAt || ''} onChange={(e) => set('nextAt', e.target.value)} style={{ width: '100%', marginTop: 3, fontSize: 12 }} />
+            {pendOn('nextDate') && <span style={{ color: 'var(--amb)' }}> · {showChange('nextAt', pendOn('nextDate')!.changes.nextAt.to)} awaiting approval</span>}
+            <input type="date" disabled={!editable('nextDate')} value={draft.nextDate} onChange={(e) => set('nextDate', e.target.value)} style={{ width: '100%', marginTop: 3, fontSize: 12 }} />
           </label>
 
           <label style={{ fontSize: 11, color: 'var(--mut)', display: 'block', marginBottom: 9 }}>
             {LEAD_LABEL.note}
             {pendOn('note') && <span style={{ color: 'var(--amb)' }}> · change awaiting approval</span>}
-            <textarea disabled={!canWork} value={draft.note || ''} onChange={(e) => set('note', e.target.value)} style={{ width: '100%', height: 70, marginTop: 3, fontSize: 12 }} />
+            <textarea disabled={!editable('note')} value={draft.note} onChange={(e) => set('note', e.target.value)} style={{ width: '100%', height: 70, marginTop: 3, fontSize: 12 }} />
           </label>
 
           {canWork && !isAdmin && (
@@ -112,23 +130,17 @@ export const LeadDrawer: FC<LeadDrawerProps> = ({
           )}
 
           {canWork && (
-            <button className="btn pri" onClick={() => onSave(draft, reason)}>{isAdmin ? 'Save changes' : 'Send for approval'}</button>
+            <button className="btn pri" disabled={saving} onClick={() => onSave(draft, reason)}>
+              {saving ? 'Saving…' : isAdmin ? 'Save changes' : 'Send for approval'}
+            </button>
           )}
 
-          <div style={{ borderTop: '1px solid var(--line)', marginTop: 14, paddingTop: 12 }}>
-            {ro('Industry', lead.industry)}
-            {ro('Location', lead.city || lead.country)}
-            {ro('Source', lead.source)}
-            {ro('Website', lead.website, true)}
-            {ro('LinkedIn', lead.linkedin, true)}
-          </div>
-
           {history.length > 0 && (
-            <div style={{ borderTop: '1px solid var(--line)', marginTop: 12, paddingTop: 12 }}>
+            <div style={{ borderTop: '1px solid var(--line)', marginTop: 14, paddingTop: 12 }}>
               <div style={{ fontSize: 11, color: 'var(--dim)', marginBottom: 6 }}>Change history</div>
               {history.map((r) => (
                 <div key={r.id} style={{ fontSize: 11, color: 'var(--mut)', marginBottom: 4 }}>
-                  {r.by} · {Object.keys(r.changes).map((k) => LEAD_LABEL[k] || k).join(', ')} ·{' '}
+                  {userName(r.requestedById)} · {Object.keys(r.changes).map((k) => LEAD_LABEL[k] || k).join(', ')} ·{' '}
                   {r.status === 'pending' ? <span style={{ color: 'var(--amb)' }}>pending</span>
                     : r.status === 'approved' ? <span style={{ color: 'var(--grn)' }}>approved</span>
                     : <span style={{ color: 'var(--red)' }}>rejected</span>}
@@ -137,15 +149,15 @@ export const LeadDrawer: FC<LeadDrawerProps> = ({
             </div>
           )}
 
-          {canWork && !lead.companyId && (
+          {!lead.convertedDealId && onConvert && (
             <div style={{ borderTop: '1px solid var(--line)', marginTop: 12, paddingTop: 12 }}>
-              <button className="btn" onClick={onConvert}>Convert to customer</button>
+              <button className="btn" disabled={converting} onClick={onConvert}>{converting ? 'Converting…' : 'Convert to customer'}</button>
               <div style={{ fontSize: 11, color: 'var(--dim)', marginTop: 6 }}>The lead stays here and links to the new customer.</div>
             </div>
           )}
-          {lead.companyId && (
+          {lead.convertedDealId && (
             <div style={{ borderTop: '1px solid var(--line)', marginTop: 12, paddingTop: 12, fontSize: 12 }}>
-              Converted — <button className="lnk">open the customer</button>
+              Converted{onOpenCustomer ? <> — <button className="lnk" onClick={onOpenCustomer}>open the customer</button></> : ''}
             </div>
           )}
         </div>

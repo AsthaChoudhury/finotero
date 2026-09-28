@@ -8,12 +8,13 @@ import java.util.UUID;
 
 public interface LeadChangeRequestService {
 
-    List<LeadChangeRequestResponse> getChangeRequestsForLead(UUID leadId, UUID orgId);
+    // Agents only see/propose on leads assigned to them; admins on any lead in the org.
+    List<LeadChangeRequestResponse> getChangeRequestsForLead(UUID leadId, UUID orgId, UUID userId, boolean isAdmin);
 
     List<LeadChangeRequestResponse> getPendingChangeRequests(UUID orgId);
 
     LeadChangeRequestResponse createChangeRequest(UUID leadId, LeadChangeRequestCreateRequest request, UUID orgId,
-            UUID userId);
+            UUID userId, boolean isAdmin);
 
     LeadChangeRequestResponse decideChangeRequest(UUID id, boolean approve, UUID orgId, UUID userId);
 }

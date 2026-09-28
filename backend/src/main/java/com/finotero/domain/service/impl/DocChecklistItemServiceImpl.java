@@ -5,7 +5,9 @@ import com.finotero.domain.dto.document.DocChecklistItemResponse;
 import com.finotero.domain.entity.DocChecklistItem;
 import com.finotero.domain.entity.Organization;
 import com.finotero.domain.entity.User;
+import com.finotero.domain.enums.ChecklistScope;
 import com.finotero.domain.enums.EntityType;
+import com.finotero.domain.exception.BadRequestException;
 import com.finotero.domain.exception.ResourceNotFoundException;
 import com.finotero.domain.repository.DocChecklistItemRepository;
 import com.finotero.domain.repository.OrganizationRepository;
@@ -34,10 +36,15 @@ public class DocChecklistItemServiceImpl implements DocChecklistItemService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<DocChecklistItemResponse> getChecklistItems(UUID orgId, String entityType) {
-        List<DocChecklistItem> items = entityType != null
-                ? checklistItemRepository.findAllByOrganizationIdAndEntityType(orgId, EntityType.valueOf(entityType))
-                : checklistItemRepository.findAllByOrganizationId(orgId);
+    public List<DocChecklistItemResponse> getChecklistItems(UUID orgId, String entityType, String scope) {
+        List<DocChecklistItem> items;
+        if (entityType != null) {
+            items = checklistItemRepository.findAllByOrganizationIdAndEntityType(orgId, EntityType.valueOf(entityType));
+        } else if (scope != null) {
+            items = checklistItemRepository.findAllByOrganizationIdAndScope(orgId, ChecklistScope.valueOf(scope));
+        } else {
+            items = checklistItemRepository.findAllByOrganizationId(orgId);
+        }
         return items.stream().map(this::mapToResponse).toList();
     }
 
@@ -90,7 +97,15 @@ public class DocChecklistItemServiceImpl implements DocChecklistItemService {
     }
 
     private void mapRequestToEntity(DocChecklistItemRequest request, DocChecklistItem item) {
-        item.setEntityType(EntityType.valueOf(request.entityType()));
+        ChecklistScope scope = request.scope() != null ? ChecklistScope.valueOf(request.scope()) : ChecklistScope.CUSTOMER;
+        if (scope == ChecklistScope.CUSTOMER && request.entityType() == null) {
+            throw new BadRequestException("Customer checklist items need an entity type");
+        }
+        if (scope == ChecklistScope.LENDER && request.entityType() != null) {
+            throw new BadRequestException("Lender checklist items don't have an entity type");
+        }
+        item.setScope(scope);
+        item.setEntityType(request.entityType() != null ? EntityType.valueOf(request.entityType()) : null);
         item.setCategory(request.category());
         item.setDocName(request.docName());
         item.setSortOrder(request.sortOrder() != null ? request.sortOrder() : 0);
@@ -101,7 +116,8 @@ public class DocChecklistItemServiceImpl implements DocChecklistItemService {
     private DocChecklistItemResponse mapToResponse(DocChecklistItem item) {
         return new DocChecklistItemResponse(
                 item.getId(),
-                item.getEntityType().name(),
+                item.getScope().name(),
+                item.getEntityType() != null ? item.getEntityType().name() : null,
                 item.getCategory(),
                 item.getDocName(),
                 item.getSortOrder(),

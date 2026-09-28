@@ -6,7 +6,9 @@ import com.finotero.domain.entity.Company;
 import com.finotero.domain.entity.CompanyDocument;
 import com.finotero.domain.entity.DocChecklistItem;
 import com.finotero.domain.entity.User;
+import com.finotero.domain.enums.ChecklistScope;
 import com.finotero.domain.enums.DocumentSource;
+import com.finotero.domain.exception.BadRequestException;
 import com.finotero.domain.enums.DocumentStatus;
 import com.finotero.domain.exception.ResourceNotFoundException;
 import com.finotero.domain.repository.CompanyDocumentRepository;
@@ -56,6 +58,9 @@ public class CompanyDocumentServiceImpl implements CompanyDocumentService {
                 .orElseThrow(() -> new ResourceNotFoundException("Company", "id", companyId));
         DocChecklistItem checklistItem = checklistItemRepository.findByIdAndOrganizationId(checklistItemId, orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("DocChecklistItem", "id", checklistItemId));
+        if (checklistItem.getScope() != ChecklistScope.CUSTOMER) {
+            throw new BadRequestException("That checklist item is a lender document, not a customer one");
+        }
         User currentUser = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
 
@@ -77,6 +82,14 @@ public class CompanyDocumentServiceImpl implements CompanyDocumentService {
 
         CompanyDocument saved = companyDocumentRepository.save(document);
         return mapToResponse(saved);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CompanyDocumentResponse> getDocumentsForOrganization(UUID orgId) {
+        return companyDocumentRepository.findAllByOrganizationId(orgId).stream()
+                .map(this::mapToResponse)
+                .toList();
     }
 
     private CompanyDocumentResponse mapToResponse(CompanyDocument document) {

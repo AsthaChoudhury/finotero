@@ -25,9 +25,10 @@ import { AuthProvider, useAuth } from '../context/AuthContext';
 // no session -> renderLogin(), signed in but mustChange -> renderForceChange(),
 // otherwise the normal shell.
 const Gate: FC = () => {
-    const { currentUser } = useAuth();
+    const { currentUser, mustChangePassword, isLoading } = useAuth();
+    if (isLoading) return <div className="empty" style={{ padding: 40, textAlign: 'center' }}>Loading…</div>;
     if (!currentUser) return <Login />;
-    if (currentUser.mustChange) return <ForceChange />;
+    if (mustChangePassword) return <ForceChange />;
     return <AppLayout />;
 };
 

@@ -1,45 +1,102 @@
-import { useState, type FC } from 'react';
-import { useParams } from 'react-router-dom';
-import { fmtA, fmtD } from '../types/pipeline';
-import { LAGR_ST, type Lender } from '../types/lender';
+import { useMemo, useState, type FC, type FocusEvent } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { fmtA, fmtD, isSettled, stg } from '../types/pipeline';
+import { LAGR_ST } from '../types/lender';
 import { StatusSelect } from '../components/shared/StatusSelect';
 import { DocChips } from '../components/shared/DocChips';
-import { LENDER_DOCS, type DocRecord } from '../types/documents';
 import { CommonActions } from '../components/shared/CommonActions';
 import { IconSpark, IconMail, IconChevR, IconChevD, IconSend, IconDrive } from '../components/icons/icon';
-import type { Application } from '../types/deal';
-import { mockLenders, mockApplications, mockDeals, mockDisbursements, mockLenderDocs, companyNameFor, lenderNameFor } from '../data/mockData';
+import { useAuth } from '../context/AuthContext';
+import { errorMessage } from '../lib/api';
+import {
+  lenderDocProgress, useAllLenderDocuments, useApplications, useChecklistItems, useLenders, type ApiLender,
+} from '../lib/queries';
+import { numOrNull, strOrNull, useSetLenderDocumentStatus, useUpdateLender } from '../lib/mutations';
 
-// TODO: replace with real shared data (`GET /api/v1/lenders/{name}`,
-// `GET /api/applications?lender=`) once the backend exists.
+const DAY = 86400000;
+
+// Routed by name (/lenders/:name), resolved against the lender list.
 export const LenderDetail: FC = () => {
   const { name = '' } = useParams();
-  // TODO: wire real editing (setLender + onChange handlers) once this reads
-  // from and writes to the backend — inputs are read-only for now.
-  const [lender] = useState<Lender>(
-    mockLenders.find((l) => l.name === name) || { id: '', name, spoc: '', email: '', agrStatus: 'pending', agrDate: null, agrValidityM: null, payoutPct: null },
-  );
-  const [files] = useState<Application[]>(mockApplications.filter((a) => lenderNameFor(a.lenderId) === name));
-  const [docs, setDocs] = useState<Record<string, DocRecord>>(mockLenderDocs[name] || {});
+  const navigate = useNavigate();
+  const { currentUser } = useAuth();
+  // Lender edits are admin-only on the backend; document status is not.
+  const isAdmin = currentUser?.role === 'ADMIN';
+
+  const lendersQ = useLenders();
+  const appsQ = useApplications();
+  const checklistQ = useChecklistItems();
+  const docsQ = useAllLenderDocuments();
+  const updateLender = useUpdateLender();
+  const setDocStatus = useSetLenderDocumentStatus();
   const [agrOpen, setAgrOpen] = useState(false);
 
-  const dealCompanyId = new Map(mockDeals.map((d) => [d.id, d.companyId]));
-  const tranchesFor = (appId: string) => mockDisbursements.filter((ds) => ds.applicationId === appId);
+  const lender = lendersQ.data?.find((l) => l.name === name);
+  const files = useMemo(() => (lender ? (appsQ.data ?? []).filter((a) => a.lenderId === lender.id) : []), [appsQ.data, lender]);
 
-  const live = files.filter((a) => !['disbursed', 'rejected', 'custrej'].includes(a.status));
-  const disb = files.reduce((s, a) => s + tranchesFor(a.id).reduce((x, d) => x + d.amount, 0), 0);
+  const header = (title: string) => (
+    <div className="top">
+      <div><h1>{title}</h1><div className="subT">Lender relationship</div></div>
+      <div style={{ display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap' }}>
+        <CommonActions />
+      </div>
+    </div>
+  );
+
+  const queries = [lendersQ, appsQ, checklistQ, docsQ];
+  const failed = queries.find((q) => q.isError);
+  if (failed) {
+    return (
+      <>
+        {header(name)}
+        <div className="body">
+          <div className="empty" style={{ color: 'var(--red)' }}>
+            Couldn't load this lender: {errorMessage(failed.error)}{' '}
+            <button className="btn gh" style={{ fontSize: 11 }} onClick={() => queries.forEach((q) => q.isError && q.refetch())}>Retry</button>
+          </div>
+        </div>
+      </>
+    );
+  }
+  if (queries.some((q) => q.isPending)) {
+    return <>{header(name)}<div className="body"><div className="empty">Loading lender…</div></div></>;
+  }
+  if (!lender) {
+    return <>{header(name)}<div className="body"><div className="empty">Lender not found.</div></div></>;
+  }
+
+  const patch = (changes: Partial<ApiLender>) => updateLender.mutate({ lender, changes });
+  // Inputs save on blur (each save is a full PUT); `key` resets them when the
+  // server copy changes.
+  const blurText = (field: 'spoc' | 'email') => (e: FocusEvent<HTMLInputElement>) => {
+    const v = strOrNull(e.target.value);
+    if (v !== lender[field]) patch({ [field]: v });
+  };
+  const blurNum = (field: 'payoutPct' | 'agrValidityM') => (e: FocusEvent<HTMLInputElement>) => {
+    const v = numOrNull(e.target.value);
+    if (v !== lender[field]) patch({ [field]: v });
+  };
+
+  const docs = lenderDocProgress(checklistQ.data ?? [], (docsQ.data ?? []).filter((d) => d.lenderId === lender.id));
+  const onSetDocStatus = (docName: string, status: string) => {
+    const item = docs.need.find((i) => i.docName === docName);
+    if (!item) return;
+    const existing = docsQ.data?.find((d) => d.lenderId === lender.id && d.checklistItemId === item.id);
+    if (existing?.status === status) return;
+    setDocStatus.mutate({ lenderId: lender.id, checklistItemId: item.id, status, existing });
+  };
+
+  const live = files.filter((a) => !isSettled(a.status));
+  // No disbursements endpoint yet: a file at Disbursed counts its sanctioned
+  // amount as released (same proxy as Home). TODO: tranches.
+  const disb = files.filter((a) => a.status === 'disbursed').reduce((s, a) => s + (a.sanctionedAmount || a.loggedAmount || 0), 0);
   const sanc = files.reduce((s, a) => s + (a.sanctionedAmount || 0), 0);
   const logged = files.reduce((s, a) => s + (a.loggedAmount || 0), 0);
-  const tats = files.filter((a) => a.loginDate && a.outcomeDate).map((a) => Math.round((new Date(a.outcomeDate!).getTime() - new Date(a.loginDate!).getTime()) / 86400000));
+  const tats = files.filter((a) => a.loginDate && a.outcomeDate).map((a) => Math.round((new Date(a.outcomeDate!).getTime() - new Date(a.loginDate!).getTime()) / DAY));
   const tat = tats.length ? Math.round(tats.reduce((x, y) => x + y, 0) / tats.length) : null;
   const won = files.filter((a) => a.status === 'disbursed').length;
   const lost = files.filter((a) => ['rejected', 'custrej'].includes(a.status)).length;
   const st = LAGR_ST.find((m) => m.id === (lender.agrStatus || 'pending')) || LAGR_ST[0];
-
-  const setDocStatus = (docName: string, status: string) => {
-    setDocs((prev) => ({ ...prev, [docName]: { ...(prev[docName] || { st: 'pending', src: '', link: '', at: '' }), st: status } }));
-  };
-  const inHand = LENDER_DOCS.filter((n) => ['received', 'sent'].includes((docs[n] || {}).st || 'pending')).length;
 
   const kpis: [string, string | number, string, string?][] = [
     ['Files', files.length, `${live.length} live now`],
@@ -52,12 +109,7 @@ export const LenderDetail: FC = () => {
 
   return (
     <>
-      <div className="top">
-        <div><h1>{name}</h1><div className="subT">Lender relationship</div></div>
-        <div style={{ display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap' }}>
-          <CommonActions />
-        </div>
-      </div>
+      {header(lender.name)}
 
       <div className="body">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -75,7 +127,7 @@ export const LenderDetail: FC = () => {
             {/* ===== files + empanelment documents ===== */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
               <div className="panel">
-                <h3>Files with {name}</h3>
+                <h3>Files with {lender.name}</h3>
                 {files.length ? (
                   <div className="tw" style={{ maxHeight: 'none', border: 'none', borderRadius: 0 }}>
                     <table style={{ minWidth: 560 }}>
@@ -87,22 +139,21 @@ export const LenderDetail: FC = () => {
                         </tr>
                       </thead>
                       <tbody>
-                        {files.map((a) => {
-                          const companyId = dealCompanyId.get(a.dealId);
-                          return (
-                            <tr key={a.id}>
-                              <td style={{ fontWeight: 500 }}><button className="heroLink">{companyId ? companyNameFor(companyId) : '—'}</button></td>
-                              <td>{a.productId}</td>
-                              <td>{a.status}</td>
-                              <td className="mono" style={{ textAlign: 'right' }}>{fmtA(a.loggedAmount)}</td>
-                              <td className="mono" style={{ textAlign: 'right' }}>{fmtA(a.sanctionedAmount)}</td>
-                              <td>{fmtD(a.loginDate)}</td>
-                              <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                                <button className="gearbtn" title={`Email documents to ${name}`} aria-label={`Email documents to ${name}`}><IconMail /></button>
-                              </td>
-                            </tr>
-                          );
-                        })}
+                        {files.map((a) => (
+                          <tr key={a.id} style={{ cursor: 'pointer' }} onClick={() => navigate(`/file/${a.id}`)}>
+                            <td style={{ fontWeight: 500 }}>
+                              <button className="heroLink" onClick={(e) => { e.stopPropagation(); navigate(`/customers/${a.companyId}`); }}>{a.companyName}</button>
+                            </td>
+                            <td>{a.productName || '—'}</td>
+                            <td style={{ color: stg(a.status).c }}>{stg(a.status).short}</td>
+                            <td className="mono" style={{ textAlign: 'right' }}>{fmtA(a.loggedAmount)}</td>
+                            <td className="mono" style={{ textAlign: 'right' }}>{fmtA(a.sanctionedAmount)}</td>
+                            <td>{fmtD(a.loginDate)}</td>
+                            <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
+                              <button className="gearbtn" title={`Email documents to ${lender.name}`} aria-label={`Email documents to ${lender.name}`}><IconMail /></button>
+                            </td>
+                          </tr>
+                        ))}
                       </tbody>
                     </table>
                   </div>
@@ -112,17 +163,23 @@ export const LenderDetail: FC = () => {
               <div className="panel">
                 <h3 style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
                   Empanelment documents
-                  <span className="mono" style={{ letterSpacing: 0, textTransform: 'none', fontSize: 11, color: 'var(--amber)' }}>{inHand} of {LENDER_DOCS.length} in hand</span>
+                  {docs.need.length > 0 && <span className="mono" style={{ letterSpacing: 0, textTransform: 'none', fontSize: 11, color: 'var(--amber)' }}>{docs.inHand.length} of {docs.need.length} in hand</span>}
                   <button className="btn gh" style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--teal)' }}><IconSend />Read new files</button>
                 </h3>
                 <div style={{ padding: '0 17px 15px' }}>
-                  <div style={{ fontSize: 11, color: 'var(--dim)', marginBottom: 9 }}>Read automatically from Drive and email. Click one to view it or correct its status.</div>
-                  <DocChips need={LENDER_DOCS} records={docs} onSetStatus={setDocStatus} />
-                  {!inHand && (
-                    <div className="docHint" style={{ marginTop: 11 }}>
-                      <IconDrive />
-                      <div style={{ flex: 1 }}>Nothing on file for this lender yet. The signed agreement, payout grid and empanelment certificate belong here.</div>
-                    </div>
+                  {docs.need.length ? (
+                    <>
+                      <div style={{ fontSize: 11, color: 'var(--dim)', marginBottom: 9 }}>Read automatically from Drive and email. Click one to view it or correct its status.</div>
+                      <DocChips need={docs.names} records={docs.records} onSetStatus={onSetDocStatus} />
+                      {!docs.inHand.length && (
+                        <div className="docHint" style={{ marginTop: 11 }}>
+                          <IconDrive />
+                          <div style={{ flex: 1 }}>Nothing on file for this lender yet. The signed agreement, payout grid and empanelment certificate belong here.</div>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div style={{ fontSize: 12, color: 'var(--dim)' }}>No lender document checklist is set up yet. An admin can add one in Settings.</div>
                   )}
                 </div>
               </div>
@@ -141,7 +198,9 @@ export const LenderDetail: FC = () => {
                 {agrOpen && (
                   <div style={{ padding: '0 17px 15px' }}>
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 9 }}>
-                      <StatusSelect status={lender.agrStatus} list={LAGR_ST} onChange={() => {}} />
+                      {isAdmin
+                        ? <StatusSelect status={lender.agrStatus || 'pending'} list={LAGR_ST} onChange={(v) => patch({ agrStatus: v })} />
+                        : <span style={{ fontSize: 12, color: st.c }}>{st.n}</span>}
                       {/* TODO: "Draft agreement" / "Redraft" wire to the AI-drafting flow
                           (genmand() in the HTML) — a separate subsystem, not built yet. */}
                       <button className="btn" style={{ color: 'var(--gold)' }}><IconSpark />Draft agreement</button>
@@ -149,17 +208,27 @@ export const LenderDetail: FC = () => {
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9 }}>
                       <label style={{ display: 'block' }}>
                         <div className="lbl">Payout %</div>
-                        <input type="number" step={0.05} value={lender.payoutPct ?? ''} style={{ width: '100%', marginTop: 4 }} readOnly />
+                        <input key={`pay-${lender.payoutPct}`} type="number" step={0.05} defaultValue={lender.payoutPct ?? ''} disabled={!isAdmin} onBlur={blurNum('payoutPct')} style={{ width: '100%', marginTop: 4 }} />
                       </label>
                       <label style={{ display: 'block' }}>
                         <div className="lbl">Signed on</div>
-                        <input type="date" value={lender.agrDate ?? ''} style={{ width: '100%', marginTop: 4 }} readOnly />
+                        <input type="date" value={lender.agrDate ?? ''} disabled={!isAdmin} onChange={(e) => patch({ agrDate: strOrNull(e.target.value) })} style={{ width: '100%', marginTop: 4 }} />
                       </label>
                       <label style={{ display: 'block' }}>
                         <div className="lbl">Validity (months)</div>
-                        <input type="number" value={lender.agrValidityM ?? ''} style={{ width: '100%', marginTop: 4 }} readOnly />
+                        <input key={`val-${lender.agrValidityM}`} type="number" defaultValue={lender.agrValidityM ?? ''} disabled={!isAdmin} onBlur={blurNum('agrValidityM')} style={{ width: '100%', marginTop: 4 }} />
                       </label>
                     </div>
+                    {lender.agrDate && lender.agrValidityM && (() => {
+                      const exp = new Date(lender.agrDate);
+                      exp.setMonth(exp.getMonth() + lender.agrValidityM);
+                      const dl = Math.round((exp.getTime() - Date.now()) / DAY);
+                      return (
+                        <div className="mono" style={{ fontSize: 11, marginTop: 8, color: dl < 0 ? 'var(--red)' : dl <= 30 ? 'var(--gold)' : 'var(--dim)' }}>
+                          {dl < 0 ? `Agreement expired ${-dl}d ago` : `Agreement valid — ${dl}d left`}
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
               </div>
@@ -169,11 +238,11 @@ export const LenderDetail: FC = () => {
                 <div style={{ padding: '0 17px 15px', display: 'grid', gap: 9 }}>
                   <label style={{ display: 'block' }}>
                     <div className="lbl">SPOC</div>
-                    <input value={lender.spoc} placeholder="Who you actually call" style={{ width: '100%', marginTop: 4 }} readOnly />
+                    <input key={`spoc-${lender.spoc ?? ''}`} defaultValue={lender.spoc ?? ''} placeholder="Who you actually call" disabled={!isAdmin} onBlur={blurText('spoc')} style={{ width: '100%', marginTop: 4 }} />
                   </label>
                   <label style={{ display: 'block' }}>
                     <div className="lbl">Email</div>
-                    <input value={lender.email} placeholder="Used when you email the agreement" style={{ width: '100%', marginTop: 4 }} readOnly />
+                    <input key={`email-${lender.email ?? ''}`} type="email" defaultValue={lender.email ?? ''} placeholder="Used when you email the agreement" disabled={!isAdmin} onBlur={blurText('email')} style={{ width: '100%', marginTop: 4 }} />
                   </label>
                 </div>
               </div>

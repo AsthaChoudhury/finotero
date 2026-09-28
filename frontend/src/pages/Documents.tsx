@@ -1,55 +1,98 @@
 import { useMemo, useState, type FC } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ENTITY_TYPE_LABELS } from '../types/company';
-import { entityChecklist, type DocRecord } from '../types/documents';
 import { DocChips } from '../components/shared/DocChips';
 import { IconChevR, IconChevD, IconRefresh, IconWhatsapp, IconMail, IconCheck, IconSpark, IconDownload } from '../components/icons/icon';
 import { SourcesBar, defaultSources } from '../components/shared/SourcesBar';
 import { DOC_STATES } from '../types/pipeline';
-import { mockCompanies, dealsForCompany, lenderNameFor, mockApplications, mockCompanyDocs } from '../data/mockData';
 import { CommonActions } from '../components/shared/CommonActions';
+import { errorMessage } from '../lib/api';
+import {
+  docProgress, useAllCompanyDocuments, useApplications, useChecklistItems, useCompanies, useDeals,
+  type ApiCompany, type ApiCompanyDocument,
+} from '../lib/queries';
+import { useSetCompanyDocumentStatus } from '../lib/mutations';
 
-// TODO: replace with real shared data + `GET/PATCH /api/documents` once the
-// backend exists. Reads the same mock dataset as the other pages.
+// Every company still owing something. Checklist comes from the org's
+// doc_checklist_items (per entity type); records from one org-wide
+// GET /api/v1/company-documents.
 export const Documents: FC = () => {
   const navigate = useNavigate();
-  const [docs, setDocs] = useState<Record<string, Record<string, DocRecord>>>(mockCompanyDocs);
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const anySrc = defaultSources.some((s) => s.connected); // TODO: real S.sources[x].on once sources exist
+  const companiesQ = useCompanies();
+  const dealsQ = useDeals();
+  const appsQ = useApplications();
+  const checklistQ = useChecklistItems();
+  const docsQ = useAllCompanyDocuments();
+  const setDocStatus = useSetCompanyDocumentStatus();
 
-  const rows = useMemo(() => mockCompanies.map((c) => {
-    const need = entityChecklist(ENTITY_TYPE_LABELS[c.entityType]);
-    const records = docs[c.id] || {};
-    const inHand = need.filter((n) => ['received', 'sent'].includes((records[n] || {}).st || 'pending'));
-    const pending = need.filter((n) => !['received', 'sent', 'query'].includes((records[n] || {}).st || 'pending'));
-    const query = need.filter((n) => (records[n] || {}).st === 'query');
-    const dealIds = new Set(dealsForCompany(c.id).map((d) => d.id));
-    const lenders = [...new Set(
-      mockApplications.filter((a) => dealIds.has(a.dealId)).map((a) => lenderNameFor(a.lenderId)),
-    )].filter((l) => l !== 'Unassigned');
-    return { c, need, records, inHand, pending, query, lenders, fullyDocumented: need.length > 0 && inHand.length === need.length };
-  }).filter((r) => !r.fullyDocumented || r.query.length), [docs]);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  // Drive/WhatsApp/email connectors don't exist on the backend yet, so this
+  // is always the static default list.
+  const anySrc = defaultSources.some((s) => s.connected);
+
+  const rows = useMemo(() => {
+    const checklist = checklistQ.data ?? [];
+    const docsByCompany = new Map<string, ApiCompanyDocument[]>();
+    (docsQ.data ?? []).forEach((d) => {
+      const list = docsByCompany.get(d.companyId) ?? [];
+      list.push(d);
+      docsByCompany.set(d.companyId, list);
+    });
+    return (companiesQ.data ?? []).map((c) => {
+      const p = docProgress(c.entityType, checklist, docsByCompany.get(c.id) ?? []);
+      const dealIds = new Set((dealsQ.data ?? []).filter((d) => d.companyId === c.id).map((d) => d.id));
+      const lenders = [...new Set(
+        (appsQ.data ?? []).filter((a) => dealIds.has(a.dealId)).map((a) => a.lenderName).filter((l): l is string => !!l),
+      )];
+      return { c, ...p, lenders, fullyDocumented: p.need.length > 0 && p.inHand.length === p.need.length };
+    }).filter((r) => r.need.length > 0 && (!r.fullyDocumented || r.query.length));
+  }, [companiesQ.data, dealsQ.data, appsQ.data, checklistQ.data, docsQ.data]);
 
   const totNeed = rows.reduce((s, r) => s + r.need.length, 0);
   const totIn = rows.reduce((s, r) => s + r.inHand.length, 0);
   const totOut = rows.reduce((s, r) => s + r.pending.length + r.query.length, 0);
   const totQ = rows.reduce((s, r) => s + r.query.length, 0);
 
-  const setDocStatus = (customerId: string, docName: string, status: string) => {
-    setDocs((prev) => ({
-      ...prev,
-      [customerId]: { ...(prev[customerId] || {}), [docName]: { ...(prev[customerId]?.[docName] || { src: '', link: '', at: '' }), st: status } },
-    }));
+  const setStatus = (c: ApiCompany, docName: string, status: string) => {
+    const item = (checklistQ.data ?? []).find((i) => i.entityType === c.entityType && i.docName === docName);
+    if (!item) return;
+    const existing = docsQ.data?.find((d) => d.companyId === c.id && d.checklistItemId === item.id);
+    if (existing?.status === status) return;
+    setDocStatus.mutate({ companyId: c.id, checklistItemId: item.id, status, existing });
   };
+
+  const header = (
+    <div className="top">
+      <div><h1>Documents</h1><div className="subT">Every customer still owing something, in one queue</div></div>
+      <div style={{ display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap' }}>
+        <CommonActions />
+      </div>
+    </div>
+  );
+
+  const queries = [companiesQ, dealsQ, appsQ, checklistQ, docsQ];
+  const failed = queries.find((q) => q.isError);
+  if (failed) {
+    return (
+      <>
+        {header}
+        <div className="body">
+          <div className="empty" style={{ color: 'var(--red)' }}>
+            Couldn't load documents: {errorMessage(failed.error)}{' '}
+            <button className="btn gh" style={{ fontSize: 11 }} onClick={() => queries.forEach((q) => q.isError && q.refetch())}>Retry</button>
+          </div>
+        </div>
+      </>
+    );
+  }
+  if (queries.some((q) => q.isPending)) {
+    return <>{header}<div className="body"><div className="empty">Loading documents…</div></div></>;
+  }
+
+  const noChecklist = (checklistQ.data ?? []).length === 0;
 
   return (
     <>
-      <div className="top">
-        <div><h1>Documents</h1><div className="subT">Every customer still owing something, in one queue</div></div>
-        <div style={{ display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap' }}>
-          <CommonActions />
-        </div>
-      </div>
+      {header}
       <div className="body">
         {/* ===== head: stat strip + legend + actions ===== */}
         <div className="docSum">
@@ -77,7 +120,9 @@ export const Documents: FC = () => {
         )}
 
         <div style={{ marginTop: 13, display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {rows.length ? rows.map(({ c, need, records, inHand, pending, query, lenders }) => {
+          {noChecklist ? (
+            <div className="panel"><div className="empty">No document checklist is set up yet. An admin can add one in Settings.</div></div>
+          ) : rows.length ? rows.map(({ c, need, names, records, inHand, pending, query, lenders }) => {
             const open = !!expanded[c.id];
             const pct = need.length ? Math.round((inHand.length / need.length) * 100) : 0;
             return (
@@ -105,13 +150,14 @@ export const Documents: FC = () => {
                 {open && (
                   <div className="docBody">
                     <div style={{ paddingTop: 11 }}>
-                      <DocChips need={need} records={records} onSetStatus={(n, s) => setDocStatus(c.id, n, s)} />
+                      <DocChips need={names} records={records} onSetStatus={(n, s) => setStatus(c, n, s)} />
                     </div>
                     <div style={{ display: 'flex', gap: 10, marginTop: 11, alignItems: 'center', flexWrap: 'wrap' }}>
                       <button className="btn gh" style={{ fontSize: 12, color: 'var(--teal)' }}><IconRefresh />Read new files</button>
                       <button className="btn gh" style={{ fontSize: 12, color: '#1E8E5A' }}><IconWhatsapp />Chase on WhatsApp</button>
                       <button className="btn gh" style={{ fontSize: 12 }}><IconMail />Chase by email</button>
-                      <button className="btn gh" style={{ fontSize: 12 }} onClick={() => need.forEach((n) => setDocStatus(c.id, n, 'received'))}><IconCheck />Mark all received</button>
+                      {/* One upsert per document — there's no bulk endpoint. */}
+                      <button className="btn gh" style={{ fontSize: 12 }} onClick={() => names.forEach((n) => setStatus(c, n, 'received'))}><IconCheck />Mark all received</button>
                       <span style={{ fontSize: 11, color: 'var(--dim)', marginLeft: 'auto' }}>documents are read automatically · click one to view it or correct its status</span>
                     </div>
                   </div>

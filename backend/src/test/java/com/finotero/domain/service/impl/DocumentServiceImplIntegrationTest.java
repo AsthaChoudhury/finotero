@@ -1,6 +1,7 @@
 package com.finotero.domain.service.impl;
 
 import com.finotero.domain.dto.document.CompanyDocumentRequest;
+import com.finotero.domain.exception.BadRequestException;
 import com.finotero.domain.dto.document.CompanyDocumentResponse;
 import com.finotero.domain.dto.document.DocChecklistItemRequest;
 import com.finotero.domain.dto.document.DocChecklistItemResponse;
@@ -28,6 +29,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest
 @Transactional
@@ -86,17 +88,17 @@ class DocumentServiceImplIntegrationTest {
     void createChecklistItem_thenFilterByEntityType() {
         seed();
         checklistItemService.createChecklistItem(
-                new DocChecklistItemRequest("PRIVATE_LIMITED_COMPANY", "KYC", "PAN Card", 1, true, true),
+                new DocChecklistItemRequest("PRIVATE_LIMITED_COMPANY", "KYC", "PAN Card", 1, true, true, null),
                 org.getId(), admin.getId());
         checklistItemService.createChecklistItem(
-                new DocChecklistItemRequest("SOLE_PROPRIETORSHIP", "KYC", "Shop Act License", 1, true, true),
+                new DocChecklistItemRequest("SOLE_PROPRIETORSHIP", "KYC", "Shop Act License", 1, true, true, null),
                 org.getId(), admin.getId());
 
         List<DocChecklistItemResponse> pvtLtdItems = checklistItemService.getChecklistItems(org.getId(),
-                "PRIVATE_LIMITED_COMPANY");
+                "PRIVATE_LIMITED_COMPANY", null);
         assertThat(pvtLtdItems).extracting(DocChecklistItemResponse::docName).containsExactly("PAN Card");
 
-        assertThat(checklistItemService.getChecklistItems(org.getId(), null)).hasSize(2);
+        assertThat(checklistItemService.getChecklistItems(org.getId(), null, null)).hasSize(2);
     }
 
     @Test
@@ -104,7 +106,7 @@ class DocumentServiceImplIntegrationTest {
         seed();
         DocChecklistItemResponse item = checklistItemService.createChecklistItem(
                 new DocChecklistItemRequest("PRIVATE_LIMITED_COMPANY", "KYC", "Certificate of Incorporation", 1,
-                        true, true),
+                        true, true, null),
                 org.getId(), admin.getId());
 
         CompanyDocumentResponse created = companyDocumentService.upsertDocument(company.getId(), item.id(),
@@ -126,8 +128,7 @@ class DocumentServiceImplIntegrationTest {
     void upsertLenderDocument_defaultsStatusToPendingWhenOmitted() {
         seed();
         DocChecklistItemResponse item = checklistItemService.createChecklistItem(
-                new DocChecklistItemRequest("PRIVATE_LIMITED_COMPANY", "Empanelment", "Signed Agreement", 1, true,
-                        true),
+                new DocChecklistItemRequest(null, "Empanelment", "Signed Agreement", 1, true, true, "LENDER"),
                 org.getId(), admin.getId());
 
         LenderDocumentResponse created = lenderDocumentService.upsertDocument(lender.getId(), item.id(),
@@ -136,5 +137,41 @@ class DocumentServiceImplIntegrationTest {
         assertThat(created.lenderId()).isEqualTo(lender.getId());
 
         assertThat(lenderDocumentService.getDocumentsForLender(lender.getId(), org.getId())).hasSize(1);
+    }
+
+    @Test
+    void upsertDocument_rejectsChecklistItemFromTheOtherScope() {
+        seed();
+        DocChecklistItemResponse customerItem = checklistItemService.createChecklistItem(
+                new DocChecklistItemRequest("PRIVATE_LIMITED_COMPANY", "KYC", "GST Certificate", 1, true, true, null),
+                org.getId(), admin.getId());
+        DocChecklistItemResponse lenderItem = checklistItemService.createChecklistItem(
+                new DocChecklistItemRequest(null, "Empanelment", "Payout Grid", 1, true, true, "LENDER"),
+                org.getId(), admin.getId());
+        assertThat(lenderItem.scope()).isEqualTo("LENDER");
+        assertThat(lenderItem.entityType()).isNull();
+        assertThat(checklistItemService.getChecklistItems(org.getId(), null, "LENDER"))
+                .extracting(DocChecklistItemResponse::docName).containsExactly("Payout Grid");
+
+        assertThatThrownBy(() -> companyDocumentService.upsertDocument(company.getId(), lenderItem.id(),
+                new CompanyDocumentRequest("RECEIVED", null, null, null), org.getId(), admin.getId()))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> lenderDocumentService.upsertDocument(lender.getId(), customerItem.id(),
+                new LenderDocumentRequest("RECEIVED", null, null, null), org.getId(), admin.getId()))
+                .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void createChecklistItem_scopeAndEntityTypeMustAgree() {
+        seed();
+        assertThatThrownBy(() -> checklistItemService.createChecklistItem(
+                new DocChecklistItemRequest(null, "KYC", "No Type", 1, true, true, null),
+                org.getId(), admin.getId()))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> checklistItemService.createChecklistItem(
+                new DocChecklistItemRequest("SOLE_PROPRIETORSHIP", "Empanelment", "Typed Lender Doc", 1, true, true,
+                        "LENDER"),
+                org.getId(), admin.getId()))
+                .isInstanceOf(BadRequestException.class);
     }
 }

@@ -1,52 +1,107 @@
-import { useMemo, useState, type FC } from 'react';
+import { useMemo, type FC } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { fmtA } from '../types/pipeline';
-import { LAGR_ST, type Lender, type LenderStats } from '../types/lender';
+import { LAGR_ST } from '../types/lender';
 import { StatusSelect } from '../components/shared/StatusSelect';
 import { CommonActions } from '../components/shared/CommonActions';
-import type { Application } from '../types/deal';
-import { mockLenders, mockApplications, mockDisbursements, lenderNameFor } from '../data/mockData';
+import { DocButton } from '../components/customers/Docbutton';
+import { useAuth } from '../context/AuthContext';
+import { errorMessage } from '../lib/api';
+import {
+  lenderDocProgress, useAllLenderDocuments, useApplications, useChecklistItems, useLenders,
+  type ApiLender, type ApiLenderDocument,
+} from '../lib/queries';
+import { useUpdateLender } from '../lib/mutations';
 
-// TODO: replace with real shared data — Lenders needs the lender master
-// list (`GET /api/v1/lenders`) and applications (`GET /api/applications`,
-// shared with Deals/Customers) once the backend exists. Empty for now.
+interface LenderRow {
+  lender: ApiLender;
+  n: number; logged: number; sanc: number; disb: number;
+  avgTat: number | null; won: number; lost: number;
+}
+
+const DAY = 86400000;
+
 export const Lenders: FC = () => {
   const navigate = useNavigate();
-  const [lenders] = useState<Lender[]>(mockLenders);
-  const [apps] = useState<Application[]>(mockApplications);
+  const { currentUser } = useAuth();
+  const isAdmin = currentUser?.role === 'ADMIN';
 
-  // Matches vLenders()'s aggregation — one row per lender name, derived
-  // from applications, not from the lender master list directly.
-  const leaderboard = useMemo<LenderStats[]>(() => {
-    const m: Record<string, LenderStats> = {};
-    apps.forEach((a) => {
-      const name = lenderNameFor(a.lenderId);
-      const o = m[name] || (m[name] = { lender: name, n: 0, logged: 0, sanc: 0, disb: 0, avgTat: null, won: 0, lost: 0 });
+  const lendersQ = useLenders();
+  const appsQ = useApplications();
+  const checklistQ = useChecklistItems();
+  const docsQ = useAllLenderDocuments();
+  const updateLender = useUpdateLender();
+
+  // Matches vLenders()'s aggregation over applications, keyed by lender id
+  // now rather than name. Every lender on the master list gets a row, even
+  // with no files yet, sorted by value logged.
+  const rows = useMemo<LenderRow[]>(() => {
+    const byId = new Map<string, LenderRow>();
+    (lendersQ.data ?? []).forEach((lender) => byId.set(lender.id, {
+      lender, n: 0, logged: 0, sanc: 0, disb: 0, avgTat: null, won: 0, lost: 0,
+    }));
+    const tats = new Map<string, number[]>();
+    (appsQ.data ?? []).forEach((a) => {
+      const o = a.lenderId ? byId.get(a.lenderId) : undefined;
+      if (!o) return;
       o.n++;
       o.logged += Number(a.loggedAmount) || 0;
       o.sanc += Number(a.sanctionedAmount) || 0;
-      o.disb += mockDisbursements.filter((ds) => ds.applicationId === a.id).reduce((s, ds) => s + (Number(ds.amount) || 0), 0);
+      // No disbursements endpoint yet: a file at Disbursed counts its
+      // sanctioned amount (same proxy as Home). TODO: tranches.
+      if (a.status === 'disbursed') { o.won++; o.disb += Number(a.sanctionedAmount || a.loggedAmount) || 0; }
+      if (a.status === 'rejected' || a.status === 'custrej') o.lost++;
+      if (a.loginDate && a.outcomeDate) {
+        const t = Math.round((new Date(a.outcomeDate).getTime() - new Date(a.loginDate).getTime()) / DAY);
+        if (t >= 0) tats.set(o.lender.id, [...(tats.get(o.lender.id) ?? []), t]);
+      }
     });
-    return Object.values(m).sort((a, b) => b.logged - a.logged);
-  }, [apps]);
+    tats.forEach((ts, id) => { byId.get(id)!.avgTat = Math.round(ts.reduce((x, y) => x + y, 0) / ts.length); });
+    return [...byId.values()].sort((a, b) => b.logged - a.logged || a.lender.name.localeCompare(b.lender.name));
+  }, [lendersQ.data, appsQ.data]);
 
-  const byName = (name: string): Lender =>
-    lenders.find((l) => l.name === name) || { id: '', name, spoc: '', email: '', agrStatus: 'pending', agrDate: null, agrValidityM: null, payoutPct: null };
+  const docsByLender = useMemo(() => {
+    const m = new Map<string, ApiLenderDocument[]>();
+    (docsQ.data ?? []).forEach((d) => { const l = m.get(d.lenderId) ?? []; l.push(d); m.set(d.lenderId, l); });
+    return m;
+  }, [docsQ.data]);
+
+  const header = (
+    <div className="top">
+      <div>
+        <h1>Lenders</h1>
+        <div className="subT">Every empanelled lender, and how they perform</div>
+      </div>
+      <div style={{ display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap' }}>
+        <CommonActions />
+      </div>
+    </div>
+  );
+
+  const queries = [lendersQ, appsQ, checklistQ, docsQ];
+  const failed = queries.find((q) => q.isError);
+  if (failed) {
+    return (
+      <>
+        {header}
+        <div className="body">
+          <div className="empty" style={{ color: 'var(--red)' }}>
+            Couldn't load lenders: {errorMessage(failed.error)}{' '}
+            <button className="btn gh" style={{ fontSize: 11 }} onClick={() => queries.forEach((q) => q.isError && q.refetch())}>Retry</button>
+          </div>
+        </div>
+      </>
+    );
+  }
+  if (queries.some((q) => q.isPending)) {
+    return <>{header}<div className="body"><div className="empty">Loading lenders…</div></div></>;
+  }
 
   return (
     <>
-      <div className="top">
-        <div>
-          <h1>Lenders</h1>
-          <div className="subT">Every empanelled lender, and how they perform</div>
-        </div>
-        <div style={{ display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap' }}>
-          <CommonActions />
-        </div>
-      </div>
-
+      {header}
       <div className="body">
-        {leaderboard.length ? (
+        {rows.length ? (
           <div className="tw" style={{ maxHeight: 'none' }}>
             <table className="lendT" style={{ minWidth: 940 }}>
               <thead>
@@ -63,20 +118,29 @@ export const Lenders: FC = () => {
                 </tr>
               </thead>
               <tbody>
-                {leaderboard.map((l) => {
-                  const rec = byName(l.lender);
+                {rows.map((l) => {
+                  const rec = l.lender;
+                  const open = () => navigate(`/lenders/${encodeURIComponent(rec.name)}`);
+                  const docs = lenderDocProgress(checklistQ.data ?? [], docsByLender.get(rec.id) ?? []);
                   const total = Math.max(l.won + l.lost, 1);
                   return (
-                    <tr key={l.lender}>
+                    <tr key={rec.id}>
                       <td className="nm" style={{ fontWeight: 600 }}>
-                        <button className="lname" style={{ fontWeight: 600, textAlign: 'left' }} title={rec.spoc ? `${l.lender} · ${rec.spoc}` : l.lender} onClick={() => navigate(`/lenders/${encodeURIComponent(l.lender)}`)}>
-                          {l.lender}
+                        <button className="lname" style={{ fontWeight: 600, textAlign: 'left' }} title={rec.spoc ? `${rec.name} · ${rec.spoc}` : rec.name} onClick={open}>
+                          {rec.name}
                         </button>
                       </td>
                       <td>
-                        <StatusSelect status={rec.agrStatus} list={LAGR_ST} compact onChange={() => {}} />
+                        {/* Editing a lender is admin-only on the backend. */}
+                        {isAdmin
+                          ? <StatusSelect status={rec.agrStatus || 'pending'} list={LAGR_ST} compact onChange={(v) => updateLender.mutate({ lender: rec, changes: { agrStatus: v } })} />
+                          : <span style={{ fontSize: 12, color: (LAGR_ST.find((s) => s.id === (rec.agrStatus || 'pending')) || LAGR_ST[0]).c }}>{(LAGR_ST.find((s) => s.id === (rec.agrStatus || 'pending')) || LAGR_ST[0]).s}</span>}
                       </td>
-                      <td>{/* TODO: DocButton once lender-scoped document checklist exists */}—</td>
+                      <td>
+                        {docs.need.length
+                          ? <DocButton need={docs.need.length} inHand={docs.inHand.length} queryCount={docs.query.length} hasOutstanding={docs.pending.length + docs.query.length > 0} onClick={open} />
+                          : '—'}
+                      </td>
                       <td className="mono" style={{ textAlign: 'right' }}>{l.n}</td>
                       <td className="mono" style={{ textAlign: 'right' }}>{fmtA(l.logged)}</td>
                       <td className="mono" style={{ textAlign: 'right' }}>{fmtA(l.sanc)}</td>
@@ -100,7 +164,7 @@ export const Lenders: FC = () => {
             </table>
           </div>
         ) : (
-          <div className="empty">No files logged with any lender yet.</div>
+          <div className="empty">No lenders yet.</div>
         )}
       </div>
     </>

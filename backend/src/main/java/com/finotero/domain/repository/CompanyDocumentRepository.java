@@ -22,4 +22,10 @@ public interface CompanyDocumentRepository extends JpaRepository<CompanyDocument
     @Query("SELECT d FROM CompanyDocument d WHERE d.company.id = :companyId AND d.checklistItem.id = :checklistItemId")
     Optional<CompanyDocument> findByCompanyIdAndChecklistItemId(@Param("companyId") UUID companyId,
             @Param("checklistItemId") UUID checklistItemId);
+
+    // Org-wide, for the Documents queue and Customers list. Fetch-joins what
+    // the mapper reads so it's one query, not one per row.
+    @Query("SELECT d FROM CompanyDocument d JOIN FETCH d.checklistItem JOIN FETCH d.company c "
+            + "WHERE c.organization.id = :orgId AND c.deletedAt IS NULL")
+    List<CompanyDocument> findAllByOrganizationId(@Param("orgId") UUID orgId);
 }

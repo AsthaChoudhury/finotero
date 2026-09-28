@@ -16,6 +16,7 @@ import com.finotero.domain.repository.ChangeRequestRepository;
 import com.finotero.domain.repository.LeadRepository;
 import com.finotero.domain.repository.UserRepository;
 import com.finotero.domain.service.LeadChangeRequestService;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,9 +46,11 @@ public class LeadChangeRequestServiceImpl implements LeadChangeRequestService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<LeadChangeRequestResponse> getChangeRequestsForLead(UUID leadId, UUID orgId) {
-        leadRepository.findByIdAndOrganizationId(leadId, orgId)
+    public List<LeadChangeRequestResponse> getChangeRequestsForLead(UUID leadId, UUID orgId, UUID userId,
+            boolean isAdmin) {
+        Lead lead = leadRepository.findByIdAndOrganizationId(leadId, orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("Lead", "id", leadId));
+        assertVisible(lead, userId, isAdmin);
         return changeRequestRepository.findAllByLeadIdAndOrganizationId(leadId, orgId).stream()
                 .map(this::mapToResponse)
                 .toList();
@@ -64,9 +67,10 @@ public class LeadChangeRequestServiceImpl implements LeadChangeRequestService {
     @Override
     @Transactional
     public LeadChangeRequestResponse createChangeRequest(UUID leadId, LeadChangeRequestCreateRequest request,
-            UUID orgId, UUID userId) {
+            UUID orgId, UUID userId, boolean isAdmin) {
         Lead lead = leadRepository.findByIdAndOrganizationId(leadId, orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("Lead", "id", leadId));
+        assertVisible(lead, userId, isAdmin);
         User requestedBy = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
 
@@ -163,5 +167,15 @@ public class LeadChangeRequestServiceImpl implements LeadChangeRequestService {
                 changeRequest.getStatus().name(),
                 changeRequest.getDecidedBy() != null ? changeRequest.getDecidedBy().getId() : null,
                 changeRequest.getDecidedAt());
+    }
+
+    // Same rule as LeadServiceImpl: an agent can only act on leads assigned to them.
+    private void assertVisible(Lead lead, UUID userId, boolean isAdmin) {
+        if (isAdmin) {
+            return;
+        }
+        if (lead.getAssignedTo() == null || !lead.getAssignedTo().getId().equals(userId)) {
+            throw new AccessDeniedException("This lead is not assigned to you");
+        }
     }
 }

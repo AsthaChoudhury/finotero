@@ -1,32 +1,34 @@
-import { useMemo, useState, type FC } from 'react';
+import { useMemo, type FC } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { fmtA, REN_ST } from '../types/pipeline';
 import { EditableCell } from '../components/customers/Editablecell';
-import { mockDeals, companyNameFor, lenderNameFor } from '../data/mockData';
-import type { Deal } from '../types/deal';
 import { CommonActions } from '../components/shared/CommonActions';
+import { errorMessage } from '../lib/api';
+import { useDeals, useLenders, type ApiDeal } from '../lib/queries';
+import { strOrNull, useUpdateDeal } from '../lib/mutations';
 
 const daysUntil = (iso: string) => Math.round((new Date(iso).getTime() - Date.now()) / 86400000);
 
-// Renewal date/status/requirement/remarks live on Deal now, not Company —
-// one row per Deal, same grain as the Customers list.
-// TODO: replace with real shared deal data once the backend/shared
-// store exists — currently reads the same mock dataset as other pages.
+// Renewal date/status/requirement/remarks live on Deal, not Company — one
+// row per Deal, same grain as the Customers list. Edits are PUTs of the deal.
 export const Renewals: FC = () => {
   const navigate = useNavigate();
-  const [deals, setDeals] = useState<Deal[]>(mockDeals);
+  const dealsQ = useDeals();
+  const lendersQ = useLenders();
+  const updateDeal = useUpdateDeal();
 
   const rows = useMemo(
-    () => deals
+    () => (dealsQ.data ?? [])
       .filter((d) => d.renewalDate)
       .map((d) => ({ d, days: daysUntil(d.renewalDate!) }))
       .sort((a, b) => a.days - b.days),
-    [deals],
+    [dealsQ.data],
   );
 
-  const patch = (id: string, changes: Partial<Deal>) => {
-    setDeals((prev) => prev.map((d) => (d.id === id ? { ...d, ...changes } : d)));
-  };
+  const patch = (deal: ApiDeal, changes: Partial<ApiDeal>) => updateDeal.mutate({ deal, changes });
+
+  const failed = [dealsQ, lendersQ].find((q) => q.isError);
+  const loading = [dealsQ, lendersQ].some((q) => q.isPending);
 
   return (
     <>
@@ -37,7 +39,14 @@ export const Renewals: FC = () => {
         </div>
       </div>
       <div className="body">
-        {rows.length ? (
+        {failed ? (
+          <div className="empty" style={{ color: 'var(--red)' }}>
+            Couldn't load renewals: {errorMessage(failed.error)}{' '}
+            <button className="btn gh" style={{ fontSize: 11 }} onClick={() => failed.refetch()}>Retry</button>
+          </div>
+        ) : loading ? (
+          <div className="empty">Loading renewals…</div>
+        ) : rows.length ? (
           <div className="tw" style={{ maxHeight: 'none' }}>
             <table style={{ minWidth: 760 }}>
               <thead>
@@ -53,29 +62,30 @@ export const Renewals: FC = () => {
               </thead>
               <tbody>
                 {rows.map(({ d, days }) => {
-                  const existingLenderName = d.existingLenderId ? lenderNameFor(d.existingLenderId) : '';
+                  const existingLenderName = lendersQ.data?.find((l) => l.id === d.existingLenderId)?.name ?? '';
                   return (
                     <tr key={d.id}>
                       <td className="nm">
-                        <button style={{ fontWeight: 600 }} className="lnk" onClick={() => navigate(`/customers/${d.companyId}`)}>{companyNameFor(d.companyId)}</button>
+                        <button style={{ fontWeight: 600 }} className="lnk" onClick={() => navigate(`/customers/${d.companyId}`)}>{d.companyName}</button>
                       </td>
                       <td>
                         {existingLenderName
                           ? <button className="heroLink" style={{ color: 'var(--mut)', fontSize: 12 }} onClick={() => navigate(`/lenders/${encodeURIComponent(existingLenderName)}`)}>{existingLenderName}</button>
                           : <span style={{ color: 'var(--dim)', fontSize: 12 }}>none on file</span>}
                       </td>
-                      <td><EditableCell value={d.renewalDate} type="date" onCommit={(v) => patch(d.id, { renewalDate: v })} /></td>
+                      {/* Clearing the date removes the deal from this list. */}
+                      <td><EditableCell value={d.renewalDate} type="date" onCommit={(v) => patch(d, { renewalDate: strOrNull(v) })} /></td>
                       <td className="mono" style={{ color: days < 0 ? 'var(--red)' : days <= 30 ? 'var(--gold)' : days <= 90 ? '#9C8420' : 'var(--dim)' }}>
                         {days < 0 ? `${-days}d overdue` : `${days}d`}
                       </td>
                       <td>
-                        <select value={d.renewalStatus ?? ''} onChange={(e) => patch(d.id, { renewalStatus: e.target.value || null })} style={{ fontSize: 12 }}>
+                        <select value={d.renewalStatus ?? ''} onChange={(e) => patch(d, { renewalStatus: e.target.value || null })} style={{ fontSize: 12 }}>
                           <option value="">—</option>
                           {REN_ST.map((s) => <option key={s} value={s}>{s}</option>)}
                         </select>
                       </td>
                       <td className="mono" style={{ textAlign: 'right' }}>{fmtA(d.amountRequested)}</td>
-                      <td><EditableCell value={d.remarks} muted width={180} onCommit={(v) => patch(d.id, { remarks: v })} /></td>
+                      <td><EditableCell value={d.remarks} muted width={180} onCommit={(v) => patch(d, { remarks: strOrNull(v) })} /></td>
                     </tr>
                   );
                 })}
