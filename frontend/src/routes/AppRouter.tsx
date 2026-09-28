@@ -51,7 +51,7 @@ export const AppRouter: FC = () => {
                         <Route path="lenders" element={<Lenders />} />
                         <Route path="lenders/:name" element={<LenderDetail />} />
                         <Route path="products" element={<Products />} />
-                        <Route path="products/:name" element={<ProductDetail />} />
+                        <Route path="products/:id" element={<ProductDetail />} />
                         <Route path="reminders" element={<Reminders />} />
                         <Route path="team" element={<Team />} />
                         <Route path="settings" element={<Settings />} />
