@@ -148,7 +148,7 @@ export interface ApiCreditAnalysis<D = unknown, C = unknown, I = unknown> {
   createdById: string; createdAt: string;
 }
 
-// Spring Data Page<T> — /api/applications is not wrapped in ApiResponse.
+// Spring Data Page<T> — /api/v1/applications is not wrapped in ApiResponse.
 interface SpringPage<T> { content: T[]; totalElements: number; totalPages: number; number: number }
 
 // Large page so aggregate views (Home) see the whole book. Revisit if the
@@ -162,7 +162,7 @@ export const fetchDeals = async () =>
   unwrap((await api.get<ApiEnvelope<ApiDeal[]>>('/api/v1/deals')).data);
 
 export const fetchApplications = async () => {
-  const res = await api.get<SpringPage<ApiApplication>>('/api/applications', {
+  const res = await api.get<SpringPage<ApiApplication>>('/api/v1/applications', {
     params: { size: APPLICATIONS_PAGE_SIZE },
   });
   return res.data.content.map(normalizeApp);
@@ -171,7 +171,7 @@ export const fetchApplications = async () => {
 const normalizeApp = (a: ApiApplication): ApiApplication => ({ ...a, status: String(a.status).toLowerCase() });
 
 export const fetchApplication = async (id: string) =>
-  normalizeApp((await api.get<ApiApplication>(`/api/applications/${id}`)).data);
+  normalizeApp((await api.get<ApiApplication>(`/api/v1/applications/${id}`)).data);
 
 export const fetchLenders = async () =>
   unwrap((await api.get<ApiEnvelope<ApiLender[]>>('/api/v1/lenders')).data);
@@ -243,8 +243,7 @@ export const useDeals = () => useQuery({ queryKey: queryKeys.deals, queryFn: fet
 export const useApplications = () => useQuery({ queryKey: queryKeys.applications, queryFn: fetchApplications });
 export const useLenders = () => useQuery({ queryKey: queryKeys.lenders, queryFn: fetchLenders });
 export const useProducts = () => useQuery({ queryKey: queryKeys.products, queryFn: fetchProducts });
-// Pass isAdmin: agents would get a 403, which the api client would first
-// treat as an expired token and burn a refresh on.
+// Pass isAdmin: /api/v1/users is admin-only, so agents would only get a 403.
 export const useUsers = (enabled = true) =>
   useQuery({ queryKey: queryKeys.users, queryFn: fetchUsers, enabled, retry: false, staleTime: 5 * 60_000 });
 export const useCompany = (id: string) => useQuery({ queryKey: queryKeys.company(id), queryFn: () => fetchCompany(id), enabled: !!id });

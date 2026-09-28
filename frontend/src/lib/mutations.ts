@@ -160,7 +160,7 @@ export const useUpdateApplication = () => {
         lenderRemarks: m.lenderRemarks, loggedAmount: m.loggedAmount, sanctionedAmount: m.sanctionedAmount,
         nextAction: m.nextAction, nextActionDate: m.nextActionDate, snoozeUntil: m.snoozeUntil,
       };
-      return (await api.put<ApiApplication>(`/api/applications/${app.id}`, body)).data;
+      return (await api.put<ApiApplication>(`/api/v1/applications/${app.id}`, body)).data;
     },
     onMutate: ({ app, changes }) => patchApp(qc, app.id, changes),
     onError: (err, _v, rollback) => { rollback?.(); onFail('Could not save file')(err); },
@@ -175,7 +175,7 @@ export const useChangeApplicationStatus = () => {
       if (!canTransition(app.status, to)) {
         throw new Error(`Can't move from ${stg(app.status).name} to ${stg(to).name}`);
       }
-      return (await api.patch<ApiApplication>(`/api/applications/${app.id}/status`, {
+      return (await api.patch<ApiApplication>(`/api/v1/applications/${app.id}/status`, {
         newStatus: to.toUpperCase(), reason: reason ?? null,
       })).data;
     },
@@ -424,7 +424,7 @@ export const useCreateLender = () => {
 
 // ---- applications: log a deal with one or more lenders ----
 
-// POST /api/applications once per lender. The backend opens each file at
+// POST /api/v1/applications once per lender. The backend opens each file at
 // Meeting Pending and rejects a second live file for the same
 // deal + lender + product. Lenders are posted independently so one refusal
 // doesn't block the rest; the result says which went through.
@@ -435,7 +435,7 @@ export const useLogFiles = () => {
       dealId: string; productId: string; lenders: Pick<ApiLender, 'id' | 'name'>[]; loggedAmount: number | null;
     }) => {
       const results = await Promise.allSettled(lenders.map((l) =>
-        api.post<ApiApplication>('/api/applications', { dealId, lenderId: l.id, productId, loggedAmount })));
+        api.post<ApiApplication>('/api/v1/applications', { dealId, lenderId: l.id, productId, loggedAmount })));
       const failed = results.flatMap((r, i) => (r.status === 'rejected' ? [{ lender: lenders[i].name, error: errorMessage(r.reason) }] : []));
       return { created: results.length - failed.length, failed };
     },

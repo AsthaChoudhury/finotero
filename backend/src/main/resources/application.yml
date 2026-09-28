@@ -1,15 +1,17 @@
 spring:
     application:
         name: finotero
+    # Defaults are for local development only; application-prod.yml has none.
     datasource:
-        url: jdbc:postgresql://localhost:5432/finotero
-        username: finotero
-        password: finotero_dev_password
+        url: ${DB_URL:jdbc:postgresql://localhost:5432/finotero}
+        username: ${DB_USERNAME:finotero}
+        password: ${DB_PASSWORD:finotero_dev_password}
         driver-class-name: org.postgresql.Driver
     jpa:
         hibernate:
             ddl-auto: validate
-        show-sql: true
+        # Every statement with bound values ends up in the log — off unless asked for.
+        show-sql: ${SHOW_SQL:false}
         properties:
             hibernate:
                 format_sql: true
@@ -20,7 +22,12 @@ spring:
 app:
     # Calendar day used for login/outcome dates (see ClockConfig).
     business-zone: ${APP_BUSINESS_ZONE:Asia/Kolkata}
+    # First-run admin (DataInitializer). They must change the password on first sign-in.
+    bootstrap:
+        admin-email: ${ADMIN_EMAIL:admin@finotero.com}
+        admin-password: ${ADMIN_INITIAL_PASSWORD:admin}
     jwt:
+        # Dev-only default. Anyone holding it can mint tokens — prod requires JWT_SECRET.
         secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
         expiration-ms: 900000 # 15 Minutes
         refresh-expiration-ms: 2592000000 # 30 days

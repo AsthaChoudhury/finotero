@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/applications")
+@RequestMapping({ "/api/v1/applications", "/api/applications" }) // unversioned path kept for older clients
 public class ApplicationController {
 
     private final ApplicationService applicationService;

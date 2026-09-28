@@ -53,7 +53,7 @@ export const Deals: FC = () => {
     return { stage: s, list, tot };
   }), [appsQ.data, minVal]);
 
-  // PATCH /api/applications/{id}/status. The backend only allows certain
+  // PATCH /api/v1/applications/{id}/status. The backend only allows certain
   // moves (e.g. Login → Feedback, not Login → Sanction); refuse others here
   // with a readable message rather than letting the request 500.
   const handleDrop = (stageId: string) => {

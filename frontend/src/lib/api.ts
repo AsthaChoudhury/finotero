@@ -65,10 +65,9 @@ const NO_REFRESH = ['/api/auth/login', '/api/auth/refresh', '/api/auth/logout'];
 api.interceptors.response.use(undefined, async (error: AxiosError) => {
   const original = error.config as (InternalAxiosRequestConfig & { _retried?: boolean }) | undefined;
   const status = error.response?.status;
-  // Spring Security with no entry point configured answers 403 (not 401) for
-  // a missing/expired token, so both trigger one refresh attempt. A real
-  // permission 403 just fails again after the retry and is rejected normally.
-  if (!original || original._retried || (status !== 401 && status !== 403)
+  // The backend answers a missing/expired token with 401 (SecurityConfig's
+  // entry point); a 403 is a real permission refusal and isn't retried.
+  if (!original || original._retried || status !== 401
       || NO_REFRESH.some((p) => original.url?.startsWith(p)) || !tokens.refresh()) {
     throw error;
   }

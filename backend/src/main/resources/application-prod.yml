@@ -1,0 +1,22 @@
+# Production profile (SPRING_PROFILES_ACTIVE=prod). Nothing secret has a
+# default here: startup fails if any of these environment variables is
+# missing, rather than silently running on the dev values in application.yml.
+spring:
+    datasource:
+        url: ${DB_URL}
+        username: ${DB_USERNAME}
+        password: ${DB_PASSWORD}
+    jpa:
+        show-sql: false
+        properties:
+            hibernate:
+                format_sql: false
+
+app:
+    bootstrap:
+        # Blank means a random password is generated and logged once on first run.
+        admin-password: ${ADMIN_INITIAL_PASSWORD:}
+    jwt:
+        secret: ${JWT_SECRET}
+    cors:
+        allowed-origins: ${CORS_ALLOWED_ORIGINS}
