@@ -21,6 +21,10 @@ export const queryKeys = {
   leads: ['leads'] as const,
   leadChangeRequests: (leadId: string) => ['leads', leadId, 'change-requests'] as const,
   pendingLeadChangeRequests: ['lead-change-requests', 'pending'] as const,
+  disbursements: ['disbursements'] as const,
+  meetings: ['meetings'] as const,
+  settings: ['settings'] as const,
+  creditAnalyses: ['credit-analyses'] as const,
 };
 
 // ---- Response shapes (mirroring the Spring DTOs) ----
@@ -119,6 +123,31 @@ export const toNextAt = (date: string | null | undefined) => (date ? `${date}T12
 
 export interface ApiProduct { id: string; code: string; name: string; isActive: boolean }
 
+// One tranche of money released against a file. disbursedOn is a LocalDate.
+export interface ApiDisbursement {
+  id: string; applicationId: string; disbursedOn: string; amount: number; reference: string | null;
+  createdBy: string; createdAt: string;
+}
+
+// The schedule: kind is meeting | call | visit | task. meetingAt is a full
+// OffsetDateTime; deal and lender are optional.
+export interface ApiMeeting {
+  id: string; kind: 'meeting' | 'call' | 'visit' | 'task'; title: string; note: string | null; link: string | null;
+  meetingAt: string; dealId: string | null; companyId: string | null; companyName: string | null;
+  lenderId: string | null; lenderName: string | null; createdById: string; createdAt: string;
+}
+
+export interface ApiSettings {
+  defaultProductId: string | null; remPushDays: number; remDefaultWin: 'now' | '3d' | '1w' | 'all'; updatedAt: string | null;
+}
+
+// parsedData / computed / insights are whatever lib/credit* produced.
+export interface ApiCreditAnalysis<D = unknown, C = unknown, I = unknown> {
+  id: string; name: string; dealId: string | null; companyId: string | null;
+  parsedData: D; computed: C; insights: I; badCount: number; warnCount: number;
+  createdById: string; createdAt: string;
+}
+
 // Spring Data Page<T> — /api/applications is not wrapped in ApiResponse.
 interface SpringPage<T> { content: T[]; totalElements: number; totalPages: number; number: number }
 
@@ -197,6 +226,18 @@ export const fetchAllLenderDocuments = async () =>
   unwrap((await api.get<ApiEnvelope<ApiLenderDocument[]>>('/api/v1/lender-documents')).data)
     .map((d) => ({ ...d, status: String(d.status || 'PENDING').toLowerCase() }));
 
+export const fetchDisbursements = async () =>
+  unwrap((await api.get<ApiEnvelope<ApiDisbursement[]>>('/api/v1/disbursements')).data);
+
+export const fetchMeetings = async () =>
+  unwrap((await api.get<ApiEnvelope<ApiMeeting[]>>('/api/v1/meetings')).data);
+
+export const fetchSettings = async () =>
+  unwrap((await api.get<ApiEnvelope<ApiSettings>>('/api/v1/settings')).data);
+
+export const fetchCreditAnalyses = async () =>
+  unwrap((await api.get<ApiEnvelope<ApiCreditAnalysis[]>>('/api/v1/credit-analyses')).data);
+
 export const useCompanies = () => useQuery({ queryKey: queryKeys.companies, queryFn: fetchCompanies });
 export const useDeals = () => useQuery({ queryKey: queryKeys.deals, queryFn: fetchDeals });
 export const useApplications = () => useQuery({ queryKey: queryKeys.applications, queryFn: fetchApplications });
@@ -254,3 +295,22 @@ export const lenderDocProgress = (checklist: ApiChecklistItem[], docs: ApiLender
     query: names.filter((n) => st(n) === 'query'),
   };
 };
+
+export const useDisbursements = () => useQuery({ queryKey: queryKeys.disbursements, queryFn: fetchDisbursements });
+export const useMeetings = () => useQuery({ queryKey: queryKeys.meetings, queryFn: fetchMeetings });
+export const useSettings = () => useQuery({ queryKey: queryKeys.settings, queryFn: fetchSettings, staleTime: 5 * 60_000 });
+export const useCreditAnalyses = () => useQuery({ queryKey: queryKeys.creditAnalyses, queryFn: fetchCreditAnalyses });
+
+// Money actually released per file, from the tranche records.
+export const disbursedByApp = (rows: ApiDisbursement[] | undefined) => {
+  const m = new Map<string, number>();
+  (rows ?? []).forEach((d) => m.set(d.applicationId, (m.get(d.applicationId) ?? 0) + Number(d.amount)));
+  return m;
+};
+
+// Disbursed amount for one file: its tranches when it has any. A file at
+// Disbursed with no tranche on record (imported, or marked before tranches
+// existed) still counts its sanctioned amount, as every screen did before.
+export const disbursedOf = (
+  a: Pick<ApiApplication, 'id' | 'status' | 'sanctionedAmount' | 'loggedAmount'>, byApp: Map<string, number>,
+) => byApp.get(a.id) ?? (a.status === 'disbursed' ? Number(a.sanctionedAmount || a.loggedAmount) || 0 : 0);

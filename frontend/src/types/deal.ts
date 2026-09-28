@@ -77,10 +77,8 @@ export interface Application {
     updatedAt: string;
 }
 
-// No `disbursements` table exists on the backend yet — flagged and agreed
-// as a small additive migration, same shape as V9's mandate fields, not
-// yet built. This type (and mockDisbursements in data/mockData.ts) is
-// UI-only until then; nothing here persists.
+// One tranche, in the shape the assistant and CSV export use. The API shape
+// is ApiDisbursement (lib/queries.ts); lib/book.ts converts between them.
 export interface Disbursement {
     id: string;
     applicationId: string;

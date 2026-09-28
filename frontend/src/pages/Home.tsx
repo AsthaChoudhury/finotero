@@ -8,7 +8,10 @@ import { fmtA, fmtD } from '../types/pipeline';
 import { IconSpark } from '../components/icons/icon';
 import { SourcesBar } from '../components/shared/SourcesBar';
 import { CommonActions } from '../components/shared/CommonActions';
-import { useApplications, useCompanies, useDeals, useLenders, useProducts } from '../lib/queries';
+import {
+  useAllCompanyDocuments, useApplications, useChecklistItems, useCompanies, useDeals, useDisbursements, useLenders, useMeetings, useProducts,
+} from '../lib/queries';
+import { toMeeting } from '../lib/book';
 import { buildHomeSummary } from '../lib/homeSummary';
 import { errorMessage } from '../lib/api';
 
@@ -48,7 +51,11 @@ export const Home: FC = () => {
   const applications = useApplications();
   const lenders = useLenders();
   const products = useProducts();
-  const all = [companies, deals, applications, lenders, products];
+  const disbursements = useDisbursements();
+  const meetings = useMeetings();
+  const checklist = useChecklistItems();
+  const companyDocs = useAllCompanyDocuments();
+  const all = [companies, deals, applications, lenders, products, disbursements, meetings, checklist, companyDocs];
 
   const [tipsOn, setTipsOn] = useState(true);
   const [stageFilter, setStageFilter] = useState('');
@@ -56,9 +63,14 @@ export const Home: FC = () => {
 
   const d = useMemo(() => (
     companies.data && deals.data && applications.data && lenders.data && products.data
-      ? buildHomeSummary({ companies: companies.data, deals: deals.data, applications: applications.data, lenders: lenders.data, products: products.data })
+      && disbursements.data && meetings.data && checklist.data && companyDocs.data
+      ? buildHomeSummary({
+        companies: companies.data, deals: deals.data, applications: applications.data, lenders: lenders.data,
+        products: products.data, disbursements: disbursements.data, meetings: meetings.data.map(toMeeting),
+        checklist: checklist.data, companyDocs: companyDocs.data,
+      })
       : null
-  ), [companies.data, deals.data, applications.data, lenders.data, products.data]);
+  ), [companies.data, deals.data, applications.data, lenders.data, products.data, disbursements.data, meetings.data, checklist.data, companyDocs.data]);
 
   const needsStageCounts = useMemo(() => {
     const counts: Record<string, number> = {};

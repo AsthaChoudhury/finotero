@@ -7,7 +7,8 @@ import { StageSelect } from '../components/customers/Stageselect';
 import { IconArrow, IconBank, IconFile, IconMail, IconClock, IconPlus, IconWhatsapp } from '../components/icons/icon';
 import { CommonActions } from '../components/shared/CommonActions';
 import { errorMessage } from '../lib/api';
-import { useApplication, useApplications, useDeals, useLenders, useProducts } from '../lib/queries';
+import { disbursedByApp, disbursedOf, useApplication, useApplications, useDeals, useDisbursements, useLenders, useProducts } from '../lib/queries';
+import { Tranches } from '../components/shared/Tranches';
 import { canTransition, numOrNull, strOrNull, useChangeApplicationStatus, useUpdateApplication } from '../lib/mutations';
 
 const NEXT_STEPS: Record<string, { label: string; to: string }[]> = {
@@ -43,6 +44,7 @@ export const FileDetail: FC = () => {
   const dealsQ = useDeals();
   const lendersQ = useLenders();
   const productsQ = useProducts();
+  const disbQ = useDisbursements();
 
   const updateApp = useUpdateApplication();
   const changeStatus = useChangeApplicationStatus();
@@ -52,7 +54,7 @@ export const FileDetail: FC = () => {
   const l = a ? lendersQ.data?.find((x) => x.id === a.lenderId) : undefined;
   const sibs = useMemo(() => (a ? (appsQ.data ?? []).filter((x) => x.dealId === a.dealId && x.id !== a.id) : []), [appsQ.data, a]);
 
-  const queries = [appQ, appsQ, dealsQ, lendersQ, productsQ];
+  const queries = [appQ, appsQ, dealsQ, lendersQ, productsQ, disbQ];
   const notFound = axios.isAxiosError(appQ.error) && appQ.error.response?.status === 404;
   const failed = !notFound ? queries.find((q) => q.isError) : undefined;
 
@@ -89,9 +91,8 @@ export const FileDetail: FC = () => {
   const tat = a.loginDate && a.outcomeDate ? Math.round((new Date(a.outcomeDate).getTime() - new Date(a.loginDate).getTime()) / 86400000) : null;
   const lenderName = a.lenderName || l?.name || 'Unassigned';
   const dealProduct = productsQ.data?.find((p) => p.id === deal.productId)?.name;
-  // No disbursements endpoint yet: a file at Disbursed counts its sanctioned
-  // amount as released (same proxy as Home). TODO: tranches once the API exists.
-  const disbursed = a.status === 'disbursed' ? (a.sanctionedAmount || a.loggedAmount || 0) : 0;
+  const tranches = (disbQ.data ?? []).filter((d) => d.applicationId === a.id);
+  const disbursed = disbursedOf(a, disbursedByApp(tranches));
   const mand = MANDATE_ST.find((m) => m.id === deal.mandateStatus) || MANDATE_ST[0];
   const agr = LAGR_ST.find((m) => m.id === (l?.agrStatus || 'pending')) || LAGR_ST[0];
   // Only offer moves the backend will accept.
@@ -253,13 +254,13 @@ export const FileDetail: FC = () => {
                   </span>
                 )}
               </h3>
-              <div style={{ padding: '0 17px 15px', fontSize: 12, color: 'var(--dim)' }}>
-                {disbursed
-                  ? <>Marked disbursed on {fmtD(a.stageAt)} — {fmtA(disbursed)}.</>
-                  : 'Nothing released yet on this file.'}
-                <div style={{ marginTop: 6, fontSize: 11 }}>
-                  Tranche tracking isn't available yet — there's no disbursements endpoint on the backend.
-                </div>
+              <div style={{ padding: '0 17px 15px' }}>
+                {!tranches.length && disbursed > 0 && (
+                  <div style={{ fontSize: 12, color: 'var(--dim)', marginBottom: 6 }}>
+                    Marked disbursed on {fmtD(a.stageAt)} — {fmtA(disbursed)}, with no tranches on record.
+                  </div>
+                )}
+                <Tranches app={a} tranches={tranches} emptyText={disbursed > 0 ? '' : undefined} />
               </div>
             </div>
 

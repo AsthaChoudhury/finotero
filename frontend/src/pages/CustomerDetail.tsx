@@ -13,11 +13,12 @@ import {
 } from '../components/icons/icon';
 import { CommonActions } from '../components/shared/CommonActions';
 import { LogFileModal } from '../components/customers/LogFileModal';
+import { Tranches } from '../components/shared/Tranches';
 import { useAuth } from '../context/AuthContext';
 import { errorMessage } from '../lib/api';
 import {
-  useApplications, useChecklistItems, useCompany, useCompanyDocuments, useDeals, useLenders, useProducts, useUsers,
-  type ApiApplication, type ApiDeal, type ApiLender, type ApiProduct, type ApiUser,
+  disbursedByApp, disbursedOf, useApplications, useChecklistItems, useCompany, useCompanyDocuments, useDeals, useDisbursements,
+  useLenders, useProducts, useUsers, type ApiApplication, type ApiDisbursement, type ApiDeal, type ApiLender, type ApiProduct, type ApiUser,
 } from '../lib/queries';
 import {
   useChangeApplicationStatus, useSetCompanyDocumentStatus, useUpdateApplication, useUpdateCompany, useUpdateDeal,
@@ -25,10 +26,6 @@ import {
 } from '../lib/mutations';
 
 const DAY = 86400000;
-const appValue = (a: ApiApplication) => a.sanctionedAmount || a.loggedAmount || 0;
-// No disbursements endpoint yet: a file at Disbursed counts its sanctioned
-// amount as disbursed (same proxy as Home). TODO: tranches once the API exists.
-const disbursedOf = (a: ApiApplication) => (a.status === 'disbursed' ? appValue(a) : 0);
 
 // One row-group per Deal (confirmed grain — a company with two concurrent
 // deals, e.g. Meridian Textiles' TL + WCDL, shows as two DealSections,
@@ -48,6 +45,7 @@ export const CustomerDetail: FC = () => {
   const productsQ = useProducts();
   const checklistQ = useChecklistItems();
   const docsQ = useCompanyDocuments(id);
+  const disbQ = useDisbursements();
   // Optional — see useUsers.
   const usersQ = useUsers(isAdmin);
 
@@ -74,7 +72,7 @@ export const CustomerDetail: FC = () => {
     return r;
   }, [docsQ.data]);
 
-  const queries = [companyQ, dealsQ, appsQ, lendersQ, productsQ, checklistQ, docsQ];
+  const queries = [companyQ, dealsQ, appsQ, lendersQ, productsQ, checklistQ, docsQ, disbQ];
   const notFound = axios.isAxiosError(companyQ.error) && companyQ.error.response?.status === 404;
   const failed = !notFound ? queries.find((q) => q.isError) : undefined;
 
@@ -126,7 +124,8 @@ export const CustomerDetail: FC = () => {
   const entityLabel = ENTITY_TYPE_LABELS[company.entityType];
   const totalRequirement = companyDeals.reduce((s, d) => s + (d.amountRequested || 0), 0);
   const totalSanctioned = allApps.reduce((s, a) => s + (a.sanctionedAmount || 0), 0);
-  const totalDisbursed = allApps.reduce((s, a) => s + disbursedOf(a), 0);
+  const disbByApp = disbursedByApp(disbQ.data);
+  const totalDisbursed = allApps.reduce((s, a) => s + disbursedOf(a, disbByApp), 0);
   const liveApps = allApps.filter((a) => !isSettled(a.status));
   const earliestDeal = companyDeals.reduce<ApiDeal | null>((m, d) => (!m || d.createdAt < m.createdAt ? d : m), null);
   const inBook = earliestDeal ? Math.round((Date.now() - new Date(earliestDeal.createdAt).getTime()) / DAY) : null;
@@ -179,6 +178,7 @@ export const CustomerDetail: FC = () => {
                   applications={dealApps[deal.id] || []}
                   lenders={lendersQ.data ?? []}
                   products={productsQ.data ?? []}
+                  tranches={(disbQ.data ?? []).filter((t) => (dealApps[deal.id] || []).some((a) => a.id === t.applicationId))}
                   users={usersQ.data}
                   isAdmin={isAdmin}
                   currentUserId={currentUser?.id}
@@ -247,15 +247,17 @@ interface DealSectionProps {
   applications: ApiApplication[];
   lenders: ApiLender[];
   products: ApiProduct[];
+  tranches: ApiDisbursement[]; // this deal's
   users: ApiUser[] | undefined; // undefined while /api/v1/users is unavailable
   isAdmin: boolean;
   currentUserId: string | undefined;
   navigate: (path: string) => void;
 }
 
-const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lenders, products, users, isAdmin, currentUserId, navigate }) => {
+const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lenders, products, tranches, users, isAdmin, currentUserId, navigate }) => {
   const [expandedApp, setExpandedApp] = useState<Record<string, boolean>>({});
   const [logOpen, setLogOpen] = useState(false);
+  const disbByApp = disbursedByApp(tranches);
   // Same rule as ApplicationServiceImpl.createApplication: agents can only
   // log files on deals assigned to them.
   const canLog = isAdmin || (!!currentUserId && d.assignedToId === currentUserId);
@@ -365,7 +367,7 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
               </thead>
               <tbody>
                 {list.map((a) => {
-                  const d2 = disbursedOf(a);
+                  const d2 = disbursedOf(a, disbByApp);
                   const open = !!expandedApp[a.id];
                   return (
                     <Fragment key={a.id}>
@@ -410,10 +412,8 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
                               <EditableCell value={a.lenderRemarks} placeholder="add a note" muted width={300} onCommit={(v) => onPatchApp(a, { lenderRemarks: strOrNull(v) })} />
                             </div>
                             <div>
-                              <span className="lbl">Tranches </span>
-                              <span style={{ fontSize: 11, color: 'var(--dim)' }}>
-                                Tranche tracking isn't available yet — there's no disbursements endpoint on the backend.
-                              </span>
+                              <div className="lbl" style={{ marginBottom: 3 }}>Tranches</div>
+                              <Tranches compact app={a} tranches={tranches.filter((t) => t.applicationId === a.id)} />
                             </div>
                           </td>
                         </tr>
@@ -576,7 +576,7 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
           const lName = appLender(a);
           if (a.loginDate) ev.push([a.loginDate, `Logged with ${lName}`, `${appProduct(a) || '—'} · ${fmtA(a.loggedAmount)}`, '#1F8DA3', a.id]);
           if (a.outcomeDate) ev.push([a.outcomeDate, a.status === 'rejected' ? `Rejected by ${lName}` : a.status === 'custrej' ? `Dropped — ${lName}` : `Decision from ${lName}`, a.sanctionedAmount ? `sanctioned ${fmtA(a.sanctionedAmount)}` : '', stg(a.status).c, a.id]);
-          if (a.status === 'disbursed' && a.stageAt) ev.push([a.stageAt, `Disbursed by ${lName}`, fmtA(disbursedOf(a)), '#B7860B', a.id]);
+          if (a.status === 'disbursed' && a.stageAt) ev.push([a.stageAt, `Disbursed by ${lName}`, fmtA(disbursedOf(a, disbByApp)), '#B7860B', a.id]);
         });
         ([['mandateApprovedAt', 'Mandate drafted'], ['mandateSentAt', 'Mandate sent to customer'], ['mandateDate', 'Mandate signed'], ['mandateFwdAt', 'Mandate forwarded to lender']] as const)
           .forEach(([k, l]) => { if (d[k]) ev.push([d[k] as string, l, '', '#0E8A80']); });

@@ -1,10 +1,13 @@
 import { defaultSources, type Source } from '../components/shared/SourcesBar';
 import { PHASES, isSettled } from '../types/pipeline';
-import type { ApiApplication, ApiCompany, ApiDeal, ApiLender, ApiProduct } from './queries';
+import {
+  disbursedByApp, docProgress, type ApiApplication, type ApiChecklistItem, type ApiCompany, type ApiCompanyDocument,
+  type ApiDeal, type ApiDisbursement, type ApiLender, type ApiProduct,
+} from './queries';
+import type { Meeting } from './assistantParsing';
 
 // Derives the Home overview from the live entity lists. There's no
-// /home-summary endpoint; this is the same arithmetic mockHomeSummary did,
-// run over real data instead of the mock set.
+// /home-summary endpoint; the arithmetic runs client-side over the lists.
 
 export interface WaitingItem {
   appId: string; companyId: string; customerName: string; lender: string; status: string;
@@ -46,9 +49,10 @@ const appValue = (a: ApiApplication) => num(a.sanctionedAmount) || num(a.loggedA
 
 export const buildHomeSummary = (input: {
   companies: ApiCompany[]; deals: ApiDeal[]; applications: ApiApplication[];
-  lenders: ApiLender[]; products: ApiProduct[];
+  lenders: ApiLender[]; products: ApiProduct[]; disbursements: ApiDisbursement[]; meetings: Meeting[];
+  checklist: ApiChecklistItem[]; companyDocs: ApiCompanyDocument[];
 }, now = new Date()): HomeSummary => {
-  const { companies, deals, applications: apps, lenders, products } = input;
+  const { companies, deals, applications: apps, lenders, products, disbursements, meetings, checklist, companyDocs } = input;
   const today = isoDay(now);
   const thisMonth = today.slice(0, 7);
   const lastMonth = isoDay(new Date(now.getFullYear(), now.getMonth() - 1, 15)).slice(0, 7);
@@ -70,13 +74,19 @@ export const buildHomeSummary = (input: {
   const closing: ClosingItem[] = apps.filter((a) => a.status === 'sanction' || a.status === 'ts')
     .map((a) => ({ ...row(a), value: appValue(a) }));
 
-  // No disbursements endpoint yet: an application moved to Disbursed counts
-  // on the date it entered that stage (stageAt), for its sanctioned amount.
-  // TODO: switch to real disbursement records (tranches) once the API exists.
+  // Money released, by tranche date. A file at Disbursed with no tranche on
+  // record (imported, or marked before tranches existed) counts its
+  // sanctioned amount on the day it reached that stage, as before.
   const disbursed = apps.filter((a) => a.status === 'disbursed');
-  const disbDate = (a: ApiApplication) => a.stageAt ?? a.outcomeDate;
+  const withTranches = disbursedByApp(disbursements);
+  const liveAppIds = new Set(apps.map((a) => a.id));
+  const moneyEvents: { date: string; amount: number }[] = [
+    ...disbursements.filter((t) => liveAppIds.has(t.applicationId)).map((t) => ({ date: t.disbursedOn, amount: Number(t.amount) })),
+    ...disbursed.filter((a) => !withTranches.has(a.id) && (a.stageAt ?? a.outcomeDate))
+      .map((a) => ({ date: (a.stageAt ?? a.outcomeDate)!, amount: appValue(a) })),
+  ];
   const disbIn = (pred: (d: string) => boolean) =>
-    disbursed.filter((a) => { const d = disbDate(a); return !!d && pred(d); }).reduce((s, a) => s + appValue(a), 0);
+    moneyEvents.filter((e) => pred(e.date)).reduce((s, e) => s + e.amount, 0);
 
   const live = apps.filter((a) => !isSettled(a.status));
   const pipeVal = live.reduce((s, a) => s + num(a.loggedAmount), 0);
@@ -132,10 +142,14 @@ export const buildHomeSummary = (input: {
     stuckCount: stuck.length,
     dueCount: due.length,
     freshCustomers, waiting, needs, closing, renewals,
-    schedule: [], // TODO: no meetings endpoint yet
+    schedule: meetings.filter((m) => m.date >= today)
+      .sort((x, y) => `${x.date} ${x.time}`.localeCompare(`${y.date} ${y.time}`))
+      .map((m) => ({ id: m.id, date: m.date, time: m.time, title: m.title, note: m.note, daysUntil: daysBetween(today, m.date) })),
     customerCount: companies.length,
     openDeals: liveCompanyIds.size,
-    docPendingCount: 0, // TODO: derive from /api/v1/doc-checklist-items once Documents is wired
+    // Customers with something live who still owe at least one document.
+    docPendingCount: companies.filter((c) => liveCompanyIds.has(c.id)
+      && docProgress(c.entityType, checklist, companyDocs.filter((d) => d.companyId === c.id)).pending.length > 0).length,
     overdueFollowups: live.filter((a) => a.nextActionDate && a.nextActionDate < today).length,
     missingContactCount: companies.filter((c) => !c.contactEmail && !c.contactPhone).length,
     kpi: {

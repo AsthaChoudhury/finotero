@@ -4,7 +4,7 @@ import { fmtA } from '../types/pipeline';
 import { StatStrip, type StatStripItem } from '../components/shared/StatStrip';
 import { CommonActions } from '../components/shared/CommonActions';
 import { errorMessage } from '../lib/api';
-import { useApplications, useProducts, type ApiApplication, type ApiProduct } from '../lib/queries';
+import { disbursedByApp, useApplications, useDisbursements, useProducts, type ApiApplication, type ApiProduct } from '../lib/queries';
 import { fileStats, type FileStats } from '../lib/productStats';
 
 interface ProductRow extends FileStats { product: ApiProduct }
@@ -13,6 +13,8 @@ export const Products: FC = () => {
   const navigate = useNavigate();
   const productsQ = useProducts();
   const appsQ = useApplications();
+  const disbQ = useDisbursements();
+  const disbByApp = useMemo(() => disbursedByApp(disbQ.data), [disbQ.data]);
   const apps = appsQ.data ?? [];
 
   // One row per product on the master list, aggregated from applications.
@@ -25,10 +27,10 @@ export const Products: FC = () => {
       l.push(a); byProduct.set(a.productId, l);
     });
     return (productsQ.data ?? [])
-      .map((product) => ({ product, ...fileStats(byProduct.get(product.id) ?? []) }))
+      .map((product) => ({ product, ...fileStats(byProduct.get(product.id) ?? [], disbByApp) }))
       .filter((o) => o.product.isActive !== false || o.n > 0)
       .sort((a, b) => b.disb - a.disb || b.sanc - a.sanc || b.n - a.n || a.product.name.localeCompare(b.product.name));
-  }, [productsQ.data, appsQ.data]);
+  }, [productsQ.data, appsQ.data, disbByApp]);
 
   const inPlay = list.filter((o) => o.n > 0);
   const unassigned = apps.filter((a) => !a.productId).length;
@@ -53,7 +55,7 @@ export const Products: FC = () => {
     </div>
   );
 
-  const queries = [productsQ, appsQ];
+  const queries = [productsQ, appsQ, disbQ];
   const failed = queries.find((q) => q.isError);
   if (failed) {
     return (

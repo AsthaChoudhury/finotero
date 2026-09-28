@@ -1,21 +1,60 @@
 import { useMemo, useState, type FC } from 'react';
-import { REM_WIN, REM_KINDS, type Reminder } from '../types/reminder';
+import { REM_WIN, REM_KINDS } from '../types/reminder';
 import { IconWhatsapp, IconClock } from '../components/icons/icon';
-import { mockReminders } from '../data/mockData';
 import { CommonActions } from '../components/shared/CommonActions';
+import { showToast } from '../components/shared/Toast';
+import { errorMessage } from '../lib/api';
+import { toMeeting } from '../lib/book';
+import { addDays, buildReminders, type ReminderRow } from '../lib/reminders';
+import {
+  useAllCompanyDocuments, useApplications, useChecklistItems, useCompanies, useDeals, useLenders, useMeetings, useSettings,
+} from '../lib/queries';
+import { useUpdateApplication } from '../lib/mutations';
 
-// TODO: replace with a real `remList()`/`remFiltered()` equivalent, computed
-// server-side (or client-side from shared data) from customers/applications/
-// meetings/renewals once the backend exists. Empty for now.
+// Follow-ups move their next-action date; quiet files are snoozed. Other
+// kinds are dated by the thing itself (a renewal, a meeting) and don't move.
+const MOVABLE = ['followup', 'quiet'];
+
 export const Reminders: FC = () => {
-  const [all] = useState<Reminder[]>(mockReminders);
-  const [win, setWin] = useState('now');
+  const companiesQ = useCompanies();
+  const dealsQ = useDeals();
+  const appsQ = useApplications();
+  const lendersQ = useLenders();
+  const meetingsQ = useMeetings();
+  const checklistQ = useChecklistItems();
+  const docsQ = useAllCompanyDocuments();
+  const settingsQ = useSettings();
+  const updateApp = useUpdateApplication();
+  const queries = [companiesQ, dealsQ, appsQ, lendersQ, meetingsQ, checklistQ, docsQ];
+
+  const all = useMemo<ReminderRow[]>(() => {
+    const [companies, deals, applications, lenders, meetings, checklist, companyDocs] =
+      [companiesQ.data, dealsQ.data, appsQ.data, lendersQ.data, meetingsQ.data, checklistQ.data, docsQ.data];
+    if (!companies || !deals || !applications || !lenders || !meetings || !checklist || !companyDocs) return [];
+    return buildReminders({ companies, deals, applications, lenders, meetings: meetings.map(toMeeting), checklist, companyDocs });
+  }, [companiesQ.data, dealsQ.data, appsQ.data, lendersQ.data, meetingsQ.data, checklistQ.data, docsQ.data]);
+
+  const [winPicked, setWin] = useState<string | null>(null);
+  const win = winPicked ?? settingsQ.data?.remDefaultWin ?? 'now';
   const [kind, setKind] = useState('');
   const [sel, setSel] = useState<Record<string, boolean>>({});
-  const pushDays: number = 3; // TODO: from workspace settings (S.remPushDays)
+  const pushDays = settingsQ.data?.remPushDays ?? 3;
+
+  const today = new Date().toISOString().slice(0, 10);
+  const moveOn = (rows: ReminderRow[], n: number) => {
+    const apps = appsQ.data ?? [];
+    let moved = 0;
+    rows.filter((r) => MOVABLE.includes(r.kind) && r.appId).forEach((r) => {
+      const app = apps.find((a) => a.id === r.appId); if (!app) return;
+      const base = r.due && r.due > today ? r.due : today;
+      updateApp.mutate({ app, changes: r.kind === 'followup' ? { nextActionDate: addDays(base, n) } : { snoozeUntil: addDays(today, n) } });
+      moved++;
+    });
+    showToast(moved ? `Moved ${moved} on by ${n} day${n === 1 ? '' : 's'}` : 'Only follow-ups and quiet files can be moved');
+  };
 
   const days = (REM_WIN.find((w) => w[0] === win) || REM_WIN[0])[2];
-  const inWin = (r: Reminder) => (r.due ? (r.late ?? 999) <= days : win === 'all');
+  const inWin = (r: ReminderRow) => (r.due ? (r.late ?? 999) <= days : win === 'all');
 
   const inWindow = useMemo(() => all.filter(inWin), [all, win]);
   const list = useMemo(() => inWindow.filter((r) => !kind || r.kind === kind), [inWindow, kind]);
@@ -33,6 +72,9 @@ export const Reminders: FC = () => {
     });
   };
 
+  const failed = queries.find((q) => q.isError);
+  const loading = queries.some((q) => q.isPending);
+
   return (
     <>
       <div className="top">
@@ -42,6 +84,12 @@ export const Reminders: FC = () => {
         </div>
       </div>
       <div className="body">
+        {failed ? (
+          <div className="empty" style={{ color: 'var(--red)' }}>
+            Couldn't load reminders: {errorMessage(failed.error)}{' '}
+            <button className="btn gh" style={{ fontSize: 11 }} onClick={() => queries.forEach((q) => q.isError && q.refetch())}>Retry</button>
+          </div>
+        ) : loading ? <div className="empty">Loading reminders…</div> : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
           {/* ===== one control bar: window + send actions ===== */}
           <div className="fbar" style={{ gap: 9 }}>
@@ -57,7 +105,10 @@ export const Reminders: FC = () => {
             <button className={`btn${selCount ? ' pri' : ' gh'}`} style={{ marginLeft: 'auto' }}>
               <IconWhatsapp />Send today{selCount ? ` (${selCount})` : ''}
             </button>
-            <button className="btn gh" title={`Push every selected reminder out by ${pushDays} days`}>
+            <button
+              className="btn gh" title={`Push every selected follow-up out by ${pushDays} days`} disabled={!selCount}
+              onClick={() => { moveOn(list.filter((r) => sel[r.id]), pushDays); setSel({}); }}
+            >
               <IconClock />Send after {pushDays} day{pushDays === 1 ? '' : 's'}
             </button>
           </div>
@@ -108,8 +159,10 @@ export const Reminders: FC = () => {
                   </span>
                   <span style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
                     {r.cid && r.kind === 'status' && <button className="btn gh" style={{ fontSize: 11 }}>Send</button>}
-                    <button className="lnk" title="Move on 3 days" aria-label="Move on 3 days" style={{ fontSize: 11, fontWeight: 600 }}>3d</button>
-                    <button className="lnk" title="Move on a week" aria-label="Move on a week" style={{ fontSize: 11, fontWeight: 600 }}>1w</button>
+                    {MOVABLE.includes(r.kind) && <>
+                      <button className="lnk" title="Move on 3 days" aria-label="Move on 3 days" style={{ fontSize: 11, fontWeight: 600 }} onClick={() => moveOn([r], 3)}>3d</button>
+                      <button className="lnk" title="Move on a week" aria-label="Move on a week" style={{ fontSize: 11, fontWeight: 600 }} onClick={() => moveOn([r], 7)}>1w</button>
+                    </>}
                   </span>
                 </div>
               );
@@ -127,6 +180,7 @@ export const Reminders: FC = () => {
             you have given a cadence show a status reminder. Change the push interval in Settings, or any single customer's cadence on their own page.
           </div>
         </div>
+        )}
       </div>
     </>
   );

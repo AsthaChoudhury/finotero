@@ -1,5 +1,5 @@
 import { isSettled } from '../types/pipeline';
-import type { ApiApplication } from './queries';
+import { disbursedOf, type ApiApplication } from './queries';
 
 const DAY = 86400000;
 
@@ -11,7 +11,7 @@ export interface FileStats {
 
 // Matches prodStats() — the numbers Products and ProductDetail show for a
 // set of applications.
-export const fileStats = (apps: ApiApplication[]): FileStats => {
+export const fileStats = (apps: ApiApplication[], disbByApp: Map<string, number>): FileStats => {
   let n = 0, live = 0, logged = 0, sanc = 0, disb = 0, won = 0, lost = 0;
   const cust = new Set<string>(); const lend = new Set<string>(); const tat: number[] = [];
   apps.forEach((a) => {
@@ -19,9 +19,8 @@ export const fileStats = (apps: ApiApplication[]): FileStats => {
     if (!isSettled(a.status)) live++;
     logged += Number(a.loggedAmount) || 0;
     sanc += Number(a.sanctionedAmount) || 0;
-    // No disbursements endpoint yet: a file at Disbursed counts its
-    // sanctioned amount (same proxy as Home/Lenders). TODO: tranches.
-    if (a.status === 'disbursed') { won++; disb += Number(a.sanctionedAmount || a.loggedAmount) || 0; }
+    disb += disbursedOf(a, disbByApp);
+    if (a.status === 'disbursed') won++;
     if (a.status === 'rejected' || a.status === 'custrej') lost++;
     if (a.loginDate && a.outcomeDate) {
       const t = Math.round((new Date(a.outcomeDate).getTime() - new Date(a.loginDate).getTime()) / DAY);

@@ -1,10 +1,18 @@
-import { useState, type FC } from 'react';
+import { useMemo, useState, type FC } from 'react';
 import { Panel } from '../components/shared/Panel';
 import {
   parseCredMatrix, anlCompute, anlInsights, fmtCr, SEV,
   type ParsedReport, type Computed, type Insight,
 } from '../types/creditAnalysis';
 import { CommonActions } from '../components/shared/CommonActions';
+import { errorMessage } from '../lib/api';
+import { useCreditAnalyses, useDeals, useProducts, type ApiCreditAnalysis } from '../lib/queries';
+import { useDeleteCreditAnalysis, useSaveCreditAnalysis } from '../lib/mutations';
+
+type StoredAnalysis = ApiCreditAnalysis<ParsedReport, Computed, Insight[]>;
+const toAnalysis = (a: StoredAnalysis): Analysis => ({
+  id: a.id, name: a.name, customerId: a.companyId, at: a.createdAt, d: a.parsedData, c: a.computed, ins: a.insights ?? [],
+});
 
 interface Analysis {
   id: string;
@@ -28,26 +36,36 @@ const num = (v: number | null | undefined, suf?: string) =>
   v === null || v === undefined || isNaN(Number(v)) ? '—' : fmtCr(Number(v)) + (suf || '');
 
 export const Analytics: FC = () => {
-  // TODO: persist analyses via `POST/GET /api/analyses` once the backend
-  // exists — in-memory only for now, matches the no-fabricated-data pattern
-  // used across the other pages.
-  const [analyses, setAnalyses] = useState<Analysis[]>([]);
+  // Reads are parsed and scored here, then saved to /api/v1/credit-analyses.
+  const analysesQ = useCreditAnalyses();
+  const dealsQ = useDeals();
+  const productsQ = useProducts();
+  const saveAnalysis = useSaveCreditAnalysis();
+  const deleteAnalysis = useDeleteCreditAnalysis();
+  const analyses = useMemo(() => (analysesQ.data ?? []).map((a) => toAnalysis(a as StoredAnalysis)), [analysesQ.data]);
   const [current, setCurrent] = useState<Analysis | null>(null);
   const [pasted, setPasted] = useState('');
   const [name, setName] = useState('');
+  const [dealId, setDealId] = useState('');
+
+  // A read is filed against a deal; the picker shows its customer and product.
+  const dealOptions = useMemo(() => (dealsQ.data ?? []).map((d) => ({
+    id: d.id, label: [d.companyName, productsQ.data?.find((p) => p.id === d.productId)?.name].filter(Boolean).join(' · '),
+  })).sort((a, b) => a.label.localeCompare(b.label)), [dealsQ.data, productsQ.data]);
 
   const runAnalysis = () => {
     if (!pasted.trim()) return;
     const d = parseCredMatrix(pasted);
     const c = anlCompute(d);
     const ins = anlInsights(d, c);
-    const a: Analysis = {
-      id: crypto.randomUUID(), name: name || d.company || 'Untitled',
-      customerId: null, at: new Date().toISOString(), d, c, ins,
-    };
-    setAnalyses((prev) => [a, ...prev]);
-    setCurrent(a);
-    setPasted(''); setName('');
+    const linked = dealsQ.data?.find((x) => x.id === dealId);
+    saveAnalysis.mutate({
+      name: name || d.company || linked?.companyName || 'Untitled', dealId: dealId || null,
+      parsedData: d, computed: c, insights: ins,
+      badCount: ins.filter((i) => i.sev === 'bad').length, warnCount: ins.filter((i) => i.sev === 'warn').length,
+    }, {
+      onSuccess: (saved) => { setCurrent(toAnalysis(saved as StoredAnalysis)); setPasted(''); setName(''); setDealId(''); },
+    });
   };
 
   if (current) {
@@ -174,15 +192,23 @@ export const Analytics: FC = () => {
             />
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 9, flexWrap: 'wrap' }}>
               <input placeholder="Company name (optional)" style={{ fontSize: 12, minWidth: 200 }} value={name} onChange={(e) => setName(e.target.value)} />
-              <select style={{ fontSize: 12 }} defaultValue="">
+              <select style={{ fontSize: 12, maxWidth: 280 }} value={dealId} onChange={(e) => setDealId(e.target.value)}>
                 <option value="">Not linked to a customer</option>
-                {/* TODO: real customer list, once Customers has shared/backend data */}
+                {dealOptions.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
               </select>
-              <button className="btn pri" onClick={runAnalysis} disabled={!pasted.trim()}>Analyse</button>
+              <button className="btn pri" onClick={runAnalysis} disabled={!pasted.trim() || saveAnalysis.isPending}>
+                {saveAnalysis.isPending ? 'Saving…' : 'Analyse'}
+              </button>
             </div>
           </div>
         </Panel>
 
+        {analysesQ.isError && (
+          <div className="empty" style={{ color: 'var(--red)' }}>
+            Couldn't load earlier reads: {errorMessage(analysesQ.error)}{' '}
+            <button className="btn gh" style={{ fontSize: 11 }} onClick={() => analysesQ.refetch()}>Retry</button>
+          </div>
+        )}
         {analyses.length > 0 && (
           <Panel title="Earlier reads">
             <div style={{ overflowX: 'auto', padding: '0 16px 16px' }}>
@@ -212,7 +238,7 @@ export const Analytics: FC = () => {
                         </td>
                         <td style={{ padding: '8px 10px', fontSize: 12, color: 'var(--mut)' }}>{a.at.slice(0, 10)}</td>
                         <td style={{ padding: '8px 10px' }}>
-                          <button className="btn gh" style={{ fontSize: 11 }} onClick={() => setAnalyses((prev) => prev.filter((x) => x.id !== a.id))}>Delete</button>
+                          <button className="btn gh" style={{ fontSize: 11 }} onClick={() => { if (window.confirm(`Delete the read for ${a.name || 'this company'}?`)) deleteAnalysis.mutate(a.id); }}>Delete</button>
                         </td>
                       </tr>
                     );

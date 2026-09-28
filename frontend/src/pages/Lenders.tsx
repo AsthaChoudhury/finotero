@@ -8,7 +8,8 @@ import { DocButton } from '../components/customers/Docbutton';
 import { useAuth } from '../context/AuthContext';
 import { errorMessage } from '../lib/api';
 import {
-  lenderDocProgress, useAllLenderDocuments, useApplications, useChecklistItems, useLenders,
+  disbursedByApp, disbursedOf, lenderDocProgress, useAllLenderDocuments, useApplications, useChecklistItems,
+  useDisbursements, useLenders,
   type ApiLender, type ApiLenderDocument,
 } from '../lib/queries';
 import { useUpdateLender } from '../lib/mutations';
@@ -30,12 +31,14 @@ export const Lenders: FC = () => {
   const appsQ = useApplications();
   const checklistQ = useChecklistItems();
   const docsQ = useAllLenderDocuments();
+  const disbQ = useDisbursements();
   const updateLender = useUpdateLender();
 
   // Matches vLenders()'s aggregation over applications, keyed by lender id
   // now rather than name. Every lender on the master list gets a row, even
   // with no files yet, sorted by value logged.
   const rows = useMemo<LenderRow[]>(() => {
+    const disbByApp = disbursedByApp(disbQ.data);
     const byId = new Map<string, LenderRow>();
     (lendersQ.data ?? []).forEach((lender) => byId.set(lender.id, {
       lender, n: 0, logged: 0, sanc: 0, disb: 0, avgTat: null, won: 0, lost: 0,
@@ -47,9 +50,8 @@ export const Lenders: FC = () => {
       o.n++;
       o.logged += Number(a.loggedAmount) || 0;
       o.sanc += Number(a.sanctionedAmount) || 0;
-      // No disbursements endpoint yet: a file at Disbursed counts its
-      // sanctioned amount (same proxy as Home). TODO: tranches.
-      if (a.status === 'disbursed') { o.won++; o.disb += Number(a.sanctionedAmount || a.loggedAmount) || 0; }
+      o.disb += disbursedOf(a, disbByApp);
+      if (a.status === 'disbursed') o.won++;
       if (a.status === 'rejected' || a.status === 'custrej') o.lost++;
       if (a.loginDate && a.outcomeDate) {
         const t = Math.round((new Date(a.outcomeDate).getTime() - new Date(a.loginDate).getTime()) / DAY);
@@ -58,7 +60,7 @@ export const Lenders: FC = () => {
     });
     tats.forEach((ts, id) => { byId.get(id)!.avgTat = Math.round(ts.reduce((x, y) => x + y, 0) / ts.length); });
     return [...byId.values()].sort((a, b) => b.logged - a.logged || a.lender.name.localeCompare(b.lender.name));
-  }, [lendersQ.data, appsQ.data]);
+  }, [lendersQ.data, appsQ.data, disbQ.data]);
 
   const docsByLender = useMemo(() => {
     const m = new Map<string, ApiLenderDocument[]>();
@@ -78,7 +80,7 @@ export const Lenders: FC = () => {
     </div>
   );
 
-  const queries = [lendersQ, appsQ, checklistQ, docsQ];
+  const queries = [lendersQ, appsQ, checklistQ, docsQ, disbQ];
   const failed = queries.find((q) => q.isError);
   if (failed) {
     return (

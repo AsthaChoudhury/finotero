@@ -5,8 +5,8 @@ import { Toast, showToast } from '../shared/Toast';
 import { AssistantPanel } from '../shared/AssistantPanel';
 import { setAssistantOpener } from '../../lib/assistantBus';
 import { exportBookCsv } from '../../lib/exportCsv';
-import { mockCompanies, mockDeals, mockApplications, mockLenders, mockDisbursements, mockCompanyDocs, mockMeetings } from '../../data/mockData';
-import type { Meeting } from '../../lib/assistantParsing';
+import { meetingAtIso, useBook } from '../../lib/book';
+import { useCreateMeeting, useDeleteMeeting } from '../../lib/mutations';
 import { useAuth } from '../../context/AuthContext';
 import { CommandPalette } from '../shared/CommandPalette';
 
@@ -17,11 +17,9 @@ export const AppLayout: FC = () => {
   const { currentUser, logout } = useAuth();
   const [cmdOpen, setCmdOpen] = useState(false);
   const [assistOpen, setAssistOpen] = useState(false);
-  // TODO: Home.tsx's schedule panel reads the static mockMeetings snapshot
-  // separately (mockHomeSummary is computed once at module load) — a
-  // meeting added here won't yet show there. Same "no shared store"
-  // limitation as Deals/Customers; needs one real data layer.
-  const [meetings, setMeetings] = useState<Meeting[]>(mockMeetings.map((m) => ({ ...m, kind: 'meeting' as const })));
+  const book = useBook();
+  const createMeeting = useCreateMeeting();
+  const deleteMeeting = useDeleteMeeting();
 
   useEffect(() => {
     setAssistantOpener(() => setAssistOpen(true));
@@ -44,8 +42,8 @@ export const AppLayout: FC = () => {
   }, []);
 
   const handleExport = () => {
-    // TODO: use real shared/live data once the backend exists, not the mock set.
-    const n = exportBookCsv(mockCompanies, mockDeals, mockApplications, mockLenders, mockDisbursements, mockCompanyDocs);
+    if (!book.ready) { showToast('Still loading your book — try again in a moment'); return; }
+    const n = exportBookCsv(book.companies, book.deals, book.applications, book.lenders, book.disbursements, book.docsByCompany);
     showToast(`Exported ${n} row${n === 1 ? '' : 's'} to CSV`);
   };
 
@@ -58,20 +56,31 @@ export const AppLayout: FC = () => {
       <Toast />
       <CommandPalette
         open={cmdOpen} onClose={() => setCmdOpen(false)}
-        companies={mockCompanies} deals={mockDeals} applications={mockApplications} lenders={mockLenders}
+        companies={book.companies} deals={book.deals} applications={book.applications} lenders={book.lenders}
       />
       <AssistantPanel
         open={assistOpen}
         onClose={() => setAssistOpen(false)}
-        companies={mockCompanies}
-        deals={mockDeals}
-        applications={mockApplications}
-        lenders={mockLenders}
-        disbursements={mockDisbursements}
-        meetings={meetings}
-        docsByCompany={mockCompanyDocs}
-        onAddMeeting={(m) => setMeetings((prev) => [m, ...prev])}
-        onDeleteMeeting={(id) => setMeetings((prev) => prev.filter((m) => m.id !== id))}
+        companies={book.companies}
+        deals={book.deals}
+        applications={book.applications}
+        lenders={book.lenders}
+        disbursements={book.disbursements}
+        meetings={book.meetings}
+        docsByCompany={book.docsByCompany}
+        onAddMeeting={(m, who) => {
+          // A customer meeting hangs off their most recent deal; a lender
+          // one off the lender (the assistant routes lenders by name).
+          const deal = who.type === 'cust'
+            ? book.deals.filter((d) => d.companyId === who.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
+            : undefined;
+          const lender = who.type === 'lender' ? book.lenders.find((l) => l.name === who.id) : undefined;
+          createMeeting.mutate({
+            title: m.title, kind: m.kind, meetingAt: meetingAtIso(m.date, m.time), note: m.note || null,
+            link: m.link ?? null, dealId: deal?.id ?? null, lenderId: lender?.id ?? null,
+          });
+        }}
+        onDeleteMeeting={(id) => deleteMeeting.mutate(id)}
       />
     </div>
   );

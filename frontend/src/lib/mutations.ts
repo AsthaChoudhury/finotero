@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { api, unwrap, errorMessage, type ApiEnvelope } from './api';
 import {
-  queryKeys, type ApiApplication, type ApiCompany, type ApiCompanyDocument, type ApiDeal, type ApiLead,
-  type ApiLender, type ApiLenderDocument, type ApiUser,
+  fetchDisbursements, fetchSettings, queryKeys, type ApiApplication, type ApiCompany, type ApiCompanyDocument, type ApiDeal, type ApiLead,
+  type ApiLender, type ApiLenderDocument, type ApiUser, type ApiDisbursement, type ApiMeeting,
+  type ApiSettings, type ApiCreditAnalysis, type ApiProduct, type ApiChecklistItem,
 } from './queries';
 import { showToast } from '../components/shared/Toast';
 import { stg } from '../types/pipeline';
@@ -96,7 +97,12 @@ export const useCreateCustomer = () => {
       const company = unwrap((await api.post<ApiEnvelope<ApiCompany>>('/api/v1/companies', {
         name, entityType, contactEmail: null, contactPhone: null,
       })).data);
-      const deal = unwrap((await api.post<ApiEnvelope<ApiDeal>>('/api/v1/deals', { companyId: company.id })).data);
+      // The workspace's default product, if one is set (Settings).
+      const settings = qc.getQueryData<ApiSettings>(queryKeys.settings)
+        ?? await qc.fetchQuery({ queryKey: queryKeys.settings, queryFn: fetchSettings }).catch(() => undefined);
+      const deal = unwrap((await api.post<ApiEnvelope<ApiDeal>>('/api/v1/deals', {
+        companyId: company.id, productId: settings?.defaultProductId ?? null,
+      })).data);
       return { company, deal };
     },
     onError: onFail('Could not add customer'),
@@ -177,6 +183,23 @@ export const useChangeApplicationStatus = () => {
       ? patchApp(qc, app.id, { status: to, stageAt: new Date().toISOString() })
       : undefined),
     onError: (err, _v, rollback) => { rollback?.(); onFail('Could not change stage')(err); },
+    onSuccess: async (saved, { app, to }) => {
+      // Same as the original markdisb: moving a file to Disbursed with no
+      // tranche on record books one for the sanctioned amount, today.
+      if (to !== 'disbursed') return;
+      const amount = Number(saved.sanctionedAmount ?? app.sanctionedAmount ?? saved.loggedAmount ?? app.loggedAmount) || 0;
+      const tranches = qc.getQueryData<ApiDisbursement[]>(queryKeys.disbursements)
+        ?? await qc.fetchQuery({ queryKey: queryKeys.disbursements, queryFn: fetchDisbursements });
+      if (!amount || (tranches ?? []).some((d) => d.applicationId === app.id)) return;
+      try {
+        await api.post(`/api/v1/applications/${app.id}/disbursements`, {
+          disbursedOn: new Date().toISOString().slice(0, 10), amount, reference: null,
+        });
+      } catch (err) {
+        onFail('Marked disbursed, but the tranche wasn’t recorded')(err);
+      }
+      qc.invalidateQueries({ queryKey: queryKeys.disbursements });
+    },
     onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.applications }),
   });
 };
@@ -419,3 +442,159 @@ export const useLogFiles = () => {
     onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.applications }),
   });
 };
+
+// ---- disbursements (tranches) ----
+
+export const useAddDisbursement = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ applicationId, disbursedOn, amount, reference }: {
+      applicationId: string; disbursedOn: string; amount: number; reference: string | null;
+    }) => unwrap((await api.post<ApiEnvelope<ApiDisbursement>>(
+      `/api/v1/applications/${applicationId}/disbursements`, { disbursedOn, amount, reference },
+    )).data),
+    onError: onFail('Could not record disbursement'),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.disbursements }),
+  });
+};
+
+export const useDeleteDisbursement = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => { await api.delete(`/api/v1/disbursements/${id}`); },
+    onMutate: (id) => {
+      const prev = qc.getQueryData<ApiDisbursement[]>(queryKeys.disbursements);
+      if (prev) qc.setQueryData(queryKeys.disbursements, prev.filter((d) => d.id !== id));
+      return () => { if (prev) qc.setQueryData(queryKeys.disbursements, prev); };
+    },
+    onError: (err, _v, rollback) => { rollback?.(); onFail('Could not remove disbursement')(err); },
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.disbursements }),
+  });
+};
+
+// ---- meetings (the schedule) ----
+
+export interface MeetingInput {
+  title: string; meetingAt: string; kind: ApiMeeting['kind']; note: string | null; link: string | null;
+  dealId: string | null; lenderId: string | null;
+}
+
+export const useCreateMeeting = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (m: MeetingInput) => unwrap((await api.post<ApiEnvelope<ApiMeeting>>('/api/v1/meetings', m)).data),
+    onError: onFail('Could not schedule'),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.meetings }),
+  });
+};
+
+export const useDeleteMeeting = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => { await api.delete(`/api/v1/meetings/${id}`); },
+    onMutate: (id) => {
+      const prev = qc.getQueryData<ApiMeeting[]>(queryKeys.meetings);
+      if (prev) qc.setQueryData(queryKeys.meetings, prev.filter((m) => m.id !== id));
+      return () => { if (prev) qc.setQueryData(queryKeys.meetings, prev); };
+    },
+    onError: (err, _v, rollback) => { rollback?.(); onFail('Could not remove')(err); },
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.meetings }),
+  });
+};
+
+// ---- workspace settings (admin) ----
+
+export const useUpdateSettings = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (s: Omit<ApiSettings, 'updatedAt'>) =>
+      unwrap((await api.put<ApiEnvelope<ApiSettings>>('/api/v1/settings', s)).data),
+    onMutate: (s) => {
+      const prev = qc.getQueryData<ApiSettings>(queryKeys.settings);
+      qc.setQueryData(queryKeys.settings, { ...prev, ...s });
+      return () => { if (prev) qc.setQueryData(queryKeys.settings, prev); };
+    },
+    onError: (err, _v, rollback) => { rollback?.(); onFail('Could not save settings')(err); },
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.settings }),
+  });
+};
+
+// ---- credit analyses ----
+
+export const useSaveCreditAnalysis = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (a: Pick<ApiCreditAnalysis, 'name' | 'dealId' | 'parsedData' | 'computed' | 'insights' | 'badCount' | 'warnCount'>) =>
+      unwrap((await api.post<ApiEnvelope<ApiCreditAnalysis>>('/api/v1/credit-analyses', a)).data),
+    onError: onFail('Could not save this read'),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.creditAnalyses }),
+  });
+};
+
+export const useDeleteCreditAnalysis = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => { await api.delete(`/api/v1/credit-analyses/${id}`); },
+    onError: onFail('Could not delete this read'),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.creditAnalyses }),
+  });
+};
+
+// ---- master data (admin) ----
+
+export const useSaveProduct = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, code, name, isActive }: { id?: string; code: string; name: string; isActive: boolean }) => {
+      const body = { code: code.trim(), name: name.trim(), isActive };
+      return unwrap((await (id
+        ? api.put<ApiEnvelope<ApiProduct>>(`/api/v1/products/${id}`, body)
+        : api.post<ApiEnvelope<ApiProduct>>('/api/v1/products', body))).data);
+    },
+    onError: onFail('Could not save product'),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.products }),
+  });
+};
+
+// Soft delete: the lender leaves the list; files already with them keep the name.
+export const useDeleteLender = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => { await api.delete(`/api/v1/lenders/${id}`); },
+    onError: onFail('Could not remove lender'),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.lenders });
+      qc.invalidateQueries({ queryKey: queryKeys.applications });
+    },
+  });
+};
+
+export const useSaveChecklistItem = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, ...item }: Partial<Pick<ApiChecklistItem, 'id'>> & Omit<ApiChecklistItem, 'id' | 'isActive'>) => {
+      const body = { ...item, isActive: true };
+      return unwrap((await (id
+        ? api.put<ApiEnvelope<ApiChecklistItem>>(`/api/v1/doc-checklist-items/${id}`, body)
+        : api.post<ApiEnvelope<ApiChecklistItem>>('/api/v1/doc-checklist-items', body))).data);
+    },
+    onError: onFail('Could not save checklist item'),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.checklistItems }),
+  });
+};
+
+// Deactivates: documents already tracked against the item keep their history.
+export const useDeleteChecklistItem = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => { await api.delete(`/api/v1/doc-checklist-items/${id}`); },
+    onMutate: (id) => {
+      const prev = qc.getQueryData<ApiChecklistItem[]>(queryKeys.checklistItems);
+      if (prev) qc.setQueryData(queryKeys.checklistItems, prev.filter((i) => i.id !== id));
+      return () => { if (prev) qc.setQueryData(queryKeys.checklistItems, prev); };
+    },
+    onError: (err, _v, rollback) => { rollback?.(); onFail('Could not remove checklist item')(err); },
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.checklistItems }),
+  });
+};
+

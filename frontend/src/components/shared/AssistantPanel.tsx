@@ -11,6 +11,7 @@ import type { Company } from '../../types/company';
 import type { Deal, Application, Disbursement } from '../../types/deal';
 import type { Lender } from '../../types/lender';
 import type { DocRecord } from '../../types/documents';
+import type { EntityHit } from '../../lib/fuzzySearch';
 
 interface LogEntry { html: string; me: boolean }
 
@@ -24,7 +25,7 @@ interface AssistantPanelProps {
   disbursements: Disbursement[];
   meetings: Meeting[];
   docsByCompany: Record<string, Record<string, DocRecord>>;
-  onAddMeeting: (m: Meeting) => void;
+  onAddMeeting: (m: Meeting, who: EntityHit) => void;
   onDeleteMeeting: (id: string) => void;
 }
 
@@ -73,7 +74,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
       if (!p.when) { say('When? Try adding a day and time, e.g. "tomorrow 4pm" or "friday 3pm".'); return; }
       const label = p.type === 'meeting' ? 'Meeting' : p.type === 'call' ? 'Call' : p.type === 'visit' ? 'Visit' : 'Follow up';
       const m: Meeting = { id: crypto.randomUUID(), kind: p.type, date: p.when.date, time: p.when.time, title: `${label} — ${p.who.label}`, note: '' };
-      onAddMeeting(m);
+      onAddMeeting(m, p.who);
       say(`Scheduled <b>${m.title}</b> for <b>${fmtD(m.date)}</b>${m.time ? ` at ${m.time}` : ''}.`);
       return;
     }

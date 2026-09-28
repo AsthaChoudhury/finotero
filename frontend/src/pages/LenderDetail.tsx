@@ -9,7 +9,8 @@ import { IconSpark, IconMail, IconChevR, IconChevD, IconSend, IconDrive } from '
 import { useAuth } from '../context/AuthContext';
 import { errorMessage } from '../lib/api';
 import {
-  lenderDocProgress, useAllLenderDocuments, useApplications, useChecklistItems, useLenders, type ApiLender,
+  disbursedByApp, disbursedOf, lenderDocProgress, useAllLenderDocuments, useApplications, useChecklistItems, useDisbursements,
+  useLenders, type ApiLender,
 } from '../lib/queries';
 import { numOrNull, strOrNull, useSetLenderDocumentStatus, useUpdateLender } from '../lib/mutations';
 
@@ -27,6 +28,7 @@ export const LenderDetail: FC = () => {
   const appsQ = useApplications();
   const checklistQ = useChecklistItems();
   const docsQ = useAllLenderDocuments();
+  const disbQ = useDisbursements();
   const updateLender = useUpdateLender();
   const setDocStatus = useSetLenderDocumentStatus();
   const [agrOpen, setAgrOpen] = useState(false);
@@ -43,7 +45,7 @@ export const LenderDetail: FC = () => {
     </div>
   );
 
-  const queries = [lendersQ, appsQ, checklistQ, docsQ];
+  const queries = [lendersQ, appsQ, checklistQ, docsQ, disbQ];
   const failed = queries.find((q) => q.isError);
   if (failed) {
     return (
@@ -87,9 +89,8 @@ export const LenderDetail: FC = () => {
   };
 
   const live = files.filter((a) => !isSettled(a.status));
-  // No disbursements endpoint yet: a file at Disbursed counts its sanctioned
-  // amount as released (same proxy as Home). TODO: tranches.
-  const disb = files.filter((a) => a.status === 'disbursed').reduce((s, a) => s + (a.sanctionedAmount || a.loggedAmount || 0), 0);
+  const disbByApp = disbursedByApp(disbQ.data);
+  const disb = files.reduce((s, a) => s + disbursedOf(a, disbByApp), 0);
   const sanc = files.reduce((s, a) => s + (a.sanctionedAmount || 0), 0);
   const logged = files.reduce((s, a) => s + (a.loggedAmount || 0), 0);
   const tats = files.filter((a) => a.loginDate && a.outcomeDate).map((a) => Math.round((new Date(a.outcomeDate!).getTime() - new Date(a.loginDate!).getTime()) / DAY));

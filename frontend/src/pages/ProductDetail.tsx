@@ -5,7 +5,7 @@ import { StatStrip, type StatStripItem } from '../components/shared/StatStrip';
 import { ListItem } from '../components/shared/ListItem';
 import { CommonActions } from '../components/shared/CommonActions';
 import { errorMessage } from '../lib/api';
-import { useApplications, useProducts } from '../lib/queries';
+import { disbursedByApp, disbursedOf, useApplications, useDisbursements, useProducts } from '../lib/queries';
 import { fileStats } from '../lib/productStats';
 
 const ALL_STAGES = [...STAGES, ...PARKED];
@@ -16,10 +16,12 @@ export const ProductDetail: FC = () => {
   const navigate = useNavigate();
   const productsQ = useProducts();
   const appsQ = useApplications();
+  const disbQ = useDisbursements();
+  const disbByApp = useMemo(() => disbursedByApp(disbQ.data), [disbQ.data]);
 
   const product = productsQ.data?.find((p) => p.id === id);
   const files = useMemo(() => (appsQ.data ?? []).filter((a) => a.productId === id), [appsQ.data, id]);
-  const o = useMemo(() => fileStats(files), [files]);
+  const o = useMemo(() => fileStats(files, disbByApp), [files, disbByApp]);
 
   const topLenders = useMemo(() => {
     const m = new Map<string, { k: string; n: number; disb: number; won: number; lost: number }>();
@@ -27,13 +29,13 @@ export const ProductDetail: FC = () => {
       const k = a.lenderName || '—';
       const z = m.get(k) ?? { k, n: 0, disb: 0, won: 0, lost: 0 };
       z.n++;
-      // Same disbursed proxy as fileStats(): sanctioned amount once Disbursed.
-      if (a.status === 'disbursed') { z.won++; z.disb += Number(a.sanctionedAmount || a.loggedAmount) || 0; }
+      z.disb += disbursedOf(a, disbByApp);
+      if (a.status === 'disbursed') z.won++;
       if (a.status === 'rejected' || a.status === 'custrej') z.lost++;
       m.set(k, z);
     });
     return [...m.values()].sort((a, b) => b.disb - a.disb || b.won - a.won).slice(0, 6);
-  }, [files]);
+  }, [files, disbByApp]);
 
   const stageMix = ALL_STAGES.map((s) => ({ s, n: files.filter((a) => a.status === s.id).length })).filter((x) => x.n);
 
@@ -47,7 +49,7 @@ export const ProductDetail: FC = () => {
     </div>
   );
 
-  const queries = [productsQ, appsQ];
+  const queries = [productsQ, appsQ, disbQ];
   const failed = queries.find((q) => q.isError);
   if (failed) {
     return (
