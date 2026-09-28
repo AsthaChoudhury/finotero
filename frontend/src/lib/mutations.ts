@@ -236,6 +236,18 @@ export const useUpdateLead = () => {
   });
 };
 
+// POST /api/v1/leads — open to agents too. An agent only sees leads assigned
+// to them, so the caller assigns the lead to its creator in that case.
+export const useCreateLead = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (lead: Omit<LeadEditable, 'convertedDealId'>) =>
+      unwrap((await api.post<ApiEnvelope<ApiLead>>('/api/v1/leads', leadRequestBody({ ...lead, convertedDealId: null }))).data),
+    onError: onFail('Could not add lead'),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.leads, exact: true }),
+  });
+};
+
 // Agents can't edit a lead directly — they propose stage/note/nextAt and an
 // admin decides. Null means "no change" to that field.
 export const useProposeLeadChange = () => {

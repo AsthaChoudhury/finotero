@@ -4,11 +4,12 @@ import { LEAD_STAGES, LEAD_PAGE, lstg } from '../types/lead';
 import { DEFAULT_ENTITY_TYPE } from '../types/company';
 import { LeadDrawer, draftFromLead, AGENT_FIELDS, type LeadDraft } from '../components/shared/LeadDrawer';
 import { CommonActions } from '../components/shared/CommonActions';
+import { NewLeadModal } from '../components/shared/NewLeadModal';
 import { showToast } from '../components/shared/Toast';
 import { useAuth } from '../context/AuthContext';
 import { errorMessage } from '../lib/api';
 import {
-    leadDate, toNextAt, useDeals, useLeads, usePendingLeadChangeRequests, useUsers,
+    leadDate, toNextAt, useDeals, useLeads, usePendingLeadChangeRequests, useProducts, useUsers,
     type ApiLead, type ApiLeadChangeRequest,
 } from '../lib/queries';
 import { useConvertLead, useDecideLeadChange, useProposeLeadChange, useUpdateLead, strOrNull } from '../lib/mutations';
@@ -54,6 +55,7 @@ export const Leads: FC = () => {
     const pendingQ = usePendingLeadChangeRequests(isAdmin);
     // Admin-only endpoint; agents fall back to generic labels (see useUsers).
     const usersQ = useUsers(isAdmin);
+    const productsQ = useProducts();
 
     const updateLead = useUpdateLead();
     const proposeChange = useProposeLeadChange();
@@ -68,6 +70,7 @@ export const Leads: FC = () => {
     const [page, setPage] = useState(0);
     const [selected, setSelected] = useState<Set<string>>(new Set());
     const [importOpen, setImportOpen] = useState(false);
+    const [newOpen, setNewOpen] = useState(false);
     const [bulkTarget, setBulkTarget] = useState('');
 
     const userName = (id: string | null) => {
@@ -184,8 +187,16 @@ export const Leads: FC = () => {
         <div className="top">
             <div><h1>Leads</h1><div className="subT">Cold-outreach contacts, worked toward a customer</div></div>
             <div style={{ display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap' }}>
+                <button className="btn" onClick={() => setNewOpen(true)}>New lead</button>
                 <CommonActions />
             </div>
+            {newOpen && currentUser && (
+                <NewLeadModal
+                    isAdmin={isAdmin} currentUserId={currentUser.id} agents={agentUsers} products={productsQ.data ?? []}
+                    onClose={() => setNewOpen(false)}
+                    onCreated={(lead) => { setNewOpen(false); setOpenLeadId(lead.id); }}
+                />
+            )}
         </div>
     );
 
