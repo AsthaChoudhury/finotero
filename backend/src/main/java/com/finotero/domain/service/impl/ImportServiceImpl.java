@@ -457,7 +457,7 @@ public class ImportServiceImpl implements ImportService {
                 r.getAssignedRaw(),
                 r.getMatchedAssignedUser() != null ? r.getMatchedAssignedUser().getId() : null,
                 r.getMatchedAssignedUser() != null ? r.getMatchedAssignedUser().getName() : null,
-                r.getRowStatus(), parseIssues(r.getIssuesJson()));
+                r.getRowStatus(), parseIssues(r.getIssuesJson()), parseResolution(r.getResolutionJson()));
     }
 
     private ImportCommitResponse.SkippedRow skippedRow(ImportRow row, String reason) {

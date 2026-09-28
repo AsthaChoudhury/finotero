@@ -13,6 +13,7 @@ import ProductDetail from '../pages/ProductDetail';
 import Reminders from '../pages/Reminders';
 import Team from '../pages/Team';
 import Settings from '../pages/Settings';
+import Import from '../pages/Import';
 import Renewals from '../pages/Renewals';
 import FileDetail from '../pages/FileDetail';
 import Documents from '../pages/Documents';
@@ -55,6 +56,7 @@ export const AppRouter: FC = () => {
                         <Route path="reminders" element={<Reminders />} />
                         <Route path="team" element={<Team />} />
                         <Route path="settings" element={<Settings />} />
+                        <Route path="import" element={<Import />} />
                         <Route path="renewals" element={<Renewals />} />
                         <Route path="file/:id" element={<FileDetail />} />
                         <Route path="documents" element={<Documents />} />

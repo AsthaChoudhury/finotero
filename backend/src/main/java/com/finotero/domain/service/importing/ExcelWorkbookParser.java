@@ -38,6 +38,18 @@ public class ExcelWorkbookParser {
                 }
                 results.add(parseSheet(sheet, requested));
             }
+            // None of the expected tabs (the original book's names): read every
+            // sheet that has a recognizable header row instead, so any
+            // workbook with the usual columns imports.
+            if (results.stream().noneMatch(SheetResult::found)) {
+                results.clear();
+                for (int i = 0; i < workbook.getNumberOfSheets(); i++) {
+                    SheetResult sheet = parseSheet(workbook.getSheetAt(i), workbook.getSheetName(i));
+                    if (sheet.headerRowIndex() >= 0) {
+                        results.add(sheet);
+                    }
+                }
+            }
         }
         return results;
     }

@@ -336,7 +336,8 @@ export const Leads: FC = () => {
                     <div className="panel" style={{ padding: 16, marginBottom: 12 }}>
                         <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 2 }}>Import more leads</div>
                         <div style={{ fontSize: 12, color: 'var(--mut)', margin: '6px 0 10px' }}>
-                            Lead import isn't available yet — the backend's import only handles customers so far.
+                            Lead import isn't available yet — the importer brings in customers and their lender files.{' '}
+                            <button className="lnk" onClick={() => navigate('/import')}>Import customers instead</button>
                         </div>
                         <button className="btn gh" onClick={() => setImportOpen(false)}>Close</button>
                     </div>

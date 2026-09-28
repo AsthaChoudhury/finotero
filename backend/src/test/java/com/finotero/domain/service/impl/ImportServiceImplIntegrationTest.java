@@ -111,6 +111,43 @@ class ImportServiceImplIntegrationTest {
         assertThat(brightApp.getStatus()).isEqualTo(ApplicationStatus.DOCS);
     }
 
+    // A workbook without the original book's tab names ("Tech dump", "Aug26")
+    // used to preview as 0 rows; every sheet with a usable header is read.
+    @Test
+    void preview_readsAnySheetWithAHeader_whenTheUsualTabsAreMissing() throws Exception {
+        Organization org = new Organization();
+        org.setName("Import Test Org " + UUID.randomUUID());
+        org = organizationRepository.save(org);
+        User admin = new User();
+        admin.setOrganization(org);
+        admin.setName("Import Tester");
+        admin.setEmail("import-tester-" + UUID.randomUUID() + "@finotero.com");
+        admin.setPasswordHash("x");
+        admin.setRole(UserRole.ADMIN);
+        admin.setMustChangePassword(false);
+        admin = userRepository.save(admin);
+
+        byte[] workbook;
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            Sheet notes = wb.createSheet("Notes"); // no header: ignored
+            notes.createRow(0).createCell(0).setCellValue("Pipeline as of September");
+            Sheet sheet = wb.createSheet("Sheet1");
+            Row header = sheet.createRow(0);
+            String[] headers = { "Name", "AMT", "FI", "Product", "Lender", "Status", "Assigned", "Referred By" };
+            for (int i = 0; i < headers.length; i++) {
+                header.createCell(i).setCellValue(headers[i]);
+            }
+            writeRow(sheet, 1, "Zenith Foods Pvt Ltd", 3, "Direct", "TL", "Tap Fintech", "Meeting Pending", "", "");
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            wb.write(out);
+            workbook = out.toByteArray();
+        }
+
+        ImportBatchResponse batch = importService.preview(org.getId(), admin.getId(), "book.xlsx",
+                new ByteArrayInputStream(workbook));
+        assertThat(batch.totalRows()).isEqualTo(1);
+    }
+
     private byte[] buildWorkbook() throws Exception {
         try (XSSFWorkbook wb = new XSSFWorkbook()) {
             Sheet sheet = wb.createSheet("Tech dump");

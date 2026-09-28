@@ -45,5 +45,9 @@ public record ImportRowResponse(
         String matchedAssignedUserName,
 
         ImportRowStatus rowStatus,
-        List<ImportIssue> issues) {
+        List<ImportIssue> issues,
+
+        // What a reviewer chose for this row (PATCH .../rows/{id}), applied
+        // over the matches above on commit. Null until someone saves one.
+        ImportRowResolutionRequest resolution) {
 }
