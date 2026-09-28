@@ -16,12 +16,13 @@ public class Meeting {
     @JoinColumn(name = "organization_id", nullable = false)
     private Organization organization;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "deal_id", nullable = false)
+    // Optional since V15: a call or to-do needn't be about a deal or lender.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "deal_id")
     private Deal deal;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "lender_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "lender_id")
     private Lender lender;
 
     @Column(name = "meeting_at", nullable = false)
@@ -30,6 +31,7 @@ public class Meeting {
     private String kind;
     private String title;
     private String note;
+    private String link;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "created_by", nullable = false)
@@ -136,5 +138,13 @@ public class Meeting {
 
     public void setDeletedAt(OffsetDateTime deletedAt) {
         this.deletedAt = deletedAt;
+    }
+
+    public String getLink() {
+        return link;
+    }
+
+    public void setLink(String link) {
+        this.link = link;
     }
 }

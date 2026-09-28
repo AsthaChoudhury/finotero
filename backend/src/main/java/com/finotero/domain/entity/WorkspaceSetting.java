@@ -20,6 +20,12 @@ public class WorkspaceSetting {
     @Column(name = "default_product")
     private String defaultProduct;
 
+    @Column(name = "rem_push_days", nullable = false)
+    private Integer remPushDays = 3;
+
+    @Column(name = "rem_default_win", nullable = false)
+    private String remDefaultWin = "now";
+
     @Column(name = "data_version", nullable = false)
     private Integer dataVersion = 1;
 
@@ -73,5 +79,21 @@ public class WorkspaceSetting {
 
     public OffsetDateTime getUpdatedAt() {
         return updatedAt;
+    }
+
+    public Integer getRemPushDays() {
+        return remPushDays;
+    }
+
+    public void setRemPushDays(Integer remPushDays) {
+        this.remPushDays = remPushDays;
+    }
+
+    public String getRemDefaultWin() {
+        return remDefaultWin;
+    }
+
+    public void setRemDefaultWin(String remDefaultWin) {
+        this.remDefaultWin = remDefaultWin;
     }
 }

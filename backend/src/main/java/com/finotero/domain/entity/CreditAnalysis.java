@@ -1,6 +1,8 @@
 package com.finotero.domain.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
@@ -23,15 +25,19 @@ public class CreditAnalysis {
     @JoinColumn(name = "deal_id")
     private Deal deal;
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "parsed_data", columnDefinition = "jsonb")
     private String parsedData;
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb")
     private String computed;
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb")
     private String insights;
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "full_report", columnDefinition = "jsonb")
     private String fullReport;
 
