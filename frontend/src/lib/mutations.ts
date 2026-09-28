@@ -236,6 +236,18 @@ export const useUpdateLead = () => {
   });
 };
 
+// POST /api/v1/leads — open to agents too. An agent only sees leads assigned
+// to them, so the caller assigns the lead to its creator in that case.
+export const useCreateLead = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (lead: Omit<LeadEditable, 'convertedDealId'>) =>
+      unwrap((await api.post<ApiEnvelope<ApiLead>>('/api/v1/leads', leadRequestBody({ ...lead, convertedDealId: null }))).data),
+    onError: onFail('Could not add lead'),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.leads, exact: true }),
+  });
+};
+
 // Agents can't edit a lead directly — they propose stage/note/nextAt and an
 // admin decides. Null means "no change" to that field.
 export const useProposeLeadChange = () => {
@@ -373,5 +385,36 @@ export const useSetLenderDocumentStatus = () => {
       existing ? patchList<ApiLenderDocument>(qc, queryKeys.allLenderDocuments, existing.id, { status }) : undefined,
     onError: (err, _v, rollback) => { rollback?.(); onFail('Could not update document')(err); },
     onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.allLenderDocuments }),
+  });
+};
+
+export const useCreateLender = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (name: string) =>
+      unwrap((await api.post<ApiEnvelope<ApiLender>>('/api/v1/lenders', { name: name.trim() })).data),
+    onError: onFail('Could not add lender'),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.lenders }),
+  });
+};
+
+// ---- applications: log a deal with one or more lenders ----
+
+// POST /api/applications once per lender. The backend opens each file at
+// Meeting Pending and rejects a second live file for the same
+// deal + lender + product. Lenders are posted independently so one refusal
+// doesn't block the rest; the result says which went through.
+export const useLogFiles = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ dealId, productId, lenders, loggedAmount }: {
+      dealId: string; productId: string; lenders: Pick<ApiLender, 'id' | 'name'>[]; loggedAmount: number | null;
+    }) => {
+      const results = await Promise.allSettled(lenders.map((l) =>
+        api.post<ApiApplication>('/api/applications', { dealId, lenderId: l.id, productId, loggedAmount })));
+      const failed = results.flatMap((r, i) => (r.status === 'rejected' ? [{ lender: lenders[i].name, error: errorMessage(r.reason) }] : []));
+      return { created: results.length - failed.length, failed };
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.applications }),
   });
 };

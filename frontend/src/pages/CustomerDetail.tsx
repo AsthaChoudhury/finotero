@@ -12,6 +12,7 @@ import {
   IconPlus, IconWhatsapp, IconMail, IconSend, IconClock, IconArrow, IconChevR, IconChevD, IconRefresh, IconSpark,
 } from '../components/icons/icon';
 import { CommonActions } from '../components/shared/CommonActions';
+import { LogFileModal } from '../components/customers/LogFileModal';
 import { useAuth } from '../context/AuthContext';
 import { errorMessage } from '../lib/api';
 import {
@@ -180,6 +181,7 @@ export const CustomerDetail: FC = () => {
                   products={productsQ.data ?? []}
                   users={usersQ.data}
                   isAdmin={isAdmin}
+                  currentUserId={currentUser?.id}
                   navigate={navigate}
                 />
               ))}
@@ -247,11 +249,16 @@ interface DealSectionProps {
   products: ApiProduct[];
   users: ApiUser[] | undefined; // undefined while /api/v1/users is unavailable
   isAdmin: boolean;
+  currentUserId: string | undefined;
   navigate: (path: string) => void;
 }
 
-const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lenders, products, users, isAdmin, navigate }) => {
+const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lenders, products, users, isAdmin, currentUserId, navigate }) => {
   const [expandedApp, setExpandedApp] = useState<Record<string, boolean>>({});
+  const [logOpen, setLogOpen] = useState(false);
+  // Same rule as ApplicationServiceImpl.createApplication: agents can only
+  // log files on deals assigned to them.
+  const canLog = isAdmin || (!!currentUserId && d.assignedToId === currentUserId);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [mandOpen, setMandOpen] = useState(false);
 
@@ -293,6 +300,13 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
 
   return (
     <div className="panel">
+      {logOpen && (
+        <LogFileModal
+          deal={d} companyName={d.companyName} applications={list}
+          lenders={lenders} products={products} isAdmin={isAdmin}
+          onClose={() => setLogOpen(false)}
+        />
+      )}
       {/* ---- deal sub-header ---- */}
       <h3 style={{ display: 'flex', alignItems: 'center', gap: 9, flexWrap: 'wrap' }}>
         {productName(d.productId) || 'Deal'} <span className="mono" style={{ fontSize: 13, color: 'var(--mut)' }}>{fmtA(d.amountRequested)}</span>
@@ -316,7 +330,12 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
 
       <div style={{ padding: '0 17px 13px' }}>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 9 }}>
-          <button className="btn pri" onClick={() => navigate('/deals')}><IconPlus />Add lenders</button>
+          <button
+            className="btn pri" disabled={!canLog} onClick={() => setLogOpen(true)}
+            title={canLog ? undefined : 'Only the assigned agent or an admin can log files on this deal'}
+          >
+            <IconPlus />Add lenders
+          </button>
           <button className="btn"><IconSend />Send file to lender</button>
           <button className="btn"><IconClock />Status update to lender</button>
           <button
