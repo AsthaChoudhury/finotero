@@ -15,12 +15,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -45,7 +47,11 @@ class ApplicationServiceImplTest {
         @Mock
         private ApplicationMapper applicationMapper;
 
-        @InjectMocks
+        // 2026-09-28T20:00Z is already 29 Sep in India — the service must use
+        // the business zone's date, not UTC's.
+        private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-09-28T20:00:00Z"), ZoneId.of("Asia/Kolkata"));
+        private static final LocalDate TODAY = LocalDate.of(2026, 9, 29);
+
         private ApplicationServiceImpl applicationService;
 
         private UUID orgId;
@@ -61,6 +67,8 @@ class ApplicationServiceImplTest {
                 dealId = UUID.randomUUID();
                 lenderId = UUID.randomUUID();
                 productId = UUID.randomUUID();
+                applicationService = new ApplicationServiceImpl(applicationRepository, historyRepository,
+                                dealRepository, lenderRepository, productRepository, applicationMapper, CLOCK);
         }
 
         @Test
@@ -152,6 +160,57 @@ class ApplicationServiceImplTest {
                 assertThatThrownBy(() -> applicationService.changeStatus(app.getId(), dto, orgId, userId, true))
                                 .isInstanceOf(IllegalArgumentException.class)
                                 .hasMessageContaining("Invalid status transition from MEETING to DISBURSED");
+        }
+
+        private Application moveTo(ApplicationStatus from, ApplicationStatus to, LocalDate login, LocalDate outcome) {
+                Application app = new Application();
+                app.setId(UUID.randomUUID());
+                app.setStatus(from);
+                app.setDeal(adminAssignedDeal());
+                app.setLoginDate(login);
+                app.setOutcomeDate(outcome);
+                when(applicationRepository.findByIdAndOrganizationIdAndDeletedAtIsNull(app.getId(), orgId))
+                                .thenReturn(Optional.of(app));
+                when(applicationRepository.save(app)).thenReturn(app);
+                applicationService.changeStatus(app.getId(), new ChangeApplicationStatusRequestDto(to, null), orgId,
+                                userId, true);
+                return app;
+        }
+
+        @Test
+        @DisplayName("Change Status - moving to LOGIN records today's login date in the business zone")
+        void changeStatus_Login_StampsLoginDate() {
+                Application app = moveTo(ApplicationStatus.DOCS, ApplicationStatus.LOGIN, null, null);
+                assertThat(app.getLoginDate()).isEqualTo(TODAY);
+                assertThat(app.getOutcomeDate()).isNull();
+        }
+
+        @Test
+        @DisplayName("Change Status - an existing login date is kept")
+        void changeStatus_Login_KeepsExistingLoginDate() {
+                LocalDate imported = LocalDate.of(2026, 8, 1);
+                Application app = moveTo(ApplicationStatus.HOLD, ApplicationStatus.LOGIN, imported, null);
+                assertThat(app.getLoginDate()).isEqualTo(imported);
+        }
+
+        @Test
+        @DisplayName("Change Status - SANCTION, TS and REJECTED record the outcome date once")
+        void changeStatus_Outcome_StampsOutcomeDate() {
+                assertThat(moveTo(ApplicationStatus.PD, ApplicationStatus.SANCTION, null, null).getOutcomeDate())
+                                .isEqualTo(TODAY);
+                assertThat(moveTo(ApplicationStatus.LOGIN, ApplicationStatus.REJECTED, null, null).getOutcomeDate())
+                                .isEqualTo(TODAY);
+                LocalDate sanctioned = LocalDate.of(2026, 9, 10);
+                assertThat(moveTo(ApplicationStatus.SANCTION, ApplicationStatus.TS, null, sanctioned).getOutcomeDate())
+                                .isEqualTo(sanctioned);
+        }
+
+        @Test
+        @DisplayName("Change Status - other stages leave both dates alone")
+        void changeStatus_OtherStages_NoDates() {
+                Application app = moveTo(ApplicationStatus.LOGIN, ApplicationStatus.FEEDBACK, null, null);
+                assertThat(app.getLoginDate()).isNull();
+                assertThat(app.getOutcomeDate()).isNull();
         }
 
         @Test

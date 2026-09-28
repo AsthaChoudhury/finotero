@@ -18,6 +18,8 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.*;
 
@@ -31,6 +33,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         private final LenderRepository lenderRepository;
         private final ProductRepository productRepository;
         private final ApplicationMapper applicationMapper;
+        private final Clock clock;
 
         // Transition Validation Map
         private static final Map<ApplicationStatus, Set<ApplicationStatus>> ALLOWED_TRANSITIONS = new EnumMap<>(
@@ -86,13 +89,15 @@ public class ApplicationServiceImpl implements ApplicationService {
                         DealRepository dealRepository,
                         LenderRepository lenderRepository,
                         ProductRepository productRepository,
-                        ApplicationMapper applicationMapper) {
+                        ApplicationMapper applicationMapper,
+                        Clock clock) {
                 this.applicationRepository = applicationRepository;
                 this.historyRepository = historyRepository;
                 this.dealRepository = dealRepository;
                 this.lenderRepository = lenderRepository;
                 this.productRepository = productRepository;
                 this.applicationMapper = applicationMapper;
+                this.clock = clock;
         }
 
         @Override
@@ -210,11 +215,30 @@ public class ApplicationServiceImpl implements ApplicationService {
                 app.setStatus(newStatus);
                 app.setStageAt(OffsetDateTime.now());
                 app.setUpdatedBy(userId);
+                stampMilestoneDates(app, newStatus);
 
                 recordHistory(app.getId(), currentStatus, newStatus, dto.reason(), userId);
 
                 return applicationMapper.toDto(applicationRepository.save(app));
         }
+
+        // Same rule as the original setStage(): the first move to Login records
+        // the login date, and the lender's first decision (Sanction, Term
+        // Sheet or Rejected) records the outcome date. Existing dates are kept,
+        // so a file that bounces through Hold, or came in via the Excel import
+        // with its real dates, isn't overwritten. These two dates drive TAT.
+        private void stampMilestoneDates(Application app, ApplicationStatus newStatus) {
+                LocalDate today = LocalDate.now(clock);
+                if (newStatus == ApplicationStatus.LOGIN && app.getLoginDate() == null) {
+                        app.setLoginDate(today);
+                }
+                if (OUTCOME_STATUSES.contains(newStatus) && app.getOutcomeDate() == null) {
+                        app.setOutcomeDate(today);
+                }
+        }
+
+        private static final Set<ApplicationStatus> OUTCOME_STATUSES = EnumSet.of(
+                        ApplicationStatus.SANCTION, ApplicationStatus.TS, ApplicationStatus.REJECTED);
 
         @Override
         public void deleteApplication(UUID id, UUID orgId, UUID userId, boolean isAdmin) {

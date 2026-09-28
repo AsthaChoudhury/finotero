@@ -139,7 +139,8 @@ export const useUpdateDeal = () => {
 // ---- applications ----
 
 // UpdateApplicationRequestDto — the only application fields PUT accepts.
-// loginDate, outcomeDate and productId have no write path on the backend.
+// productId can't be changed. loginDate and outcomeDate are set by the
+// backend on the first move to Login / Sanction, TS or Rejected.
 type AppEditable = Pick<ApiApplication, 'lenderRemarks' | 'loggedAmount' | 'sanctionedAmount' | 'nextAction' | 'nextActionDate' | 'snoozeUntil'>;
 
 export const useUpdateApplication = () => {
