@@ -375,3 +375,34 @@ export const useSetLenderDocumentStatus = () => {
     onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.allLenderDocuments }),
   });
 };
+
+export const useCreateLender = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (name: string) =>
+      unwrap((await api.post<ApiEnvelope<ApiLender>>('/api/v1/lenders', { name: name.trim() })).data),
+    onError: onFail('Could not add lender'),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.lenders }),
+  });
+};
+
+// ---- applications: log a deal with one or more lenders ----
+
+// POST /api/applications once per lender. The backend opens each file at
+// Meeting Pending and rejects a second live file for the same
+// deal + lender + product. Lenders are posted independently so one refusal
+// doesn't block the rest; the result says which went through.
+export const useLogFiles = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ dealId, productId, lenders, loggedAmount }: {
+      dealId: string; productId: string; lenders: Pick<ApiLender, 'id' | 'name'>[]; loggedAmount: number | null;
+    }) => {
+      const results = await Promise.allSettled(lenders.map((l) =>
+        api.post<ApiApplication>('/api/applications', { dealId, lenderId: l.id, productId, loggedAmount })));
+      const failed = results.flatMap((r, i) => (r.status === 'rejected' ? [{ lender: lenders[i].name, error: errorMessage(r.reason) }] : []));
+      return { created: results.length - failed.length, failed };
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.applications }),
+  });
+};
