@@ -3,6 +3,7 @@ package com.finotero.domain.service.impl;
 import com.finotero.domain.dto.application.ApplicationResponseDto;
 import com.finotero.domain.dto.application.CreateApplicationRequestDto;
 import com.finotero.domain.dto.application.UpdateApplicationRequestDto;
+import com.finotero.domain.dto.communication.CommunicationRequest;
 import com.finotero.domain.dto.company.CompanyRequest;
 import com.finotero.domain.dto.deal.DealRequest;
 import com.finotero.domain.dto.deal.DealResponse;
@@ -42,6 +43,7 @@ class DealOwnershipIntegrationTest {
     @Autowired private ApplicationService applicationService;
     @Autowired private OrganizationRepository organizationRepository;
     @Autowired private UserRepository userRepository;
+    @Autowired private CommunicationService communicationService;
 
     private UUID orgId;
     private User admin;
@@ -142,5 +144,33 @@ class DealOwnershipIntegrationTest {
     private ApplicationResponseDto file(UUID dealId, UUID lenderId, UUID productId) {
         return applicationService.createApplication(new CreateApplicationRequestDto(dealId, lenderId, productId,
                 new BigDecimal("1000000"), null, null, null), orgId, admin.getId(), true);
+    }
+
+    private static CommunicationRequest msg(String kind, UUID dealId) {
+        return new CommunicationRequest("email", kind, null, dealId, null, null, "ceo@acme.example", "Subject", "Body");
+    }
+
+    @Test
+    void loggingAMessageRecordsItAndMovesTheDealOn() {
+        DealResponse d = dealService.createDeal(deal(companyId, null, riya.getId()), orgId, admin.getId(), true);
+
+        communicationService.log(msg("status", d.id()), orgId, riya.getId(), false);
+        communicationService.log(msg("mandate", d.id()), orgId, riya.getId(), false);
+        communicationService.log(msg("mandate_forward", d.id()), orgId, riya.getId(), false);
+
+        DealResponse after = dealService.getDealById(d.id(), orgId, admin.getId(), true);
+        assertThat(after.lastStatusAt()).isNotNull();
+        assertThat(after.mandateStatus()).isEqualTo("sent");
+        assertThat(after.mandateSentAt()).isNotNull();
+        assertThat(after.mandateFwdAt()).isNotNull();
+
+        // Logged against the deal's company, visible to its owner and admins, not other agents.
+        assertThat(communicationService.forCompany(companyId, orgId, riya.getId(), false)).hasSize(3);
+        assertThat(communicationService.forCompany(companyId, orgId, admin.getId(), true)).hasSize(3);
+        assertThat(communicationService.forCompany(companyId, orgId, arjun.getId(), false)).isEmpty();
+
+        // Someone else's deal can't be written to.
+        assertThatThrownBy(() -> communicationService.log(msg("status", d.id()), orgId, arjun.getId(), false))
+                .isInstanceOf(AccessDeniedException.class);
     }
 }

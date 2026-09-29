@@ -1,4 +1,4 @@
-import { useMemo, type FC } from 'react';
+import { useMemo, useState, type FC } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import axios from 'axios';
 import { fmtA, fmtD, MANDATE_ST, stg } from '../types/pipeline';
@@ -7,6 +7,7 @@ import { StageSelect } from '../components/customers/Stageselect';
 import { IconArrow, IconBank, IconFile, IconMail, IconClock, IconPlus, IconTrash, IconWhatsapp } from '../components/icons/icon';
 import { useAuth } from '../context/AuthContext';
 import { CommonActions } from '../components/shared/CommonActions';
+import { CustomerComposer, LenderComposer } from '../components/shared/Composers';
 import { errorMessage } from '../lib/api';
 import { disbursedByApp, disbursedOf, useApplication, useApplications, useDeals, useDisbursements, useLenders, useProducts } from '../lib/queries';
 import { Tranches } from '../components/shared/Tranches';
@@ -51,6 +52,8 @@ export const FileDetail: FC = () => {
   const updateApp = useUpdateApplication();
   const changeStatus = useChangeApplicationStatus();
   const deleteApp = useDeleteApplication();
+  const [custMsg, setCustMsg] = useState<'whatsapp' | 'email' | null>(null);
+  const [lenderMsg, setLenderMsg] = useState<'file_to_lender' | 'lender_status' | null>(null);
   const { currentUser } = useAuth();
 
   const a = appQ.data;
@@ -132,6 +135,8 @@ export const FileDetail: FC = () => {
         </div>
       </div>
 
+      {custMsg && <CustomerComposer companyId={deal.companyId} dealId={deal.id} kind="status" channel={custMsg} onClose={() => setCustMsg(null)} />}
+      {lenderMsg && <LenderComposer dealId={deal.id} applicationId={a.id} kind={lenderMsg} onClose={() => setLenderMsg(null)} />}
       <div className="body">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {/* ===== both parties, equal weight ===== */}
@@ -146,8 +151,8 @@ export const FileDetail: FC = () => {
               <div className="ps" style={{ marginTop: 5, color: mand.c }}>Mandate {mand.s.toLowerCase()}</div>
               <div className="pairActs">
                 <button className="pAct" onClick={(e) => { e.stopPropagation(); navigate(`/customers/${deal.companyId}`); }}>Customer page</button>
-                <button className="pAct" onClick={(e) => e.stopPropagation()}><IconWhatsapp />WhatsApp</button>
-                <button className="pAct" onClick={(e) => e.stopPropagation()}><IconMail />Email</button>
+                <button className="pAct" disabled={!canWork} onClick={(e) => { e.stopPropagation(); setCustMsg('whatsapp'); }}><IconWhatsapp />WhatsApp</button>
+                <button className="pAct" disabled={!canWork} onClick={(e) => { e.stopPropagation(); setCustMsg('email'); }}><IconMail />Email</button>
               </div>
             </div>
 
@@ -174,8 +179,8 @@ export const FileDetail: FC = () => {
               <div className="pairActs">
                 <button className="pAct" onClick={(e) => { e.stopPropagation(); l && navigate(`/lenders/${encodeURIComponent(l.name)}`); }}><IconBank />Lender page</button>
                 <button className="pAct" onClick={(e) => e.stopPropagation()}><IconFile />Agreement</button>
-                <button className="pAct" onClick={(e) => e.stopPropagation()}><IconMail />Email docs to {lenderName}</button>
-                <button className="pAct" onClick={(e) => e.stopPropagation()}><IconClock />Status update to {lenderName}</button>
+                <button className="pAct" disabled={!canWork} onClick={(e) => { e.stopPropagation(); setLenderMsg('file_to_lender'); }}><IconMail />Email docs to {lenderName}</button>
+                <button className="pAct" disabled={!canWork} onClick={(e) => { e.stopPropagation(); setLenderMsg('lender_status'); }}><IconClock />Status update to {lenderName}</button>
                 <button className="pAct" onClick={(e) => { e.stopPropagation(); navigate(`/customers/${deal.companyId}`); }}><IconPlus />Another lender</button>
               </div>
             </div>

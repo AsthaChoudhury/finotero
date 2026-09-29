@@ -5,6 +5,7 @@ import { LAGR_ST } from '../types/lender';
 import { StatusSelect } from '../components/shared/StatusSelect';
 import { DocChips } from '../components/shared/DocChips';
 import { CommonActions } from '../components/shared/CommonActions';
+import { LenderComposer } from '../components/shared/Composers';
 import { IconSpark, IconMail, IconChevR, IconChevD, IconSend, IconDrive } from '../components/icons/icon';
 import { useAuth } from '../context/AuthContext';
 import { errorMessage } from '../lib/api';
@@ -32,6 +33,7 @@ export const LenderDetail: FC = () => {
   const updateLender = useUpdateLender();
   const setDocStatus = useSetLenderDocumentStatus();
   const [agrOpen, setAgrOpen] = useState(false);
+  const [fileMsg, setFileMsg] = useState<{ dealId: string; applicationId: string } | null>(null);
 
   const lender = lendersQ.data?.find((l) => l.name === name);
   const files = useMemo(() => (lender ? (appsQ.data ?? []).filter((a) => a.lenderId === lender.id) : []), [appsQ.data, lender]);
@@ -110,6 +112,7 @@ export const LenderDetail: FC = () => {
 
   return (
     <>
+      {fileMsg && <LenderComposer dealId={fileMsg.dealId} applicationId={fileMsg.applicationId} kind="file_to_lender" onClose={() => setFileMsg(null)} />}
       {header(lender.name)}
 
       <div className="body">
@@ -151,7 +154,7 @@ export const LenderDetail: FC = () => {
                             <td className="mono" style={{ textAlign: 'right' }}>{fmtA(a.sanctionedAmount)}</td>
                             <td>{fmtD(a.loginDate)}</td>
                             <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
-                              <button className="gearbtn" title={`Email documents to ${lender.name}`} aria-label={`Email documents to ${lender.name}`}><IconMail /></button>
+                              <button className="gearbtn" title={`Email documents to ${lender.name}`} aria-label={`Email documents to ${lender.name}`} onClick={() => setFileMsg({ dealId: a.dealId, applicationId: a.id })}><IconMail /></button>
                             </td>
                           </tr>
                         ))}

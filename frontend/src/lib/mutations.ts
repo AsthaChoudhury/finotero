@@ -709,3 +709,37 @@ const useOwnership = (path: 'claim' | 'release', what: string) => {
 export const useClaimDeal = () => useOwnership('claim', 'claim this customer');
 export const useReleaseDeal = () => useOwnership('release', 'release this customer');
 
+// ---- messages ----
+
+// Records a message the user just opened in WhatsApp / mail. The backend
+// applies what sending it means: a status update restarts the cadence clock,
+// the mandate is marked Sent, a forward is stamped.
+export const useLogMessage = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (m: {
+      channel: 'whatsapp' | 'email'; kind: string; companyId?: string | null; dealId?: string | null;
+      applicationId?: string | null; lenderId?: string | null; recipient: string; subject: string | null; body: string;
+    }) => unwrap((await api.post<ApiEnvelope<{ id: string; companyId: string | null }>>('/api/v1/communications', m)).data),
+    // Mirror the backend's side effects in the cached deal right away: the
+    // next inline edit PUTs the whole deal from cache, and must not send the
+    // pre-message values back.
+    onSuccess: (_saved, m) => {
+      if (!m.dealId) return;
+      const now = new Date().toISOString();
+      const fx: Partial<ApiDeal> = m.kind === 'status' ? { lastStatusAt: now }
+        : m.kind === 'mandate_forward' ? { mandateFwdAt: now }
+        : m.kind === 'mandate' ? { mandateSentAt: now } : {};
+      qc.setQueryData<ApiDeal[]>(queryKeys.deals, (prev) => prev?.map((d) => (d.id !== m.dealId ? d : {
+        ...d, ...fx,
+        ...(m.kind === 'mandate' && (!d.mandateStatus || ['pending', 'drafted'].includes(d.mandateStatus)) ? { mandateStatus: 'sent' } : {}),
+      })));
+    },
+    onError: onFail('Opened, but not recorded'),
+    onSettled: (saved) => {
+      if (saved?.companyId) qc.invalidateQueries({ queryKey: queryKeys.communications(saved.companyId) });
+      qc.invalidateQueries({ queryKey: queryKeys.deals, exact: true });
+    },
+  });
+};
+

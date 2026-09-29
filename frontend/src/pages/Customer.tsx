@@ -4,6 +4,7 @@ import type { FC } from 'react';
 import { fmtA, fmtD, isSettled } from '../types/pipeline';
 import { IconFilter, IconPlus, IconArrow, IconWhatsapp, IconMail, IconPencil } from '../components/icons/icon';
 import { CommonActions } from '../components/shared/CommonActions';
+import { CustomerComposer } from '../components/shared/Composers';
 import { EditableCell } from '../components/customers/Editablecell';
 import { StageSelect } from '../components/customers/Stageselect';
 import { MandateSelect } from '../components/customers/Mandateselect';
@@ -76,6 +77,7 @@ export const Customers: FC = () => {
     // Admins work every deal; an agent their own. Unassigned ones they claim first.
     const canWork = (d: ApiDeal) => isAdmin || (!!currentUser && d.assignedToId === currentUser.id);
     const [logDeal, setLogDeal] = useState<ApiDeal | null>(null);
+    const [nudge, setNudge] = useState<{ companyId: string; dealId: string; channel: 'whatsapp' | 'email' } | null>(null);
     const [editLenderOf, setEditLenderOf] = useState<string | null>(null);
     const lenderOpts = useMemo(() => [...(lendersQ.data ?? [])].sort((a, b) => a.name.localeCompare(b.name)), [lendersQ.data]);
     const productOpts = useMemo(() => (productsQ.data ?? []).filter((p) => p.isActive !== false), [productsQ.data]);
@@ -188,6 +190,7 @@ export const Customers: FC = () => {
 
     return (
         <>
+            {nudge && <CustomerComposer companyId={nudge.companyId} dealId={nudge.dealId} channel={nudge.channel} onClose={() => setNudge(null)} />}
             {logDeal && (
                 <LogFileModal
                     deal={logDeal} companyName={logDeal.companyName} applications={apps.filter((a) => a.dealId === logDeal.id)}
@@ -333,8 +336,8 @@ export const Customers: FC = () => {
                                         </td>
                                         <td className="cs hero heroEnd" rowSpan={rowSpan}>
                                             <span style={{ display: 'flex', gap: 2 }}>
-                                                <button title="Nudge over WhatsApp"><IconWhatsapp /></button>
-                                                <button title="Nudge over email"><IconMail /></button>
+                                                <button title="Message over WhatsApp" aria-label="Message over WhatsApp" disabled={!canWork(d)} onClick={() => setNudge({ companyId: d.companyId, dealId: d.id, channel: 'whatsapp' })}><IconWhatsapp /></button>
+                                                <button title="Message by email" aria-label="Message by email" disabled={!canWork(d)} onClick={() => setNudge({ companyId: d.companyId, dealId: d.id, channel: 'email' })}><IconMail /></button>
                                             </span>
                                         </td>
                                     </>

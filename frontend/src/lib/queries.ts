@@ -25,6 +25,7 @@ export const queryKeys = {
   meetings: ['meetings'] as const,
   settings: ['settings'] as const,
   creditAnalyses: ['credit-analyses'] as const,
+  communications: (companyId: string) => ['communications', companyId] as const,
 };
 
 // ---- Response shapes (mirroring the Spring DTOs) ----
@@ -313,3 +314,16 @@ export const disbursedByApp = (rows: ApiDisbursement[] | undefined) => {
 export const disbursedOf = (
   a: Pick<ApiApplication, 'id' | 'status' | 'sanctionedAmount' | 'loggedAmount'>, byApp: Map<string, number>,
 ) => byApp.get(a.id) ?? (a.status === 'disbursed' ? Number(a.sanctionedAmount || a.loggedAmount) || 0 : 0);
+
+// Messages drafted here and opened in WhatsApp / mail (see lib/messages.ts).
+export interface ApiCommunication {
+  id: string; channel: 'whatsapp' | 'email'; kind: string;
+  companyId: string | null; dealId: string | null; applicationId: string | null; lenderId: string | null;
+  recipient: string | null; subject: string | null; body: string; createdBy: string; createdAt: string;
+}
+
+export const useCommunications = (companyId: string) => useQuery({
+  queryKey: queryKeys.communications(companyId), enabled: !!companyId,
+  queryFn: async () => unwrap((await api.get<ApiEnvelope<ApiCommunication[]>>('/api/v1/communications', { params: { companyId } })).data),
+});
+

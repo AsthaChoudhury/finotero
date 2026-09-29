@@ -16,11 +16,15 @@ import { LogFileModal } from '../components/customers/LogFileModal';
 import { NewDealModal } from '../components/customers/NewDealModal';
 import { showToast } from '../components/shared/Toast';
 import { PickCell } from '../components/shared/PickCell';
+import { CustomerComposer, LenderComposer } from '../components/shared/Composers';
+import { ComposeModal } from '../components/shared/ComposeModal';
+import { MandateModal } from '../components/customers/MandateModal';
+import { lenderEmails, mandateEmail, mandateForward } from '../lib/messages';
 import { Tranches } from '../components/shared/Tranches';
 import { useAuth } from '../context/AuthContext';
 import { errorMessage } from '../lib/api';
 import {
-  disbursedByApp, disbursedOf, useApplications, useSettings, useChecklistItems, useCompany, useCompanyDocuments, useDeals, useDisbursements,
+  disbursedByApp, disbursedOf, useApplications, useCommunications, useSettings, type ApiCommunication, useChecklistItems, useCompany, useCompanyDocuments, useDeals, useDisbursements,
   useLenders, useProducts, useUsers, type ApiApplication, type ApiDisbursement, type ApiDeal, type ApiLender, type ApiProduct, type ApiUser,
 } from '../lib/queries';
 import {
@@ -55,6 +59,8 @@ export const CustomerDetail: FC = () => {
   const usersQ = useUsers(isAdmin);
   const settingsQ = useSettings();
   const [newDealOpen, setNewDealOpen] = useState(false);
+  const [compose, setCompose] = useState<{ kind: 'docs' | 'status' | 'nudge'; channel: 'whatsapp' | 'email' } | null>(null);
+  const commsQ = useCommunications(id);
 
   const updateCompany = useUpdateCompany();
   const deleteCompany = useDeleteCompany();
@@ -191,8 +197,9 @@ export const CustomerDetail: FC = () => {
                 onClose={() => setNewDealOpen(false)} onCreated={() => setNewDealOpen(false)}
               />
             )}
-            <button className="btn" style={{ color: '#1E8E5A' }}><IconWhatsapp />WhatsApp</button>
-            <button className="btn"><IconMail />Email</button>
+            <button className="btn" style={{ color: '#1E8E5A' }} onClick={() => setCompose({ kind: 'status', channel: 'whatsapp' })}><IconWhatsapp />WhatsApp</button>
+            <button className="btn" onClick={() => setCompose({ kind: 'status', channel: 'email' })}><IconMail />Email</button>
+            {compose && <CustomerComposer companyId={company.id} kind={compose.kind} channel={compose.channel} onClose={() => setCompose(null)} />}
           </div>
 
           <div className="recGrid" style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: 13, alignItems: 'start' }}>
@@ -209,6 +216,8 @@ export const CustomerDetail: FC = () => {
                   lenders={lendersQ.data ?? []}
                   products={productsQ.data ?? []}
                   tranches={(disbQ.data ?? []).filter((t) => (dealApps[deal.id] || []).some((a) => a.id === t.applicationId))}
+                  messages={(commsQ.data ?? []).filter((c) => c.dealId === deal.id)}
+                  companyEmail={company.contactEmail}
                   users={usersQ.data}
                   isAdmin={isAdmin}
                   currentUserId={currentUser?.id}
@@ -235,7 +244,7 @@ export const CustomerDetail: FC = () => {
                         <div className="docHint" style={{ marginTop: 11 }}>
                           <IconMail />
                           <div style={{ flex: 1 }}>{pending.length} document{pending.length > 1 ? 's' : ''} still with the customer.</div>
-                          <button className="btn gh" style={{ color: '#1E8E5A' }}><IconWhatsapp />Chase</button>
+                          <button className="btn gh" style={{ color: '#1E8E5A' }} onClick={() => setCompose({ kind: 'docs', channel: 'whatsapp' })}><IconWhatsapp />Chase</button>
                         </div>
                       )}
                     </>
@@ -278,13 +287,15 @@ interface DealSectionProps {
   lenders: ApiLender[];
   products: ApiProduct[];
   tranches: ApiDisbursement[]; // this deal's
+  messages: ApiCommunication[]; // this deal's, newest first
+  companyEmail: string | null;
   users: ApiUser[] | undefined; // undefined while /api/v1/users is unavailable
   isAdmin: boolean;
   currentUserId: string | undefined;
   navigate: (path: string) => void;
 }
 
-const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lenders, products, tranches, users, isAdmin, currentUserId, navigate }) => {
+const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lenders, products, tranches, messages, companyEmail, users, isAdmin, currentUserId, navigate }) => {
   const [expandedApp, setExpandedApp] = useState<Record<string, boolean>>({});
   const [logOpen, setLogOpen] = useState(false);
   const disbByApp = disbursedByApp(tranches);
@@ -293,6 +304,9 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
   const canLog = isAdmin || (!!currentUserId && d.assignedToId === currentUserId);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [mandOpen, setMandOpen] = useState(false);
+  const [lenderMsg, setLenderMsg] = useState<'file_to_lender' | 'lender_status' | null>(null);
+  const [mandateView, setMandateView] = useState<'draft' | 'view' | null>(null);
+  const [mandateSend, setMandateSend] = useState<{ kind: 'mandate' | 'mandate_forward'; letter: string } | null>(null);
 
   const updateDeal = useUpdateDeal();
   const updateApp = useUpdateApplication();
@@ -390,8 +404,9 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
           >
             <IconPlus />Add lenders
           </button>
-          <button className="btn"><IconSend />Send file to lender</button>
-          <button className="btn"><IconClock />Status update to lender</button>
+          <button className="btn" disabled={!canLog} onClick={() => setLenderMsg('file_to_lender')}><IconSend />Send file to lender</button>
+          <button className="btn" disabled={!canLog} onClick={() => setLenderMsg('lender_status')}><IconClock />Status update to lender</button>
+          {lenderMsg && <LenderComposer dealId={d.id} kind={lenderMsg} onClose={() => setLenderMsg(null)} />}
           <button
             className="btn gh" style={{ marginLeft: 'auto' }}
             onClick={() => live.forEach((a) => changeStatus.mutate({ app: a, to: 'hold', reason: 'Parked all on hold' }))}
@@ -539,15 +554,37 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
               <StatusSelect status={d.mandateStatus ?? 'pending'} list={MANDATE_ST} onChange={(v) => onPatchDeal({ mandateStatus: v })} />
               {d.mandateText ? (
                 <>
-                  <button className="btn">View</button>
-                  <button className="btn" style={{ color: 'var(--gold)' }}><IconSpark />Redraft</button>
-                  <button className="btn"><IconMail />Email</button>
+                  <button className="btn" onClick={() => setMandateView('view')}>View</button>
+                  <button className="btn" style={{ color: 'var(--gold)' }} disabled={!canLog} onClick={() => setMandateView('draft')}><IconSpark />Redraft</button>
+                  <button className="btn" disabled={!canLog} onClick={() => setMandateSend({ kind: 'mandate', letter: d.mandateText! })}><IconMail />Email</button>
                 </>
               ) : (
-                <button className="btn" style={{ color: 'var(--gold)' }}><IconSpark />Draft mandate</button>
+                <button className="btn" style={{ color: 'var(--gold)' }} disabled={!canLog} onClick={() => setMandateView('draft')}><IconSpark />Draft mandate</button>
               )}
               {d.mandateStatus === 'signed' && (
-                <button className="btn pri"><IconSend />Forward to lender</button>
+                <button className="btn pri" disabled={!canLog} onClick={() => setMandateSend({ kind: 'mandate_forward', letter: d.mandateText ?? '' })}><IconSend />Forward to lender</button>
+              )}
+              {mandateView && (
+                <MandateModal
+                  deal={d} company={{ name: d.companyName }} productName={productName(d.productId)} mode={mandateView} canEdit={canLog}
+                  onEmail={(letter) => { setMandateView(null); setMandateSend({ kind: 'mandate', letter }); }}
+                  onClose={() => setMandateView(null)}
+                />
+              )}
+              {mandateSend && (
+                <ComposeModal
+                  title={mandateSend.kind === 'mandate' ? 'Email the mandate' : 'Forward the signed mandate'} who={d.companyName}
+                  channels={['email']} initialKind={mandateSend.kind}
+                  draft={(k) => (k === 'mandate'
+                    ? mandateEmail({ company: { name: d.companyName }, letter: mandateSend.letter })
+                    : mandateForward({
+                      company: { name: d.companyName }, deal: d, productName: productName(d.productId),
+                      lenders: live.map(appLender), letter: mandateSend.letter || null,
+                    }))}
+                  to={{ email: mandateSend.kind === 'mandate' ? companyEmail : lenderEmails(list, lenders).join(', ') }}
+                  context={{ companyId: d.companyId, dealId: d.id }}
+                  onClose={() => setMandateSend(null)}
+                />
               )}
             </div>
             {(d.mandateApprovedAt || d.mandateSentAt || d.mandateFwdAt) && (
@@ -661,8 +698,19 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
           if (a.outcomeDate) ev.push([a.outcomeDate, a.status === 'rejected' ? `Rejected by ${lName}` : a.status === 'custrej' ? `Dropped — ${lName}` : `Decision from ${lName}`, a.sanctionedAmount ? `sanctioned ${fmtA(a.sanctionedAmount)}` : '', stg(a.status).c, a.id]);
           if (a.status === 'disbursed' && a.stageAt) ev.push([a.stageAt, `Disbursed by ${lName}`, fmtA(disbursedOf(a, disbByApp)), '#B7860B', a.id]);
         });
-        ([['mandateApprovedAt', 'Mandate drafted'], ['mandateSentAt', 'Mandate sent to customer'], ['mandateDate', 'Mandate signed'], ['mandateFwdAt', 'Mandate forwarded to lender']] as const)
-          .forEach(([k, l]) => { if (d[k]) ev.push([d[k] as string, l, '', '#0E8A80']); });
+        const KIND_LABEL: Record<string, string> = {
+          docs: 'Documents chased', status: 'Status update sent', nudge: 'Follow-up sent', file_to_lender: 'File sent',
+          lender_status: 'Status asked', mandate: 'Mandate emailed', mandate_forward: 'Mandate forwarded', other: 'Message sent',
+        };
+        messages.forEach((m) => {
+          const lender = m.lenderId ? lenders.find((l) => l.id === m.lenderId)?.name : null;
+          ev.push([m.createdAt, `${KIND_LABEL[m.kind] ?? 'Message sent'}${lender ? ` to ${lender}` : ''}`, `${m.channel === 'whatsapp' ? 'WhatsApp' : 'Email'} · ${m.recipient ?? ''}`, '#3F6E8C', m.applicationId ?? undefined]);
+        });
+        // Sent / forwarded show as message rows when there's a message for them;
+        // the deal's own dates cover older data from before messages were logged.
+        const logged = new Set(messages.map((m) => m.kind));
+        ([['mandateApprovedAt', 'Mandate drafted', ''], ['mandateSentAt', 'Mandate sent to customer', 'mandate'], ['mandateDate', 'Mandate signed', ''], ['mandateFwdAt', 'Mandate forwarded to lender', 'mandate_forward']] as const)
+          .forEach(([k, l, kind]) => { if (d[k] && !(kind && logged.has(kind))) ev.push([d[k] as string, l, '', '#0E8A80']); });
         ev.sort((x, y) => new Date(y[0]).getTime() - new Date(x[0]).getTime());
         const show = historyOpen ? ev : ev.slice(0, 8);
         return (
