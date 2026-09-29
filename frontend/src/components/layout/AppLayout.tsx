@@ -9,6 +9,8 @@ import { meetingAtIso, useBook } from '../../lib/book';
 import { useCreateMeeting, useDeleteMeeting } from '../../lib/mutations';
 import { useAuth } from '../../context/AuthContext';
 import { CommandPalette } from '../shared/CommandPalette';
+import { MeetingModal } from '../shared/MeetingModal';
+import { setMeetingOpener, type MeetingTarget } from '../../lib/meetingBus';
 
 // Matches the HTML's <div class="shell"><nav class="rail">...<main class="main">
 //   ...</main></div>. No shared TopBar — each page owns its own ".top" block
@@ -21,9 +23,12 @@ export const AppLayout: FC = () => {
   const createMeeting = useCreateMeeting();
   const deleteMeeting = useDeleteMeeting();
 
+  const [meetingFor, setMeetingFor] = useState<MeetingTarget | null>(null);
+
   useEffect(() => {
     setAssistantOpener(() => setAssistOpen(true));
-    return () => setAssistantOpener(null);
+    setMeetingOpener(setMeetingFor);
+    return () => { setAssistantOpener(null); setMeetingOpener(null); };
   }, []);
 
   // Remembered per browser; storage can be blocked, so never rely on it.
@@ -96,7 +101,9 @@ export const AppLayout: FC = () => {
           });
         }}
         onDeleteMeeting={(id) => deleteMeeting.mutate(id)}
+        onEditMeeting={(id) => setMeetingFor({ id })}
       />
+      {meetingFor && <MeetingModal key={JSON.stringify(meetingFor)} target={meetingFor} onClose={() => setMeetingFor(null)} />}
     </div>
   );
 };

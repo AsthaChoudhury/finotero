@@ -490,6 +490,16 @@ export const useCreateMeeting = () => {
   });
 };
 
+export const useUpdateMeeting = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, m }: { id: string; m: MeetingInput }) =>
+      unwrap((await api.put<ApiEnvelope<ApiMeeting>>(`/api/v1/meetings/${id}`, m)).data),
+    onError: onFail('Could not save the meeting'),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.meetings }),
+  });
+};
+
 export const useDeleteMeeting = () => {
   const qc = useQueryClient();
   return useMutation({

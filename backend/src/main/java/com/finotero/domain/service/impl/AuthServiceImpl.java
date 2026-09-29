@@ -38,6 +38,7 @@ public class AuthServiceImpl implements AuthService {
         private final UserRepository userRepository;
         private final UserSessionRepository userSessionRepository;
         private final PasswordEncoder passwordEncoder;
+        private final LoginAttemptService loginAttempts;
 
         @Value("${app.jwt.refresh-expiration-ms}")
         private long refreshExpirationMs;
@@ -46,21 +47,30 @@ public class AuthServiceImpl implements AuthService {
                         JwtUtils jwtUtils,
                         UserRepository userRepository,
                         UserSessionRepository userSessionRepository,
-                        PasswordEncoder passwordEncoder) {
+                        PasswordEncoder passwordEncoder,
+                        LoginAttemptService loginAttempts) {
                 this.authenticationManager = authenticationManager;
                 this.jwtUtils = jwtUtils;
                 this.userRepository = userRepository;
                 this.userSessionRepository = userSessionRepository;
                 this.passwordEncoder = passwordEncoder;
+                this.loginAttempts = loginAttempts;
         }
 
         @Override
         @Transactional
         public AuthResponse login(LoginRequest loginRequest, HttpServletRequest request) {
-                Authentication authentication = authenticationManager.authenticate(
-                                new UsernamePasswordAuthenticationToken(
-                                                loginRequest.getEmail(),
-                                                loginRequest.getPassword()));
+                loginAttempts.checkNotLocked(loginRequest.getEmail());
+                Authentication authentication;
+                try {
+                        authentication = authenticationManager.authenticate(
+                                        new UsernamePasswordAuthenticationToken(
+                                                        loginRequest.getEmail(),
+                                                        loginRequest.getPassword()));
+                } catch (BadCredentialsException e) {
+                        loginAttempts.recordFailure(loginRequest.getEmail());
+                        throw e;
+                }
 
                 SecurityContextHolder.getContext().setAuthentication(authentication);
                 UserPrincipal userPrincipal = (UserPrincipal) authentication.getPrincipal();
@@ -69,6 +79,8 @@ public class AuthServiceImpl implements AuthService {
                                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", userPrincipal.getId()));
 
                 user.setLastSeenAt(OffsetDateTime.now());
+                user.setFailedLogins(0);
+                user.setLockedUntil(null);
                 userRepository.save(user);
 
                 String jwt = jwtUtils.generateJwtToken(userPrincipal);

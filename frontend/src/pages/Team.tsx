@@ -226,7 +226,9 @@ export const Team: FC = () => {
                         </span>
                       ) : (
                         <>
-                          {u.mustChangePassword ? 'Temporary' : 'Set'}
+                          {u.lockedUntil
+                            ? <span style={{ color: 'var(--red)' }} title={`Too many wrong passwords — unlocks at ${new Date(u.lockedUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}, or reset it now`}>Locked</span>
+                            : u.mustChangePassword ? 'Temporary' : 'Set'}
                           {!isMe && u.isActive !== false && <> · <button className="lnk" style={{ fontSize: 11 }} onClick={() => { setResetFor(u.id); setResetPin(''); }}>reset</button></>}
                         </>
                       )}

@@ -14,5 +14,6 @@ public record UserResponse(
                 Boolean isActive,
                 Boolean mustChangePassword,
                 OffsetDateTime lastSeenAt,
-                OffsetDateTime createdAt) {
+                OffsetDateTime createdAt,
+                OffsetDateTime lockedUntil) {
 }
