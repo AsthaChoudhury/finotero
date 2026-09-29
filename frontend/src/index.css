@@ -2716,3 +2716,21 @@ tr:hover .rowOpen {
     flex-basis: 46vw;
   }
 }
+/* Clickable rows and tiles (Leads' agent table, Home's KPI and glance tiles). */
+.clkRow:hover {
+  background: var(--raise);
+}
+
+.kpi.clk,
+.glance.clk {
+  cursor: pointer;
+  transition: border-color .12s;
+}
+
+.kpi.clk:hover {
+  background: var(--raise);
+}
+
+.glance.clk:hover {
+  border-color: #B7BFCA;
+}
