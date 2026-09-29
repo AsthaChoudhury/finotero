@@ -312,8 +312,16 @@ export const Leads: FC = () => {
                                         const c = (stage: string) => ls.filter((l) => l.stage === stage).length;
                                         const t = todayISO();
                                         return (
-                                            <tr key={u.id || 'unassigned'} style={{ borderTop: '1px solid var(--line)' }}>
-                                                <td style={{ padding: '6px 9px' }}>{u.id ? <span>{u.name}</span> : <span style={{ color: 'var(--amb)' }}>Unassigned</span>}</td>
+                                            <tr
+                                                key={u.id || 'unassigned'} className="clkRow" style={{ borderTop: '1px solid var(--line)', cursor: 'pointer' }}
+                                                // An agent opens their book on Team (same as clicking them there);
+                                                // Unassigned filters the lead list below.
+                                                title={u.id ? `Open ${u.name}'s book` : 'Show unassigned leads'}
+                                                onClick={() => (u.id ? navigate(`/team?agent=${u.id}`) : (setFilter('unassigned'), setPage(0)))}
+                                            >
+                                                <td style={{ padding: '6px 9px' }}>{u.id
+                                                    ? <button className="lnk" style={{ fontWeight: 600 }}>{u.name}</button>
+                                                    : <button className="lnk" style={{ color: 'var(--amb)' }}>Unassigned</button>}</td>
                                                 <td className="mono" style={{ padding: '6px 9px' }}>{ls.length}</td>
                                                 <td className="mono" style={{ padding: '6px 9px', color: 'var(--dim)' }}>{c('new')}</td>
                                                 <td className="mono" style={{ padding: '6px 9px' }}>{c('contacted')}</td>

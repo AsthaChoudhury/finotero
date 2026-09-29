@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { FC } from 'react';
 import { fmtA, fmtD, isSettled } from '../types/pipeline';
 import { IconFilter, IconPlus, IconArrow, IconWhatsapp, IconMail, IconPencil } from '../components/icons/icon';
@@ -90,7 +90,11 @@ export const Customers: FC = () => {
     const appProduct = (a: ApiApplication) => a.productName || productName(a.productId);
 
     const [search, setSearch] = useState('');
-    const [scope, setScope] = useState<Scope>('live');
+    // ?scope= lets other pages (Home's tiles) open a specific view.
+    const [params] = useSearchParams();
+    const [scope, setScope] = useState<Scope>(
+        (['live', 'stalled', 'all', 'pool'] as const).find((k) => k === params.get('scope')) ?? 'live',
+    );
     const [wide, setWide] = useState(false);
     const [filterOpen, setFilterOpen] = useState(false);
     const [filters, setFilters] = useState<CustomerFilters>(emptyFilters);

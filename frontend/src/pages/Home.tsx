@@ -1,4 +1,5 @@
-import { useMemo, useState, type FC, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type FC, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { HeroCard } from '../components/shared/HeroCard';
 import { Panel } from '../components/shared/Panel';
 import { PipelineRow, type PipelineStep } from '../components/shared/PipelineRow';
@@ -14,6 +15,8 @@ import {
 import { toMeeting } from '../lib/book';
 import { buildHomeSummary } from '../lib/homeSummary';
 import { errorMessage } from '../lib/api';
+import { canTransition, useChangeApplicationStatus } from '../lib/mutations';
+import { openAssistant } from '../lib/assistantBus';
 
 // NEXT_STEPS ported from the HTML — which action buttons a PipelineRow
 // offers, per pipeline stage.
@@ -31,10 +34,12 @@ const NEXT_STEPS: Record<string, { label: string; to: string }[]> = {
   disbpend: [{ label: 'Money received', to: 'disbursed' }, { label: 'Park', to: 'hold' }],
 };
 
-const stepsFor = (status: string): PipelineStep[] =>
-  (NEXT_STEPS[status] || []).map((s) => ({
+// Only the moves the backend accepts from this stage are offered.
+const stepsFor = (status: string, move: (to: string) => void): PipelineStep[] =>
+  (NEXT_STEPS[status] || []).filter((s) => canTransition(status, s.to)).map((s) => ({
     label: s.label,
     variant: s.to === 'disbursed' ? 'go' : ['rejected', 'custrej'].includes(s.to) ? 'no' : 'default',
+    onClick: () => move(s.to),
   }));
 
 // Matches delta() in vHome() — % change vs last month, or "new" if last
@@ -57,6 +62,21 @@ export const Home: FC = () => {
   const companyDocs = useAllCompanyDocuments();
   const all = [companies, deals, applications, lenders, products, disbursements, meetings, checklist, companyDocs];
 
+  const navigate = useNavigate();
+  const changeStatus = useChangeApplicationStatus();
+  const waitingRef = useRef<HTMLDivElement>(null);
+  const closingRef = useRef<HTMLDivElement>(null);
+  const scrollTo = (el: HTMLDivElement | null) => el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  // Same step buttons as the Deals board, against the live file.
+  const move = (appId: string) => (to: string) => {
+    const app = applications.data?.find((a) => a.id === appId);
+    if (app) changeStatus.mutate({ app, to });
+  };
+  const rowLinks = (r: { appId: string; companyId: string; lender: string }) => ({
+    onOpenFile: () => navigate(`/file/${r.appId}`),
+    onOpenCustomer: () => navigate(`/customers/${r.companyId}`),
+    onOpenLender: () => r.lender && navigate(`/lenders/${encodeURIComponent(r.lender)}`),
+  });
   const [tipsOn, setTipsOn] = useState(true);
   const [stageFilter, setStageFilter] = useState('');
   const month = new Date().toLocaleString('en', { month: 'long' });
@@ -133,6 +153,7 @@ export const Home: FC = () => {
               valueSize="big"
               sub={`${d.waitingCount} file${d.waitingCount === 1 ? '' : 's'} overdue${d.oldestDays ? ` · oldest ${d.oldestDays} days` : ''}`}
               foot={d.waitingCount ? undefined : 'Every sanctioned file has been disbursed.'}
+              onClick={() => scrollTo(waitingRef.current)}
             />
             <HeroCard
               label="Closest to closing"
@@ -140,6 +161,7 @@ export const Home: FC = () => {
               valueColor="#9C8420"
               sub={`${d.likelyCount} at sanction or term sheet`}
               foot={`${d.disbPendCount} more awaiting disbursement`}
+              onClick={() => scrollTo(closingRef.current)}
             />
             <HeroCard
               label={`Disbursed · ${month}`}
@@ -147,6 +169,7 @@ export const Home: FC = () => {
               valueColor="var(--gold)"
               sub={`${fmtA(d.disbFY)} so far this FY`}
               foot={`${d.liveCount} files live · ${fmtA(d.pipeVal)} in play`}
+              onClick={() => navigate('/deals')}
             />
             <HeroCard
               label="Gone quiet"
@@ -154,6 +177,7 @@ export const Home: FC = () => {
               valueColor={d.stuckCount ? 'var(--red)' : 'var(--teal)'}
               sub="no movement in 7+ days"
               foot={d.dueCount ? `${d.dueCount} follow-up${d.dueCount === 1 ? '' : 's'} due` : 'no follow-ups due'}
+              onClick={() => navigate('/customers?scope=stalled')}
             />
           </div>
 
@@ -169,7 +193,7 @@ export const Home: FC = () => {
               </h3>
               <div style={{ display: 'flex', gap: 9, overflowX: 'auto', padding: '0 15px 14px' }}>
                 {d.freshCustomers.slice(0, 8).map((c) => (
-                  <button key={c.id} className="newCard">
+                  <button key={c.id} className="newCard" onClick={() => navigate(`/customers/${c.id}`)}>
                     <div style={{ fontWeight: 600, fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name}</div>
                     <div style={{ fontSize: 11, color: 'var(--dim)', marginTop: 3 }}>{c.product || '—'} · {fmtA(c.amt)}</div>
                     <div style={{ fontSize: 11, color: c.lenderCount ? 'var(--mut)' : 'var(--red)', marginTop: 5 }}>
@@ -197,6 +221,7 @@ export const Home: FC = () => {
           )}
 
           {/* ===== waiting on money ===== */}
+          <div ref={waitingRef} style={{ scrollMarginTop: 12 }}>
           <Panel
             title={`Sanctioned but not disbursed — from ${month} or earlier, or sitting 21+ days`}
             headerExtra={<span className="mono" style={{ color: 'var(--gold)', letterSpacing: 0, fontSize: 12, textTransform: 'none' }}>{fmtA(d.waitingVal)}</span>}
@@ -208,7 +233,8 @@ export const Home: FC = () => {
                 lenderName={w.lender}
                 status={w.status}
                 subLine={w.outcomeDate ? `sanctioned ${fmtD(w.outcomeDate)}` : 'no date on file'}
-                steps={stepsFor(w.status)}
+                steps={stepsFor(w.status, move(w.appId))}
+                {...rowLinks(w)}
                 rightBadge={
                   <span className="hage mono" style={{ color: w.ageDays == null ? 'var(--dim)' : w.ageDays > 60 ? 'var(--red)' : w.ageDays > 30 ? 'var(--amber)' : 'var(--mut)' }}>
                     {w.ageDays == null ? 'no date' : `${w.ageDays}d`}
@@ -218,6 +244,7 @@ export const Home: FC = () => {
               />
             )) : <div className="empty">No sanctioned file is overdue.</div>}
           </Panel>
+          </div>
 
           <div className="grid2" style={{ display: 'grid', gridTemplateColumns: '1.25fr 1fr', gap: 13, alignItems: 'start' }}>
             {/* ===== needs you today ===== */}
@@ -236,7 +263,8 @@ export const Home: FC = () => {
                   lenderName={n.lender}
                   status={n.status}
                   subLine={n.kind === 'due' && n.nextAction ? n.nextAction : undefined}
-                  steps={stepsFor(n.status)}
+                  steps={stepsFor(n.status, move(n.appId))}
+                  {...rowLinks(n)}
                   rightBadge={
                     <span className="mono" style={{ fontSize: 11, color: n.kind === 'due' ? (n.daysUntilOrQuiet < 0 ? 'var(--red)' : n.daysUntilOrQuiet === 0 ? 'var(--gold)' : 'var(--mut)') : 'var(--red)' }}>
                       {n.kind === 'due'
@@ -250,6 +278,7 @@ export const Home: FC = () => {
 
             {/* ===== right rail ===== */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
+              <div ref={closingRef} style={{ scrollMarginTop: 12 }}>
               <Panel title="Closest to closing">
                 {d.closing.length ? d.closing.slice(0, 4).map((c) => (
                   <ListItem
@@ -257,10 +286,12 @@ export const Home: FC = () => {
                     leading={<span className="dotc" style={{ background: '#9C8420' }} />}
                     title={<div className="pairLine"><span className="hname">{c.customerName}</span><span className="pairX">×</span><span className="hname lend">{c.lender}</span></div>}
                     sub={c.status}
+                    onClick={() => navigate(`/file/${c.appId}`)}
                     trailing={<span className="mono" style={{ fontWeight: 500, color: '#9C8420' }}>{fmtA(c.value)}</span>}
                   />
                 )) : <div className="empty">Nothing at sanction or term sheet yet.</div>}
               </Panel>
+              </div>
 
               <Panel title="Renewals inside 90 days">
                 {d.renewals.length ? d.renewals.slice(0, 4).map((r) => (
@@ -268,6 +299,7 @@ export const Home: FC = () => {
                     key={r.companyId}
                     title={r.customerName}
                     sub={`${r.lender || 'no lender on file'} · ${r.renewalStatus || 'Due'}`}
+                    onClick={() => navigate(`/customers/${r.companyId}`)}
                     trailing={<span className="mono" style={{ fontSize: 11, color: r.daysUntil < 0 ? 'var(--red)' : r.daysUntil <= 30 ? 'var(--gold)' : 'var(--mut)' }}>{r.daysUntil < 0 ? `${-r.daysUntil}d over` : `${r.daysUntil}d`}</span>}
                   />
                 )) : <div className="empty">No renewal dates set. Add one on any customer to start tracking trail income.</div>}
@@ -275,7 +307,7 @@ export const Home: FC = () => {
 
               <Panel
                 title="Your schedule"
-                headerExtra={<button className="btn gh" style={{ fontSize: 11, fontWeight: 400, color: 'var(--gold)' }}><IconSpark />Schedule something</button>}
+                headerExtra={<button className="btn gh" style={{ fontSize: 11, fontWeight: 400, color: 'var(--gold)' }} onClick={openAssistant}><IconSpark />Schedule something</button>}
               >
                 {d.schedule.length ? d.schedule.slice(0, 4).map((m) => (
                   <ListItem
@@ -283,6 +315,10 @@ export const Home: FC = () => {
                     leading={<span className="mono" style={{ width: 64, flex: '0 0 64px', fontSize: 11, color: 'var(--mut)' }}>{fmtD(m.date)}<br /><span style={{ color: 'var(--dim)' }}>{m.time}</span></span>}
                     title={m.title}
                     sub={m.note.slice(0, 64)}
+                    onClick={() => {
+                      const companyId = meetings.data?.find((x) => x.id === m.id)?.companyId;
+                      navigate(companyId ? `/customers/${companyId}` : '/reminders');
+                    }}
                     trailing={<span className="mono" style={{ fontSize: 11, color: 'var(--dim)' }}>{m.daysUntil === 0 ? 'today' : m.daysUntil === 1 ? 'tomorrow' : `in ${m.daysUntil}d`}</span>}
                   />
                 )) : <div className="empty" style={{ padding: 16 }}>Nothing scheduled. Type an instruction in the assistant — "meet Acme Corp tomorrow 4pm".</div>}
@@ -297,15 +333,15 @@ export const Home: FC = () => {
               const dLogin = delta(d.kpi.loginsM, d.kpi.loginsLM, lastMonthShort);
               const dSanc = delta(d.kpi.sancM, d.kpi.sancLM, lastMonthShort);
               const dDisb = delta(d.disbMTD, d.kpi.disbLM, lastMonthShort);
-              const items: { l: string; v: string | number; s: ReactNode; c?: string }[] = [
-                { l: `Logins · ${month.slice(0, 3)}`, v: d.kpi.loginsM, s: <span style={{ color: dLogin.color }}>{dLogin.text}</span> },
-                { l: `Sanctions · ${month.slice(0, 3)}`, v: d.kpi.sancM, s: <span style={{ color: dSanc.color }}>{dSanc.text}</span>, c: '#9C8420' },
-                { l: `Disbursed · ${month.slice(0, 3)}`, v: fmtA(d.disbMTD), s: <span style={{ color: dDisb.color }}>{dDisb.text}</span>, c: 'var(--gold)' },
-                { l: 'Win rate', v: `${d.kpi.winRate}%`, s: `${d.kpi.wonCount} won · ${d.kpi.lostCount} lost` },
-                { l: 'Median TAT', v: d.kpi.medianTatDays != null ? `${d.kpi.medianTatDays}d` : '—', s: 'login to outcome', c: d.kpi.medianTatDays != null && d.kpi.medianTatDays > 30 ? 'var(--red)' : undefined },
+              const items: { l: string; v: string | number; s: ReactNode; c?: string; to: string }[] = [
+                { l: `Logins · ${month.slice(0, 3)}`, v: d.kpi.loginsM, s: <span style={{ color: dLogin.color }}>{dLogin.text}</span>, to: '/deals' },
+                { l: `Sanctions · ${month.slice(0, 3)}`, v: d.kpi.sancM, s: <span style={{ color: dSanc.color }}>{dSanc.text}</span>, c: '#9C8420', to: '/deals' },
+                { l: `Disbursed · ${month.slice(0, 3)}`, v: fmtA(d.disbMTD), s: <span style={{ color: dDisb.color }}>{dDisb.text}</span>, c: 'var(--gold)', to: '/products' },
+                { l: 'Win rate', v: `${d.kpi.winRate}%`, s: `${d.kpi.wonCount} won · ${d.kpi.lostCount} lost`, to: '/lenders' },
+                { l: 'Median TAT', v: d.kpi.medianTatDays != null ? `${d.kpi.medianTatDays}d` : '—', s: 'login to outcome', c: d.kpi.medianTatDays != null && d.kpi.medianTatDays > 30 ? 'var(--red)' : undefined, to: '/lenders' },
               ];
               return items.map((it, i) => (
-                <div className="kpi" key={i}>
+                <div className="kpi clk" key={i} onClick={() => navigate(it.to)}>
                   <div className="lbl">{it.l}</div>
                   <div className="v mono" style={it.c ? { color: it.c } : undefined}>{it.v}</div>
                   <div className="s">{it.s}</div>
@@ -318,14 +354,14 @@ export const Home: FC = () => {
           <Panel title="Your book at a glance">
             <div style={{ padding: '0 18px 16px', display: 'flex', flexWrap: 'wrap', gap: 11 }}>
               {[
-                ['Customers in book', d.customerCount, `${d.openDeals} with a live file`],
-                ['Live files', d.liveCount, `${fmtA(d.pipeVal)} Cr in play`],
-                ['Disbursed this month', `${fmtA(d.disbMTD)} Cr`, `${fmtA(d.disbFY)} Cr this FY`],
-                ['Documents pending', d.docPendingCount, `customer${d.docPendingCount === 1 ? '' : 's'} still owe something`],
-                ['Follow-ups overdue', d.overdueFollowups, d.overdueFollowups ? 'needs a nudge today' : 'all caught up'],
-                ['Missing contact info', d.missingContactCount, d.missingContactCount ? 'no phone or email on file' : 'every customer reachable'],
-              ].map(([l, v, s], i) => (
-                <div key={i} style={{ flex: 1, minWidth: 170, border: '1px solid var(--line)', borderRadius: 12, padding: '13px 15px', background: '#fff' }}>
+                ['Customers in book', d.customerCount, `${d.openDeals} with a live file`, '/customers?scope=all'],
+                ['Live files', d.liveCount, `${fmtA(d.pipeVal)} Cr in play`, '/deals'],
+                ['Disbursed this month', `${fmtA(d.disbMTD)} Cr`, `${fmtA(d.disbFY)} Cr this FY`, '/products'],
+                ['Documents pending', d.docPendingCount, `customer${d.docPendingCount === 1 ? '' : 's'} still owe something`, '/documents'],
+                ['Follow-ups overdue', d.overdueFollowups, d.overdueFollowups ? 'needs a nudge today' : 'all caught up', '/reminders'],
+                ['Missing contact info', d.missingContactCount, d.missingContactCount ? 'no phone or email on file' : 'every customer reachable', '/customers?scope=all'],
+              ].map(([l, v, s, to], i) => (
+                <div key={i} className="glance clk" onClick={() => navigate(String(to))} style={{ flex: 1, minWidth: 170, border: '1px solid var(--line)', borderRadius: 12, padding: '13px 15px', background: '#fff' }}>
                   <div className="lbl">{l}</div>
                   <div className="mono" style={{ fontSize: 20, fontWeight: 600, letterSpacing: '-.6px', marginTop: 6 }}>{v}</div>
                   <div style={{ fontSize: 11, color: 'var(--dim)', marginTop: 4 }}>{s}</div>
@@ -345,7 +381,7 @@ export const Home: FC = () => {
                 </div>
                 <div className="plegend">
                   {d.phases.map((p, i) => (
-                    <div className="pleg" key={i}>
+                    <div className="pleg" key={i} style={{ cursor: 'pointer' }} onClick={() => navigate('/deals')}>
                       <i style={{ background: p.c }} />
                       <div><div>{p.name}</div><div className="pv mono">{p.count} file{p.count === 1 ? '' : 's'} · {fmtA(p.value)}</div></div>
                     </div>

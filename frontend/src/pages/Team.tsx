@@ -1,5 +1,5 @@
-import { useMemo, useState, type FC } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState, type FC } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { fmtA, isSettled } from '../types/pipeline';
 import { IconPlus } from '../components/icons/icon';
 import { CommonActions } from '../components/shared/CommonActions';
@@ -33,7 +33,17 @@ export const Team: FC = () => {
   const resetPassword = useResetUserPassword();
 
   const [teamQ, setTeamQ] = useState('');
-  const [teamFilt, setTeamFilt] = useState('all');
+  // ?agent=<id> (from Leads' "How the list is moving") opens straight on that agent's book.
+  const [params] = useSearchParams();
+  const [teamFilt, setTeamFilt] = useState(params.get('agent') || 'all');
+  const bookRef = useRef<HTMLDivElement>(null);
+  const scrolled = useRef(false);
+  useEffect(() => {
+    if (params.get('agent') && !scrolled.current && bookRef.current) {
+      scrolled.current = true;
+      bookRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  });
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPin, setNewPin] = useState('');
@@ -254,7 +264,7 @@ export const Team: FC = () => {
           </div>
 
           {/* ===== assign work ===== */}
-          <div className="panel" style={{ padding: 16 }}>
+          <div className="panel" style={{ padding: 16 }} ref={bookRef}>
             <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 4 }}>Assign work</div>
             <div style={{ fontSize: 11, color: 'var(--dim)', marginBottom: 10 }}>
               One owner per deal. Whoever holds it has every right on that requirement — lender files, documents, forwarding, drafts and escalation.
