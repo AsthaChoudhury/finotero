@@ -2,6 +2,7 @@ import { useMemo, useState, type FC } from 'react';
 import { REM_WIN, REM_KINDS } from '../types/reminder';
 import { IconWhatsapp, IconClock } from '../components/icons/icon';
 import { CommonActions } from '../components/shared/CommonActions';
+import { CustomerComposer } from '../components/shared/Composers';
 import { showToast } from '../components/shared/Toast';
 import { errorMessage } from '../lib/api';
 import { toMeeting } from '../lib/book';
@@ -14,6 +15,11 @@ import { useUpdateApplication } from '../lib/mutations';
 // Follow-ups move their next-action date; quiet files are snoozed. Other
 // kinds are dated by the thing itself (a renewal, a meeting) and don't move.
 const MOVABLE = ['followup', 'quiet'];
+
+// Which customer message a reminder turns into.
+type MsgKind = 'status' | 'docs' | 'nudge';
+const msgKindFor = (k: string): MsgKind => (k === 'status' ? 'status' : k === 'docs' ? 'docs' : 'nudge');
+interface QueueItem { companyId: string; dealId?: string; kind: MsgKind }
 
 export const Reminders: FC = () => {
   const companiesQ = useCompanies();
@@ -39,6 +45,28 @@ export const Reminders: FC = () => {
   const [kind, setKind] = useState('');
   const [sel, setSel] = useState<Record<string, boolean>>({});
   const pushDays = settingsQ.data?.remPushDays ?? 3;
+  // "Send today": one composer per selected customer, in turn.
+  const [queue, setQueue] = useState<QueueItem[] | null>(null);
+  const [qi, setQi] = useState(0);
+  const [note, setNote] = useState<ReminderRow | null>(null);
+  const startQueue = (rows: ReminderRow[]) => {
+    const seen = new Set<string>();
+    const items = rows.filter((r) => r.cid).map((r) => ({ companyId: r.cid!, dealId: r.dealId, kind: msgKindFor(r.kind) }))
+      .filter((x) => { const k = `${x.companyId}|${x.kind}`; if (seen.has(k)) return false; seen.add(k); return true; });
+    if (!items.length) return showToast('Pick reminders for a customer first');
+    setQi(0); setQueue(items);
+  };
+  const next = () => { if (queue && qi + 1 < queue.length) setQi(qi + 1); else { setQueue(null); setSel({}); } };
+  // What a reminder is about, for kinds that aren't a customer message.
+  const noteText = (r: ReminderRow) => {
+    if ((r.kind === 'followup' || r.kind === 'quiet') && r.appId) {
+      return appsQ.data?.find((a) => a.id === r.appId)?.lenderRemarks || 'No remarks on record for this file yet.';
+    }
+    if (r.kind === 'meeting' && r.meetId) {
+      return meetingsQ.data?.find((m) => m.id === r.meetId)?.note || 'No notes added to this meeting yet.';
+    }
+    return r.sub || 'No further detail on this reminder.';
+  };
 
   const today = new Date().toISOString().slice(0, 10);
   const moveOn = (rows: ReminderRow[], n: number) => {
@@ -77,6 +105,30 @@ export const Reminders: FC = () => {
 
   return (
     <>
+      {queue && queue[qi] && (
+        <CustomerComposer
+          key={`${queue[qi].companyId}|${queue[qi].kind}|${qi}`}
+          companyId={queue[qi].companyId} dealId={queue[qi].dealId} kind={queue[qi].kind}
+          queue={queue.length > 1 ? { index: qi, total: queue.length, onSkip: next } : undefined}
+          onSent={queue.length > 1 ? next : undefined}
+          onClose={() => { setQueue(null); }}
+        />
+      )}
+      {note && (
+        <>
+          <div className="overlay" onClick={() => setNote(null)} />
+          <div className="modal" role="dialog" style={{ maxWidth: 480 }}>
+            <div style={{ padding: '15px 18px 9px' }}>
+              <div className="lbl">{(REM_KINDS[note.kind] || ['Reminder'])[0]}</div>
+              <div style={{ fontSize: 15, fontWeight: 600, marginTop: 2 }}>{note.title}</div>
+            </div>
+            <div style={{ padding: '0 18px 14px', fontSize: 13, whiteSpace: 'pre-wrap', color: 'var(--mut)' }}>{noteText(note)}</div>
+            <div style={{ padding: '11px 18px', borderTop: '1px solid var(--line)', textAlign: 'right' }}>
+              <button className="btn" onClick={() => setNote(null)}>Close</button>
+            </div>
+          </div>
+        </>
+      )}
       <div className="top">
         <div><h1>Reminders</h1><div className="subT">Everything due, in one queue</div></div>
         <div style={{ display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -102,7 +154,7 @@ export const Reminders: FC = () => {
               {list.length} waiting{kind ? ` · ${REM_KINDS[kind][0].toLowerCase()}` : ''}
               {win !== 'all' && list.length === all.length && all.length > 0 ? ' · everything is already due' : ''}
             </span>
-            <button className={`btn${selCount ? ' pri' : ' gh'}`} style={{ marginLeft: 'auto' }}>
+            <button className={`btn${selCount ? ' pri' : ' gh'}`} style={{ marginLeft: 'auto' }} disabled={!selCount} onClick={() => startQueue(list.filter((r) => sel[r.id]))}>
               <IconWhatsapp />Send today{selCount ? ` (${selCount})` : ''}
             </button>
             <button
@@ -149,7 +201,13 @@ export const Reminders: FC = () => {
                       onChange={(e) => setSel((prev) => ({ ...prev, [r.id]: e.target.checked }))}
                     />
                   ) : <span style={{ width: 19, flex: '0 0 auto' }} />}
-                  <button className="remKind" title="Click to view the message" style={{ color: col, background: col + '14', border: 'none', cursor: 'pointer' }}>{lab}</button>
+                  <button
+                    className="remKind" title={r.cid && ['status', 'docs', 'followup', 'quiet'].includes(r.kind) ? 'Click to see the message' : 'Click for details'}
+                    style={{ color: col, background: col + '14', border: 'none', cursor: 'pointer' }}
+                    onClick={() => (r.cid && ['status', 'docs', 'followup', 'quiet'].includes(r.kind) ? startQueue([r]) : setNote(r))}
+                  >
+                    {lab}
+                  </button>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div className="hname">{r.title}</div>
                     <div className="hsub">{r.sub}</div>
@@ -158,7 +216,7 @@ export const Reminders: FC = () => {
                     {r.due ? (r.late! < 0 ? `${-r.late!}d late` : r.late === 0 ? `today${r.time ? ' ' + r.time : ''}` : `in ${r.late}d`) : '—'}
                   </span>
                   <span style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
-                    {r.cid && r.kind === 'status' && <button className="btn gh" style={{ fontSize: 11 }}>Send</button>}
+                    {r.cid && r.kind === 'status' && <button className="btn gh" style={{ fontSize: 11 }} onClick={() => startQueue([r])}>Send</button>}
                     {MOVABLE.includes(r.kind) && <>
                       <button className="lnk" title="Move on 3 days" aria-label="Move on 3 days" style={{ fontSize: 11, fontWeight: 600 }} onClick={() => moveOn([r], 3)}>3d</button>
                       <button className="lnk" title="Move on a week" aria-label="Move on a week" style={{ fontSize: 11, fontWeight: 600 }} onClick={() => moveOn([r], 7)}>1w</button>

@@ -5,6 +5,7 @@ import { IconChevR, IconChevD, IconRefresh, IconWhatsapp, IconMail, IconCheck, I
 import { SourcesBar, defaultSources } from '../components/shared/SourcesBar';
 import { DOC_STATES } from '../types/pipeline';
 import { CommonActions } from '../components/shared/CommonActions';
+import { CustomerComposer } from '../components/shared/Composers';
 import { errorMessage } from '../lib/api';
 import {
   docProgress, useAllCompanyDocuments, useApplications, useChecklistItems, useCompanies, useDeals,
@@ -25,6 +26,7 @@ export const Documents: FC = () => {
   const setDocStatus = useSetCompanyDocumentStatus();
 
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [chase, setChase] = useState<{ companyId: string; channel: 'whatsapp' | 'email' } | null>(null);
   // Drive/WhatsApp/email connectors don't exist on the backend yet, so this
   // is always the static default list.
   const anySrc = defaultSources.some((s) => s.connected);
@@ -92,6 +94,7 @@ export const Documents: FC = () => {
 
   return (
     <>
+      {chase && <CustomerComposer companyId={chase.companyId} kind="docs" channel={chase.channel} onClose={() => setChase(null)} />}
       {header}
       <div className="body">
         {/* ===== head: stat strip + legend + actions ===== */}
@@ -143,8 +146,8 @@ export const Documents: FC = () => {
                   {query.length > 0 && <span className="mono" style={{ fontSize: 11, color: 'var(--red)' }}>{query.length} queried</span>}
                   <span style={{ marginLeft: 'auto', display: 'flex', gap: 3 }}>
                     <button className="gearbtn" title="Read new files from your connected sources" aria-label="Read new files from your connected sources" onClick={(e) => e.stopPropagation()}><IconRefresh /></button>
-                    <button className="gearbtn" title="Nudge over WhatsApp" aria-label="Nudge over WhatsApp" onClick={(e) => e.stopPropagation()}><IconWhatsapp /></button>
-                    <button className="gearbtn" title="Nudge over email" aria-label="Nudge over email" onClick={(e) => e.stopPropagation()}><IconMail /></button>
+                    <button className="gearbtn" title="Chase on WhatsApp" aria-label="Chase on WhatsApp" onClick={(e) => { e.stopPropagation(); setChase({ companyId: c.id, channel: 'whatsapp' }); }}><IconWhatsapp /></button>
+                    <button className="gearbtn" title="Chase by email" aria-label="Chase by email" onClick={(e) => { e.stopPropagation(); setChase({ companyId: c.id, channel: 'email' }); }}><IconMail /></button>
                   </span>
                 </div>
                 {open && (
@@ -154,8 +157,8 @@ export const Documents: FC = () => {
                     </div>
                     <div style={{ display: 'flex', gap: 10, marginTop: 11, alignItems: 'center', flexWrap: 'wrap' }}>
                       <button className="btn gh" style={{ fontSize: 12, color: 'var(--teal)' }}><IconRefresh />Read new files</button>
-                      <button className="btn gh" style={{ fontSize: 12, color: '#1E8E5A' }}><IconWhatsapp />Chase on WhatsApp</button>
-                      <button className="btn gh" style={{ fontSize: 12 }}><IconMail />Chase by email</button>
+                      <button className="btn gh" style={{ fontSize: 12, color: '#1E8E5A' }} onClick={() => setChase({ companyId: c.id, channel: 'whatsapp' })}><IconWhatsapp />Chase on WhatsApp</button>
+                      <button className="btn gh" style={{ fontSize: 12 }} onClick={() => setChase({ companyId: c.id, channel: 'email' })}><IconMail />Chase by email</button>
                       {/* One upsert per document — there's no bulk endpoint. */}
                       <button className="btn gh" style={{ fontSize: 12 }} onClick={() => names.forEach((n) => setStatus(c, n, 'received'))}><IconCheck />Mark all received</button>
                       <span style={{ fontSize: 11, color: 'var(--dim)', marginLeft: 'auto' }}>documents are read automatically · click one to view it or correct its status</span>
