@@ -22,6 +22,11 @@ import { exportBookCsv } from './exportCsv';
 
 const isSettled = (status: string) => status === 'disbursed' || ['hold', 'rejected', 'custrej'].includes(status);
 const reEsc = (s: string) => String(s ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// Replies are rendered as HTML; anything from the book or the user goes
+// through this first.
+export const escapeHtml = (s: string | number | null | undefined) => String(s ?? '')
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+const esc = escapeHtml;
 const digits = (s: string) => String(s || '').replace(/[^0-9]/g, '');
 
 export type Instruction =
@@ -85,7 +90,8 @@ export function parseInstruction(
   }
   const stHit = STW.find(([re]) => re.test(low));
   if (/^(mark|move|set)\b/.test(low) && stHit) {
-    const who = ff(low);
+    // "mark Acme HDFC sanctioned" names both; the file is the customer's.
+    const who = fuzzyFindBoth(low, companies, applications, lenders).cust ?? ff(low);
     const lender = lenderNames.filter((l) => low.includes(l.toLowerCase())).sort((a, b) => b.length - a.length)[0];
     return { kind: 'stage', who, lender, stId: stHit[1], stName: stHit[2] };
   }
@@ -150,9 +156,10 @@ export function parseInstruction(
 
 export interface IntentResult { say: string; navigateTo?: string }
 
-// What's genuinely actionable today: reads, navigation, export. Writes
-// (stage, cadence, snooze, note, mandate, log, newcust, message) get an
-// honest answer plus a link to where you can actually do it by hand.
+// Reads, navigation and export. Scheduling, messages, stage moves and notes
+// are carried out by AssistantPanel itself (they need the live cache and
+// mutations); the other writes (cadence, snooze, mandate, log, newcust) get
+// an honest answer plus a link to where to do it by hand.
 export function runIntent(
   p: Instruction,
   companies: Company[],
@@ -178,11 +185,11 @@ export function runIntent(
       const cDeals = dealsOf(c.id);
       const live = appsOf(c.id).filter((a) => !isSettled(a.status));
       const body = live.length
-        ? live.slice(0, 10).map((a) => `• ${lenderNameFor(a.lenderId)} — ${a.status}${a.sanctionedAmount ? ` (₹${a.sanctionedAmount} Cr)` : ''}`).join('<br>')
+        ? live.slice(0, 10).map((a) => `• ${esc(lenderNameFor(a.lenderId))} — ${a.status}${a.sanctionedAmount ? ` (₹${a.sanctionedAmount} Cr)` : ''}`).join('<br>')
         : 'No live lender files right now.';
       const single = cDeals.length === 1 ? cDeals[0] : undefined;
       const headline = single ? `${single.productId || 'facility'}${single.amountRequested ? ` · ₹${single.amountRequested} Cr` : ''}` : `${cDeals.length} deals`;
-      return { say: `<b>${c.name}</b> — ${headline}:<div style="margin-top:8px;line-height:1.8;font-size:12px">${body}</div>`, navigateTo: `/customers/${c.id}` };
+      return { say: `<b>${esc(c.name)}</b> — ${headline}:<div style="margin-top:8px;line-height:1.8;font-size:12px">${body}</div>`, navigateTo: `/customers/${c.id}` };
     }
     case 'pending': {
       const c = companyOf(p.who);
@@ -192,7 +199,7 @@ export function runIntent(
       const inHand = need.filter((n) => ['received', 'sent'].includes((records[n] || {}).st || 'pending'));
       const items = need.filter((n) => (records[n] || {}).st !== 'received' && (records[n] || {}).st !== 'sent');
       return {
-        say: `<b>${c.name}</b> — ${inHand.length} of ${need.length} documents in hand.` + (items.length ? `<div style="margin-top:8px;line-height:1.8;font-size:12px">${items.slice(0, 10).map((x) => `• ${x}`).join('<br>')}</div>` : ' Nothing outstanding.'),
+        say: `<b>${esc(c.name)}</b> — ${inHand.length} of ${need.length} documents in hand.` + (items.length ? `<div style="margin-top:8px;line-height:1.8;font-size:12px">${items.slice(0, 10).map((x) => `• ${esc(x)}`).join('<br>')}</div>` : ' Nothing outstanding.'),
         navigateTo: `/customers/${c.id}`,
       };
     }
@@ -224,48 +231,33 @@ export function runIntent(
       return { say: `Exported ${n} row${n === 1 ? '' : 's'} to CSV.` };
     }
     case 'view':
-      return { say: `Opening <b>${p.label}</b>.`, navigateTo: `/${p.view}` };
+      return { say: `Opening <b>${esc(p.label)}</b>.`, navigateTo: `/${p.view}` };
     case 'nav':
-      return { say: `Opening <b>${p.target.label}</b>.`, navigateTo: p.target.type === 'cust' ? `/customers/${p.target.id}` : `/lenders/${encodeURIComponent(p.target.id)}` };
+      return { say: `Opening <b>${esc(p.target.label)}</b>.`, navigateTo: p.target.type === 'cust' ? `/customers/${p.target.id}` : `/lenders/${encodeURIComponent(p.target.id)}` };
     case 'openfile':
-      if (p.app) return { say: `Opening <b>${p.cust.label} × ${p.lender.label}</b>.`, navigateTo: `/file/${p.app.id}` };
-      return { say: `No file on record between <b>${p.cust.label}</b> and <b>${p.lender.label}</b> yet.`, navigateTo: `/customers/${p.cust.id}` };
+      if (p.app) return { say: `Opening <b>${esc(p.cust.label)} × ${esc(p.lender.label)}</b>.`, navigateTo: `/file/${p.app.id}` };
+      return { say: `No file on record between <b>${esc(p.cust.label)}</b> and <b>${esc(p.lender.label)}</b> yet.`, navigateTo: `/customers/${p.cust.id}` };
     case 'newcust':
       if (!p.name) return { say: 'What is the customer called?' };
-      return { say: `Head to Customers and use "New customer" to add <b>${p.name}</b>${p.phone ? ` (${p.phone})` : ''} — creating one from here isn't wired up yet.`, navigateTo: '/customers' };
-    case 'message': {
-      const c = companyOf(p.who);
-      if (!c) return { say: "I couldn't tell which customer — mention their name." };
-      return { say: `Open <b>${c.name}</b>'s page and use the WhatsApp/Email button — sending a draft from here isn't wired up yet.`, navigateTo: `/customers/${c.id}` };
-    }
+      return { say: `Head to Customers and use "New customer" to add <b>${esc(p.name)}</b>${p.phone ? ` (${esc(p.phone)})` : ''} — creating one from here isn't wired up yet.`, navigateTo: '/customers' };
     case 'log': {
       const c = companyOf(p.who);
       if (!c) return { say: "I couldn't tell which customer — mention their name." };
-      return { say: `Open <b>${c.name}</b>'s page to log ${p.lender ? `with <b>${p.lender}</b>` : 'more lenders'} — this isn't wired up from here yet.`, navigateTo: `/customers/${c.id}` };
-    }
-    case 'stage': {
-      const c = companyOf(p.who);
-      if (!c) return { say: `I couldn't tell whose file should move to <b>${p.stName}</b> — mention their name.` };
-      return { say: `Open <b>${c.name}</b>'s page to move a file to <b>${p.stName}</b> — moving it from here isn't wired up yet.`, navigateTo: `/customers/${c.id}` };
+      return { say: `Open <b>${esc(c.name)}</b>'s page to log ${p.lender ? `with <b>${esc(p.lender)}</b>` : 'more lenders'} — this isn't wired up from here yet.`, navigateTo: `/customers/${c.id}` };
     }
     case 'cadence': {
       const c = companyOf(p.who);
       if (!c) return { say: "I couldn't tell which customer — mention their name." };
-      return { say: `Set this from <b>${c.name}</b>'s deal Details panel — the "Update cadence" field.`, navigateTo: `/customers/${c.id}` };
+      return { say: `Set this from <b>${esc(c.name)}</b>'s deal Details panel — the "Update cadence" field.`, navigateTo: `/customers/${c.id}` };
     }
     case 'snooze':
       return { say: 'Snoozing isn’t wired up yet — open Reminders and use "Not today" on the ones you want to hide.', navigateTo: '/reminders' };
     case 'sendall':
       return { say: 'Sending everything due needs Reminders’ bulk-send actions.', navigateTo: '/reminders' };
-    case 'note': {
-      const c = companyOf(p.who);
-      if (!c) return { say: "I couldn't tell which customer — mention their name." };
-      return { say: `Add this from <b>${c.name}</b>'s deal Details panel — the Remarks field.`, navigateTo: `/customers/${c.id}` };
-    }
     case 'mandate': {
       const c = companyOf(p.who);
       if (!c) return { say: "I couldn't tell which customer — mention their name." };
-      return { say: `Draft it from <b>${c.name}</b>'s Mandate panel.`, navigateTo: `/customers/${c.id}` };
+      return { say: `Draft it from <b>${esc(c.name)}</b>'s Mandate panel.`, navigateTo: `/customers/${c.id}` };
     }
     case 'fit':
       return { say: 'Lender-fit scoring from your own book isn’t built yet.' };

@@ -62,11 +62,12 @@ const MeetingForm: FC<{ existing?: ApiMeeting; target: MeetingTarget; onClose: (
     .filter((c) => deals.some((d) => d.companyId === c.id) || c.id === existing?.companyId)
     .sort((a, b) => a.name.localeCompare(b.name));
 
-  const [kind, setKind] = useState<ApiMeeting['kind']>(existing?.kind ?? 'meeting');
+  const fresh = 'id' in target ? {} : target;
+  const [kind, setKind] = useState<ApiMeeting['kind']>(existing?.kind ?? fresh.kind ?? 'meeting');
   const [companyId, setCompanyId] = useState(existing?.companyId ?? ('companyId' in target ? target.companyId ?? '' : ''));
   const [lenderId, setLenderId] = useState(existing?.lenderId ?? ('lenderId' in target ? target.lenderId ?? '' : ''));
-  const [date, setDate] = useState(start?.date ?? tomorrow());
-  const [time, setTime] = useState(start?.time ?? '10:00');
+  const [date, setDate] = useState(start?.date ?? fresh.date ?? tomorrow());
+  const [time, setTime] = useState(start?.time ?? (fresh.time || '10:00'));
   const [note, setNote] = useState(existing?.note ?? '');
   const [link, setLink] = useState(existing?.link ?? '');
   const autoTitle = (k: ApiMeeting['kind'], cid: string, lid: string) => {

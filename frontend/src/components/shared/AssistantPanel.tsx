@@ -5,7 +5,12 @@ import {
   suggestFor, icsFor, gcalLink,
   type Meeting, type Suggestion,
 } from '../../lib/assistantParsing';
-import { parseInstruction, runIntent } from '../../lib/assistantIntents';
+import { escapeHtml as esc, parseInstruction, runIntent } from '../../lib/assistantIntents';
+import { openMeeting } from '../../lib/meetingBus';
+import { openCompose } from '../../lib/composeBus';
+import { useApplications, useDeals } from '../../lib/queries';
+import { canTransition, useChangeApplicationStatus, useUpdateDeal } from '../../lib/mutations';
+import { isSettled, stg } from '../../types/pipeline';
 import { IconX, IconRefresh, IconDownload } from '../icons/icon';
 import type { Company } from '../../types/company';
 import type { Deal, Application, Disbursement } from '../../types/deal';
@@ -61,22 +66,81 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
   );
 
   const say = (html: string, me = false) => setLog((prev) => [...prev, { html, me }]);
+  const appsQ = useApplications();
+  const dealsQ = useDeals();
+  const changeStatus = useChangeApplicationStatus();
+  const updateDeal = useUpdateDeal();
+  const openElsewhere = (fn: () => void) => { onClose(); fn(); };
 
   const send = () => {
     const t = text.trim();
     if (!t) return;
-    say(t, true);
+    say(esc(t), true);
     setText('');
 
     const p = parseInstruction(t, companies, deals, applications, lenders);
 
     if (p.kind === 'schedule') {
-      if (!p.who) { say("I couldn't tell who this is with — mention their name, e.g. \"meet Acme Corp tomorrow 4pm\"."); return; }
-      if (!p.when) { say('When? Try adding a day and time, e.g. "tomorrow 4pm" or "friday 3pm".'); return; }
+      // Missing who or when: open the form with what was understood.
+      if (!p.who || p.who.type !== 'cust' || !p.when) {
+        say('Opening the schedule form with what I understood — fill in the rest there.');
+        const lenderId = p.who?.type === 'lender' ? lenders.find((l) => l.name === p.who!.id)?.id : undefined;
+        openElsewhere(() => openMeeting({
+          companyId: p.who?.type === 'cust' ? p.who.id : undefined, lenderId, kind: p.type, date: p.when?.date, time: p.when?.time,
+        }));
+        return;
+      }
       const label = p.type === 'meeting' ? 'Meeting' : p.type === 'call' ? 'Call' : p.type === 'visit' ? 'Visit' : 'Follow up';
       const m: Meeting = { id: crypto.randomUUID(), kind: p.type, date: p.when.date, time: p.when.time, title: `${label} — ${p.who.label}`, note: '' };
       onAddMeeting(m, p.who);
-      say(`Scheduled <b>${m.title}</b> for <b>${fmtD(m.date)}</b>${m.time ? ` at ${m.time}` : ''}.`);
+      say(`Scheduled <b>${esc(m.title)}</b> for <b>${fmtD(m.date)}</b>${m.time ? ` at ${m.time}` : ''}.`);
+      return;
+    }
+
+    // Messages: the same composer as the customer page — WhatsApp or mail
+    // opens with the draft ready.
+    if (p.kind === 'message') {
+      if (p.who?.type !== 'cust') { say('Which customer? e.g. <b>whatsapp Acme Corp docs</b>.'); return; }
+      const cid = p.who.id;
+      say(`Drafting a ${p.mkind === 'docs' ? 'documents-pending' : p.mkind === 'status' ? 'status' : 'follow-up'} message to <b>${esc(p.who.label)}</b>.`);
+      openElsewhere(() => openCompose({ companyId: cid, kind: p.mkind, channel: p.ch === 'email' ? 'email' : 'whatsapp' }));
+      return;
+    }
+
+    // "mark Acme HDFC sanctioned": moves the one live file it can pin down.
+    if (p.kind === 'stage') {
+      if (p.who?.type !== 'cust') { say(`Whose file goes to <b>${esc(p.stName)}</b>? e.g. <b>mark Acme Corp HDFC sanctioned</b>.`); return; }
+      const cid = p.who.id;
+      const live = (appsQ.data ?? []).filter((a) => a.companyId === cid && !isSettled(a.status)
+        && (!p.lender || (a.lenderName ?? '').toLowerCase() === p.lender.toLowerCase()));
+      if (!live.length) { say(`No live file for <b>${esc(p.who.label)}</b>${p.lender ? ` with <b>${esc(p.lender)}</b>` : ''}.`); return; }
+      if (live.length > 1) {
+        say(`<b>${esc(p.who.label)}</b> has ${live.length} live files — say which lender: ${live.map((a) => `<b>${esc(a.lenderName || 'Lender')}</b>`).join(', ')}.`);
+        return;
+      }
+      const app = live[0];
+      const where = `<b>${esc(p.who.label)} × ${esc(app.lenderName || 'Lender')}</b>`;
+      if (app.status === p.stId) { say(`${where} is already at <b>${esc(p.stName)}</b>.`); return; }
+      if (!canTransition(app.status, p.stId)) {
+        say(`${where} is at <b>${esc(stg(app.status).name)}</b> — it can't go straight to <b>${esc(p.stName)}</b>. Open the file to take it step by step.`);
+        return;
+      }
+      changeStatus.mutate({ app, to: p.stId }, { onSuccess: () => say(`Moved ${where} to <b>${esc(p.stName)}</b>.`) });
+      return;
+    }
+
+    // "note Acme: promoter travelling till Monday" — dated line in the deal's remarks.
+    if (p.kind === 'note') {
+      if (p.who?.type !== 'cust') { say('Note for which customer? e.g. <b>note Acme Corp: promoter travelling</b>.'); return; }
+      if (!p.text.trim()) { say('What should the note say?'); return; }
+      const cid = p.who.id;
+      const mine = (dealsQ.data ?? []).filter((d) => d.companyId === cid).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      const deal = mine.find((d) => (appsQ.data ?? []).some((a) => a.dealId === d.id && !isSettled(a.status))) ?? mine[0];
+      if (!deal) { say(`<b>${esc(p.who.label)}</b> has no deal to note this on.`); return; }
+      const stamp = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+      const remarks = [deal.remarks?.trim(), `${stamp}: ${p.text.trim()}`].filter(Boolean).join('\n');
+      const label = p.who.label;
+      updateDeal.mutate({ deal, changes: { remarks } }, { onSuccess: () => say(`Noted on <b>${esc(label)}</b>.`) });
       return;
     }
 
@@ -104,7 +168,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
         <div className="assistTop">
           <div>
             <div style={{ fontWeight: 600, fontSize: 15 }}>Assistant</div>
-            <div style={{ fontSize: 12, color: 'var(--mut)', marginTop: 2 }}>Type an instruction — meetings, calls, reminders, or just jump somewhere</div>
+            <div style={{ fontSize: 12, color: 'var(--mut)', marginTop: 2 }}>Type an instruction — schedule, message, move a file, or jump somewhere</div>
           </div>
           <button className="btn gh" onClick={onClose}><IconX /></button>
         </div>
@@ -117,12 +181,14 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
             <div className="bub bot">
               I can do a few things from one line:
               <div style={{ marginTop: 8, lineHeight: 1.85, fontSize: 12 }}>
-                <b>meet</b> Acme Corp tomorrow 4pm<br />
+                <b>meet</b> Acme Corp tomorrow 4pm &nbsp;·&nbsp; <b>call</b> Acme Corp friday<br />
+                <b>whatsapp</b> Acme Corp docs &nbsp;·&nbsp; <b>email</b> Acme Corp status<br />
+                <b>mark</b> Acme Corp HDFC sanctioned<br />
+                <b>note</b> Acme Corp: promoter travelling till Monday<br />
                 <b>status of</b> Acme Corp<br />
                 <b>documents pending for</b> Acme Corp<br />
                 <b>how many</b> sanctions this month<br />
-                <b>show</b> customers &nbsp;·&nbsp; <b>ICICI Acme Corp</b> opens that file<br />
-                <span style={{ color: 'var(--dim)' }}>marking a file, sending updates and drafting a mandate point you to the right page for now</span>
+                <b>show</b> customers &nbsp;·&nbsp; <b>ICICI Acme Corp</b> opens that file
               </div>
             </div>
           )}

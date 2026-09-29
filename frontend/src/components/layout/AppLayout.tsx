@@ -11,6 +11,8 @@ import { useAuth } from '../../context/AuthContext';
 import { CommandPalette } from '../shared/CommandPalette';
 import { MeetingModal } from '../shared/MeetingModal';
 import { setMeetingOpener, type MeetingTarget } from '../../lib/meetingBus';
+import { setComposeOpener, type ComposeTarget } from '../../lib/composeBus';
+import { CustomerComposer } from '../shared/Composers';
 
 // Matches the HTML's <div class="shell"><nav class="rail">...<main class="main">
 //   ...</main></div>. No shared TopBar — each page owns its own ".top" block
@@ -24,11 +26,13 @@ export const AppLayout: FC = () => {
   const deleteMeeting = useDeleteMeeting();
 
   const [meetingFor, setMeetingFor] = useState<MeetingTarget | null>(null);
+  const [composeFor, setComposeFor] = useState<ComposeTarget | null>(null);
 
   useEffect(() => {
     setAssistantOpener(() => setAssistOpen(true));
     setMeetingOpener(setMeetingFor);
-    return () => { setAssistantOpener(null); setMeetingOpener(null); };
+    setComposeOpener(setComposeFor);
+    return () => { setAssistantOpener(null); setMeetingOpener(null); setComposeOpener(null); };
   }, []);
 
   // Remembered per browser; storage can be blocked, so never rely on it.
@@ -103,6 +107,12 @@ export const AppLayout: FC = () => {
         onDeleteMeeting={(id) => deleteMeeting.mutate(id)}
         onEditMeeting={(id) => setMeetingFor({ id })}
       />
+      {composeFor && (
+        <CustomerComposer
+          key={JSON.stringify(composeFor)} companyId={composeFor.companyId} kind={composeFor.kind} channel={composeFor.channel}
+          onClose={() => setComposeFor(null)}
+        />
+      )}
       {meetingFor && <MeetingModal key={JSON.stringify(meetingFor)} target={meetingFor} onClose={() => setMeetingFor(null)} />}
     </div>
   );
