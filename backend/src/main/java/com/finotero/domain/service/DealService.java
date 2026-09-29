@@ -12,7 +12,13 @@ public interface DealService {
 
     DealResponse getDealById(UUID id, UUID orgId, UUID currentUserId, boolean isAdmin);
 
-    DealResponse createDeal(DealRequest request, UUID orgId, UUID userId);
+    DealResponse createDeal(DealRequest request, UUID orgId, UUID userId, boolean isAdmin);
+
+    // An agent takes an unassigned deal (admins may too).
+    DealResponse claimDeal(UUID id, UUID orgId, UUID userId, boolean isAdmin);
+
+    // The assigned agent hands a deal back to the unclaimed pool.
+    DealResponse releaseDeal(UUID id, UUID orgId, UUID userId, boolean isAdmin);
 
     DealResponse updateDeal(UUID id, DealRequest request, UUID orgId, UUID currentUserId, boolean isAdmin);
 

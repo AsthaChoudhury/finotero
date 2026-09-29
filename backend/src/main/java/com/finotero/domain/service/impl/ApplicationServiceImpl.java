@@ -190,6 +190,27 @@ public class ApplicationServiceImpl implements ApplicationService {
                 app.setNextAction(dto.nextAction());
                 app.setNextActionDate(dto.nextActionDate());
                 app.setSnoozeUntil(dto.snoozeUntil());
+                // Correcting who a file is with, or under which product (logged
+                // against the wrong one). Same duplicate rule as creating.
+                Lender lender = app.getLender();
+                Product product = app.getProduct();
+                if (dto.lenderId() != null && (lender == null || !dto.lenderId().equals(lender.getId()))) {
+                        lender = lenderRepository.findByIdAndOrganizationId(dto.lenderId(), orgId)
+                                        .orElseThrow(() -> new EntityNotFoundException("Lender not found"));
+                }
+                if (dto.productId() != null && (product == null || !dto.productId().equals(product.getId()))) {
+                        product = productRepository.findByIdAndOrganizationId(dto.productId(), orgId)
+                                        .orElseThrow(() -> new EntityNotFoundException("Product not found"));
+                }
+                if (lender != app.getLender() || product != app.getProduct()) {
+                        if (lender != null && product != null && applicationRepository.existsActiveApplication(
+                                        app.getDeal().getId(), lender.getId(), product.getId(), orgId)) {
+                                throw new IllegalArgumentException(
+                                                "This deal already has a live file with that lender for that product.");
+                        }
+                        app.setLender(lender);
+                        app.setProduct(product);
+                }
                 app.setUpdatedBy(userId);
 
                 return applicationMapper.toDto(applicationRepository.save(app));
