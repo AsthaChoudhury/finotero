@@ -16,7 +16,7 @@ import { toMeeting } from '../lib/book';
 import { buildHomeSummary } from '../lib/homeSummary';
 import { errorMessage } from '../lib/api';
 import { canTransition, useChangeApplicationStatus } from '../lib/mutations';
-import { openAssistant } from '../lib/assistantBus';
+import { openMeeting } from '../lib/meetingBus';
 
 // NEXT_STEPS ported from the HTML — which action buttons a PipelineRow
 // offers, per pipeline stage.
@@ -307,7 +307,7 @@ export const Home: FC = () => {
 
               <Panel
                 title="Your schedule"
-                headerExtra={<button className="btn gh" style={{ fontSize: 11, fontWeight: 400, color: 'var(--gold)' }} onClick={openAssistant}><IconSpark />Schedule something</button>}
+                headerExtra={<button className="btn gh" style={{ fontSize: 11, fontWeight: 400, color: 'var(--gold)' }} onClick={() => openMeeting()}><IconSpark />Schedule something</button>}
               >
                 {d.schedule.length ? d.schedule.slice(0, 4).map((m) => (
                   <ListItem
@@ -315,13 +315,10 @@ export const Home: FC = () => {
                     leading={<span className="mono" style={{ width: 64, flex: '0 0 64px', fontSize: 11, color: 'var(--mut)' }}>{fmtD(m.date)}<br /><span style={{ color: 'var(--dim)' }}>{m.time}</span></span>}
                     title={m.title}
                     sub={m.note.slice(0, 64)}
-                    onClick={() => {
-                      const companyId = meetings.data?.find((x) => x.id === m.id)?.companyId;
-                      navigate(companyId ? `/customers/${companyId}` : '/reminders');
-                    }}
+                    onClick={() => openMeeting({ id: m.id })}
                     trailing={<span className="mono" style={{ fontSize: 11, color: 'var(--dim)' }}>{m.daysUntil === 0 ? 'today' : m.daysUntil === 1 ? 'tomorrow' : `in ${m.daysUntil}d`}</span>}
                   />
-                )) : <div className="empty" style={{ padding: 16 }}>Nothing scheduled. Type an instruction in the assistant — "meet Acme Corp tomorrow 4pm".</div>}
+                )) : <div className="empty" style={{ padding: 16 }}>Nothing scheduled. Use "Schedule something", or tell the assistant — "meet Acme Corp tomorrow 4pm".</div>}
               </Panel>
             </div>
           </div>

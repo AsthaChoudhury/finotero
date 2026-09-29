@@ -32,6 +32,7 @@ import {
   useUpdateApplication, useUpdateCompany, useUpdateDeal,
   numOrNull, strOrNull,
 } from '../lib/mutations';
+import { openMeeting } from '../lib/meetingBus';
 
 const DAY = 86400000;
 const plural = (n: number, noun: string) => (n ? `${n} ${noun}${n === 1 ? '' : 's'}` : '');
@@ -189,6 +190,7 @@ export const CustomerDetail: FC = () => {
 
           {/* ===== contact actions ===== */}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button className="btn" onClick={() => openMeeting({ companyId: company.id })}><IconClock />Schedule</button>
             <button className="btn pri" onClick={() => setNewDealOpen(true)}><IconPlus />New deal</button>
             {newDealOpen && (
               <NewDealModal

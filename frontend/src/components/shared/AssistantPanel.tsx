@@ -27,6 +27,7 @@ interface AssistantPanelProps {
   docsByCompany: Record<string, Record<string, DocRecord>>;
   onAddMeeting: (m: Meeting, who: EntityHit) => void;
   onDeleteMeeting: (id: string) => void;
+  onEditMeeting: (id: string) => void;
 }
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
@@ -40,7 +41,7 @@ const todayISO = () => new Date().toISOString().slice(0, 10);
 // where it can be done by hand today — see runIntent() in
 // lib/assistantIntents.ts.
 export const AssistantPanel: FC<AssistantPanelProps> = ({
-  open, onClose, companies, deals, applications, lenders, disbursements, meetings, docsByCompany, onAddMeeting, onDeleteMeeting,
+  open, onClose, companies, deals, applications, lenders, disbursements, meetings, docsByCompany, onAddMeeting, onDeleteMeeting, onEditMeeting,
 }) => {
   const navigate = useNavigate();
   const [text, setText] = useState('');
@@ -131,7 +132,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
               {upcoming.slice(0, 6).map((m) => (
                 <div className="meetRow" key={m.id}>
                   <span className="mono meetD">{fmtD(m.date)}<br /><span style={{ color: 'var(--dim)' }}>{m.time || ''}</span></span>
-                  <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ flex: 1, minWidth: 0, cursor: 'pointer' }} title="Edit" onClick={() => onEditMeeting(m.id)}>
                     <div style={{ fontWeight: 600, fontSize: 12 }}>{m.title}</div>
                     {m.note && <div style={{ fontSize: 11, color: 'var(--mut)' }}>{m.note}</div>}
                   </span>

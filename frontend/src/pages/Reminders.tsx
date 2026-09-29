@@ -6,6 +6,7 @@ import { CustomerComposer } from '../components/shared/Composers';
 import { showToast } from '../components/shared/Toast';
 import { errorMessage } from '../lib/api';
 import { toMeeting } from '../lib/book';
+import { openMeeting } from '../lib/meetingBus';
 import { addDays, buildReminders, type ReminderRow } from '../lib/reminders';
 import {
   useAllCompanyDocuments, useApplications, useChecklistItems, useCompanies, useDeals, useLenders, useMeetings, useSettings,
@@ -202,9 +203,10 @@ export const Reminders: FC = () => {
                     />
                   ) : <span style={{ width: 19, flex: '0 0 auto' }} />}
                   <button
-                    className="remKind" title={r.cid && ['status', 'docs', 'followup', 'quiet'].includes(r.kind) ? 'Click to see the message' : 'Click for details'}
+                    className="remKind" title={r.cid && ['status', 'docs', 'followup', 'quiet'].includes(r.kind) ? 'Click to see the message' : r.kind === 'meeting' ? 'Click to edit' : 'Click for details'}
                     style={{ color: col, background: col + '14', border: 'none', cursor: 'pointer' }}
-                    onClick={() => (r.cid && ['status', 'docs', 'followup', 'quiet'].includes(r.kind) ? startQueue([r]) : setNote(r))}
+                    onClick={() => (r.cid && ['status', 'docs', 'followup', 'quiet'].includes(r.kind) ? startQueue([r])
+                      : r.kind === 'meeting' && r.meetId ? openMeeting({ id: r.meetId }) : setNote(r))}
                   >
                     {lab}
                   </button>

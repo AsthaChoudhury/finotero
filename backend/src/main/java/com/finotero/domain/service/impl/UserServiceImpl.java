@@ -121,6 +121,9 @@ public class UserServiceImpl implements UserService {
 
         user.setPasswordHash(passwordEncoder.encode(request.temporaryPassword()));
         user.setMustChangePassword(true);
+        // A reset is also how an admin unlocks someone who hit the lockout.
+        user.setFailedLogins(0);
+        user.setLockedUntil(null);
         user.setUpdatedBy(currentUser);
         userRepository.save(user);
 
@@ -150,6 +153,7 @@ public class UserServiceImpl implements UserService {
                 user.getIsActive(),
                 user.getMustChangePassword(),
                 user.getLastSeenAt(),
-                user.getCreatedAt());
+                user.getCreatedAt(),
+                user.isLocked(OffsetDateTime.now()) ? user.getLockedUntil() : null);
     }
 }

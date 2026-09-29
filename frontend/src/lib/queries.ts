@@ -84,6 +84,7 @@ export interface ApiLenderDocument {
 export interface ApiUser {
   id: string; organizationId: string; name: string; email: string; role: 'ADMIN' | 'AGENT';
   isActive: boolean; mustChangePassword: boolean; lastSeenAt: string | null; createdAt: string;
+  lockedUntil: string | null; // set while locked out after too many wrong passwords
 }
 
 // Doc statuses arrive uppercase (DocumentStatus enum); lowercased on the way
