@@ -37,6 +37,7 @@ interface LeadDrawerProps {
   onSave: (draft: LeadDraft, reason: string) => void;
   onDecide: (req: ApiLeadChangeRequest, approve: boolean) => void;
   onConvert?: () => void; // admin-only; undefined hides the button
+  onDelete?: () => void; // admin-only; undefined hides the button
   converting: boolean;
   onOpenCustomer?: () => void; // set once converted and the deal is known
 }
@@ -45,7 +46,7 @@ interface LeadDrawerProps {
 // agent makes is proposed (queued as a LeadChangeRequest), not applied,
 // unless the current user is an admin.
 export const LeadDrawer: FC<LeadDrawerProps> = ({
-  lead, isAdmin, canWork, userName, saving, onClose, onSave, onDecide, onConvert, converting, onOpenCustomer,
+  lead, isAdmin, canWork, userName, saving, onClose, onSave, onDecide, onConvert, onDelete, converting, onOpenCustomer,
 }) => {
   const [draft, setDraft] = useState<LeadDraft>(() => draftFromLead(lead));
   const [reason, setReason] = useState('');
@@ -158,6 +159,11 @@ export const LeadDrawer: FC<LeadDrawerProps> = ({
           {lead.convertedDealId && (
             <div style={{ borderTop: '1px solid var(--line)', marginTop: 12, paddingTop: 12, fontSize: 12 }}>
               Converted{onOpenCustomer ? <> — <button className="lnk" onClick={onOpenCustomer}>open the customer</button></> : ''}
+            </div>
+          )}
+          {onDelete && (
+            <div style={{ marginTop: 16 }}>
+              <button className="lnk" style={{ fontSize: 11, color: 'var(--red)' }} onClick={onDelete}>Delete this lead</button>
             </div>
           )}
         </div>

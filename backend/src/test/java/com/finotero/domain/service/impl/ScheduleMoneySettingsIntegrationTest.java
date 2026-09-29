@@ -61,6 +61,8 @@ class ScheduleMoneySettingsIntegrationTest {
     @Autowired private CompanyRepository companyRepository;
     @Autowired private DealRepository dealRepository;
     @Autowired private ObjectMapper objectMapper;
+    @Autowired private DealService dealService;
+    @Autowired private jakarta.persistence.EntityManager em;
 
     private UUID orgId;
     private User admin;
@@ -202,5 +204,31 @@ class ScheduleMoneySettingsIntegrationTest {
                 .isInstanceOf(AccessDeniedException.class);
         analysisService.deleteAnalysis(saved.id(), orgId, agent.getId(), false);
         assertThat(analysisService.getAnalyses(orgId)).isEmpty();
+    }
+
+    @Test
+    void deletingACompany_takesItsDealsFilesAndTranchesOutOfEveryList() {
+        ApplicationResponseDto app = fileAt(ApplicationStatus.SANCTION);
+        disbursementService.addDisbursement(app.id(),
+                new DisbursementRequest(LocalDate.now(), new BigDecimal("100000"), null), orgId, admin.getId(), true);
+
+        companyService.softDeleteCompany(deal.getCompany().getId(), orgId, admin.getId());
+        em.flush();
+        em.clear(); // bulk updates bypass the persistence context
+
+        assertThat(dealService.getAllDeals(orgId, admin.getId(), true)).isEmpty();
+        assertThat(applicationService.getApplications(orgId, null, org.springframework.data.domain.Pageable.unpaged(),
+                admin.getId(), true).getContent()).isEmpty();
+        assertThat(disbursementService.getDisbursements(orgId, admin.getId(), true)).isEmpty();
+    }
+
+    @Test
+    void deletingADeal_takesItsFilesWithIt() {
+        fileAt(ApplicationStatus.MEETING);
+        dealService.softDeleteDeal(deal.getId(), orgId, admin.getId(), true);
+        em.flush();
+        em.clear();
+        assertThat(applicationService.getApplications(orgId, null, org.springframework.data.domain.Pageable.unpaged(),
+                admin.getId(), true).getContent()).isEmpty();
     }
 }

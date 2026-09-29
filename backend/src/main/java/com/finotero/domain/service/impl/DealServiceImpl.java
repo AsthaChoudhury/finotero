@@ -8,6 +8,7 @@ import com.finotero.domain.entity.Lender;
 import com.finotero.domain.entity.Product;
 import com.finotero.domain.entity.User;
 import com.finotero.domain.exception.ResourceNotFoundException;
+import com.finotero.domain.repository.ApplicationRepository;
 import com.finotero.domain.repository.CompanyRepository;
 import com.finotero.domain.repository.DealRepository;
 import com.finotero.domain.repository.LenderRepository;
@@ -26,17 +27,20 @@ import java.util.UUID;
 public class DealServiceImpl implements DealService {
 
     private final DealRepository dealRepository;
+    private final ApplicationRepository applicationRepository;
     private final CompanyRepository companyRepository;
     private final UserRepository userRepository;
     private final LenderRepository lenderRepository;
     private final ProductRepository productRepository;
 
     public DealServiceImpl(DealRepository dealRepository,
+            ApplicationRepository applicationRepository,
             CompanyRepository companyRepository,
             UserRepository userRepository,
             LenderRepository lenderRepository,
             ProductRepository productRepository) {
         this.dealRepository = dealRepository;
+        this.applicationRepository = applicationRepository;
         this.companyRepository = companyRepository;
         this.userRepository = userRepository;
         this.lenderRepository = lenderRepository;
@@ -113,7 +117,10 @@ public class DealServiceImpl implements DealService {
         User currentUser = userRepository.findById(currentUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", currentUserId));
 
-        deal.setDeletedAt(OffsetDateTime.now());
+        // The deal's files go with it.
+        OffsetDateTime now = OffsetDateTime.now();
+        applicationRepository.softDeleteByDealId(id, now);
+        deal.setDeletedAt(now);
         deal.setUpdatedBy(currentUser);
         dealRepository.save(deal);
     }

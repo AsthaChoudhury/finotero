@@ -102,13 +102,14 @@ class ApplicationControllerTest {
     }
 
     @Test
-    @DisplayName("DELETE /api/applications/{id} - 204 No Content")
+    @DisplayName("DELETE /api/applications/{id} - 200 with ApiResponse")
     void deleteApplication_ReturnsNoContent() throws Exception {
         UUID appId = UUID.randomUUID();
         doNothing().when(applicationService).deleteApplication(eq(appId), any(UUID.class), any(UUID.class),
                         any(Boolean.class));
 
         mockMvc.perform(delete("/api/applications/" + appId))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
     }
 }

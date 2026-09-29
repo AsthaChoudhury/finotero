@@ -6,7 +6,9 @@ import com.finotero.domain.entity.Company;
 import com.finotero.domain.entity.Organization;
 import com.finotero.domain.entity.User;
 import com.finotero.domain.exception.ResourceNotFoundException;
+import com.finotero.domain.repository.ApplicationRepository;
 import com.finotero.domain.repository.CompanyRepository;
+import com.finotero.domain.repository.DealRepository;
 import com.finotero.domain.repository.OrganizationRepository;
 import com.finotero.domain.repository.UserRepository;
 import com.finotero.domain.service.CompanyService;
@@ -23,13 +25,19 @@ public class CompanyServiceImpl implements CompanyService {
     private final CompanyRepository companyRepository;
     private final OrganizationRepository organizationRepository;
     private final UserRepository userRepository;
+    private final DealRepository dealRepository;
+    private final ApplicationRepository applicationRepository;
 
     public CompanyServiceImpl(CompanyRepository companyRepository,
             OrganizationRepository organizationRepository,
-            UserRepository userRepository) {
+            UserRepository userRepository,
+            DealRepository dealRepository,
+            ApplicationRepository applicationRepository) {
         this.companyRepository = companyRepository;
         this.organizationRepository = organizationRepository;
         this.userRepository = userRepository;
+        this.dealRepository = dealRepository;
+        this.applicationRepository = applicationRepository;
     }
 
     @Override
@@ -90,7 +98,12 @@ public class CompanyServiceImpl implements CompanyService {
         User currentUser = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
 
-        company.setDeletedAt(OffsetDateTime.now());
+        // Take the company's deals and their files with it, so nothing of a
+        // deleted customer keeps counting on Home, Lenders or Products.
+        OffsetDateTime now = OffsetDateTime.now();
+        applicationRepository.softDeleteByCompanyId(id, now);
+        dealRepository.softDeleteByCompanyId(id, now);
+        company.setDeletedAt(now);
         company.setUpdatedBy(currentUser);
         companyRepository.save(company);
     }

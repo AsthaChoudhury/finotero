@@ -12,7 +12,7 @@ import {
     leadDate, toNextAt, useDeals, useLeads, usePendingLeadChangeRequests, useProducts, useUsers,
     type ApiLead, type ApiLeadChangeRequest,
 } from '../lib/queries';
-import { useConvertLead, useDecideLeadChange, useProposeLeadChange, useUpdateLead, strOrNull } from '../lib/mutations';
+import { useConvertLead, useDecideLeadChange, useDeleteLead, useProposeLeadChange, useUpdateLead, strOrNull } from '../lib/mutations';
 
 interface Stats {
     total: number;
@@ -61,6 +61,7 @@ export const Leads: FC = () => {
     const proposeChange = useProposeLeadChange();
     const decide = useDecideLeadChange();
     const convertLead = useConvertLead();
+    const deleteLead = useDeleteLead();
 
     const leads = useMemo(() => leadsQ.data ?? [], [leadsQ.data]);
     const [openLeadId, setOpenLeadId] = useState<string | null>(null);
@@ -479,6 +480,11 @@ export const Leads: FC = () => {
                     onSave={handleSave}
                     onDecide={decideRequest}
                     // Linking the lead to the new deal is an admin-only PUT.
+                    onDelete={isAdmin ? () => {
+                        if (window.confirm(`Delete the lead ${openLead.name}? This can't be undone from the app.`)) {
+                            deleteLead.mutate(openLead.id, { onSuccess: () => setOpenLeadId(null) });
+                        }
+                    } : undefined}
                     onConvert={isAdmin ? () => convertLead.mutate(
                         { lead: openLead, entityType: DEFAULT_ENTITY_TYPE },
                         { onSuccess: ({ companyId }) => { setOpenLeadId(null); navigate(`/customers/${companyId}`); } },

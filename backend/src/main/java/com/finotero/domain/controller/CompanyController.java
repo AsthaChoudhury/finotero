@@ -8,6 +8,7 @@ import com.finotero.domain.service.CompanyService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -59,7 +60,9 @@ public class CompanyController {
         return ResponseEntity.ok(ApiResponse.success(company, "Company updated successfully"));
     }
 
+    // Deletes the customer with all their deals and files — admin only.
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Void>> deleteCompany(
             @PathVariable UUID id,
             @AuthenticationPrincipal UserPrincipal currentUser) {
