@@ -71,13 +71,21 @@ export function parseWhen(txt: string): WhenResult | null {
   return { date, time: time || '10:00' };
 }
 
+// "Zenith Foods LLP" is typed as "Zenith Foods": drop the legal suffix.
+const LEGAL_TAIL = /[\s,.]+(private limited|pvt\.? ?ltd\.?|pvt|limited|ltd\.?|llp|inc\.?|& co\.?|and co\.?)\s*$/i;
+const coreName = (n: string) => { let s = n.trim(); for (let i = 0; i < 2; i++) s = s.replace(LEGAL_TAIL, ''); return s; };
+const mentions = (t: string, name: string) => {
+  const n = name.toLowerCase(), core = coreName(n);
+  return (n.length > 2 && t.includes(n.slice(0, Math.min(n.length, 18)))) || (core.length > 2 && t.includes(core));
+};
+
 // Best single company/lender mentioned in the sentence — typo tolerant.
 export function fuzzyFind(txt: string, companies: Company[], deals: Deal[], applications: Application[], lenders: Lender[]): EntityHit | null {
   const t = (txt || '').toLowerCase();
   let best: EntityHit | null = null;
   companies.forEach((c) => {
     const n = c.name.toLowerCase();
-    if (n.length > 2 && t.includes(n.slice(0, Math.min(n.length, 18)))) {
+    if (mentions(t, c.name)) {
       const sc = 100 + n.length;
       if (!best || sc > best.score) best = { type: 'cust', id: c.id, label: c.name, score: sc };
     }
@@ -103,7 +111,7 @@ export function fuzzyFindBoth(
   let cust: EntityHit | null = null, lender: EntityHit | null = null;
   companies.forEach((c) => {
     const n = c.name.toLowerCase();
-    if (n.length > 2 && t.includes(n.slice(0, Math.min(n.length, 18)))) {
+    if (mentions(t, c.name)) {
       const sc = 100 + n.length;
       if (!cust || sc > cust.score) cust = { type: 'cust', id: c.id, label: c.name, score: sc };
     }
