@@ -9,7 +9,7 @@ import { StatusSelect } from '../components/shared/StatusSelect';
 import { DocChips } from '../components/shared/DocChips';
 import type { DocRecord } from '../types/documents';
 import {
-  IconPlus, IconWhatsapp, IconMail, IconSend, IconClock, IconArrow, IconChevR, IconChevD, IconRefresh, IconSpark,
+  IconPlus, IconTrash, IconWhatsapp, IconMail, IconSend, IconClock, IconArrow, IconChevR, IconChevD, IconRefresh, IconSpark,
 } from '../components/icons/icon';
 import { CommonActions } from '../components/shared/CommonActions';
 import { LogFileModal } from '../components/customers/LogFileModal';
@@ -21,11 +21,13 @@ import {
   useLenders, useProducts, useUsers, type ApiApplication, type ApiDisbursement, type ApiDeal, type ApiLender, type ApiProduct, type ApiUser,
 } from '../lib/queries';
 import {
-  useChangeApplicationStatus, useSetCompanyDocumentStatus, useUpdateApplication, useUpdateCompany, useUpdateDeal,
+  useChangeApplicationStatus, useDeleteApplication, useDeleteCompany, useDeleteDeal, useSetCompanyDocumentStatus,
+  useUpdateApplication, useUpdateCompany, useUpdateDeal,
   numOrNull, strOrNull,
 } from '../lib/mutations';
 
 const DAY = 86400000;
+const plural = (n: number, noun: string) => (n ? `${n} ${noun}${n === 1 ? '' : 's'}` : '');
 
 // One row-group per Deal (confirmed grain — a company with two concurrent
 // deals, e.g. Meridian Textiles' TL + WCDL, shows as two DealSections,
@@ -50,6 +52,7 @@ export const CustomerDetail: FC = () => {
   const usersQ = useUsers(isAdmin);
 
   const updateCompany = useUpdateCompany();
+  const deleteCompany = useDeleteCompany();
   const setDocStatus = useSetCompanyDocumentStatus();
 
   const company = companyQ.data;
@@ -142,6 +145,21 @@ export const CustomerDetail: FC = () => {
       <div className="top">
         <div><h1>{company.name}</h1><div className="subT">{entityLabel}{inBook != null ? ` · in book ${inBook}d` : ''}</div></div>
         <div style={{ display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap' }}>
+          {isAdmin && (
+            <button
+              className="btn gh" style={{ color: 'var(--red)' }} disabled={deleteCompany.isPending}
+              onClick={() => {
+                const what = [plural(companyDeals.length, 'deal'), plural(allApps.length, 'lender file')].filter(Boolean).join(' and ');
+                if (window.confirm(`Delete ${company.name}${what ? ` along with ${what}` : ''}? This can't be undone from the app.`)) {
+                  // Leave first: this page would otherwise refetch the deleted customer.
+                  navigate('/customers');
+                  deleteCompany.mutate(company.id);
+                }
+              }}
+            >
+              <IconTrash />Delete customer
+            </button>
+          )}
           <CommonActions />
         </div>
       </div>
@@ -267,6 +285,8 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
   const updateDeal = useUpdateDeal();
   const updateApp = useUpdateApplication();
   const changeStatus = useChangeApplicationStatus();
+  const deleteDeal = useDeleteDeal();
+  const deleteApp = useDeleteApplication();
   const onPatchDeal = (changes: Partial<ApiDeal>) => updateDeal.mutate({ deal: d, changes });
   const onPatchApp = (a: ApiApplication, changes: Parameters<typeof updateApp.mutate>[0]['changes']) => updateApp.mutate({ app: a, changes });
 
@@ -346,6 +366,18 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
           >
             Park all on hold
           </button>
+          {canLog && (
+            <button
+              className="btn gh" style={{ color: 'var(--red)' }} disabled={deleteDeal.isPending}
+              title="Delete this deal and its lender files"
+              onClick={() => {
+                const label = productName(d.productId) || 'this deal';
+                if (window.confirm(`Delete ${label}${list.length ? ` and its ${plural(list.length, 'lender file')}` : ''}? This can't be undone from the app.`)) deleteDeal.mutate(d.id);
+              }}
+            >
+              <IconTrash />Delete deal
+            </button>
+          )}
         </div>
         <div className="covLine">
           {covBits.map(([l, v], i) => <span key={i}><b className="mono">{v}</b>{l}</span>)}
@@ -415,6 +447,14 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
                               <div className="lbl" style={{ marginBottom: 3 }}>Tranches</div>
                               <Tranches compact app={a} tranches={tranches.filter((t) => t.applicationId === a.id)} />
                             </div>
+                            {canLog && (
+                              <button
+                                className="lnk" style={{ marginTop: 10, fontSize: 11, color: 'var(--red)' }} disabled={deleteApp.isPending}
+                                onClick={() => { if (window.confirm(`Delete the ${appLender(a)} file? Use Park or Rejected instead if the lender simply said no.`)) deleteApp.mutate(a.id); }}
+                              >
+                                Delete this file
+                              </button>
+                            )}
                           </td>
                         </tr>
                       )}

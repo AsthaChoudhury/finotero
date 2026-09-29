@@ -148,7 +148,7 @@ export interface ApiCreditAnalysis<D = unknown, C = unknown, I = unknown> {
   createdById: string; createdAt: string;
 }
 
-// Spring Data Page<T> — /api/v1/applications is not wrapped in ApiResponse.
+// Spring Data Page<T>, as the data of /api/v1/applications.
 interface SpringPage<T> { content: T[]; totalElements: number; totalPages: number; number: number }
 
 // Large page so aggregate views (Home) see the whole book. Revisit if the
@@ -162,16 +162,16 @@ export const fetchDeals = async () =>
   unwrap((await api.get<ApiEnvelope<ApiDeal[]>>('/api/v1/deals')).data);
 
 export const fetchApplications = async () => {
-  const res = await api.get<SpringPage<ApiApplication>>('/api/v1/applications', {
+  const res = await api.get<ApiEnvelope<SpringPage<ApiApplication>>>('/api/v1/applications', {
     params: { size: APPLICATIONS_PAGE_SIZE },
   });
-  return res.data.content.map(normalizeApp);
+  return unwrap(res.data).content.map(normalizeApp);
 };
 
 const normalizeApp = (a: ApiApplication): ApiApplication => ({ ...a, status: String(a.status).toLowerCase() });
 
 export const fetchApplication = async (id: string) =>
-  normalizeApp((await api.get<ApiApplication>(`/api/v1/applications/${id}`)).data);
+  normalizeApp(unwrap((await api.get<ApiEnvelope<ApiApplication>>(`/api/v1/applications/${id}`)).data));
 
 export const fetchLenders = async () =>
   unwrap((await api.get<ApiEnvelope<ApiLender[]>>('/api/v1/lenders')).data);

@@ -4,12 +4,13 @@ import axios from 'axios';
 import { fmtA, fmtD, MANDATE_ST, stg } from '../types/pipeline';
 import { LAGR_ST } from '../types/lender';
 import { StageSelect } from '../components/customers/Stageselect';
-import { IconArrow, IconBank, IconFile, IconMail, IconClock, IconPlus, IconWhatsapp } from '../components/icons/icon';
+import { IconArrow, IconBank, IconFile, IconMail, IconClock, IconPlus, IconTrash, IconWhatsapp } from '../components/icons/icon';
+import { useAuth } from '../context/AuthContext';
 import { CommonActions } from '../components/shared/CommonActions';
 import { errorMessage } from '../lib/api';
 import { disbursedByApp, disbursedOf, useApplication, useApplications, useDeals, useDisbursements, useLenders, useProducts } from '../lib/queries';
 import { Tranches } from '../components/shared/Tranches';
-import { canTransition, numOrNull, strOrNull, useChangeApplicationStatus, useUpdateApplication } from '../lib/mutations';
+import { canTransition, numOrNull, strOrNull, useChangeApplicationStatus, useDeleteApplication, useUpdateApplication } from '../lib/mutations';
 
 const NEXT_STEPS: Record<string, { label: string; to: string }[]> = {
   meeting: [{ label: 'Mandate signed', to: 'mandate' }, { label: 'Not interested', to: 'custrej' }],
@@ -48,6 +49,8 @@ export const FileDetail: FC = () => {
 
   const updateApp = useUpdateApplication();
   const changeStatus = useChangeApplicationStatus();
+  const deleteApp = useDeleteApplication();
+  const { currentUser } = useAuth();
 
   const a = appQ.data;
   const deal = a ? dealsQ.data?.find((d) => d.id === a.dealId) : undefined;
@@ -107,6 +110,21 @@ export const FileDetail: FC = () => {
       <div className="top">
         <div><h1>{deal.companyName} × {lenderName}</h1><div className="subT">{a.productName || '—'}</div></div>
         <div style={{ display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap' }}>
+          {/* Same rule as the backend: admins, or the agent the deal is assigned to. */}
+          {(currentUser?.role === 'ADMIN' || deal.assignedToId === currentUser?.id) && (
+            <button
+              className="btn gh" style={{ color: 'var(--red)' }} disabled={deleteApp.isPending}
+              onClick={() => {
+                if (window.confirm(`Delete the ${lenderName} file for ${deal.companyName}? Use Park or Rejected instead if the lender simply said no.`)) {
+                  // Leave first: this page would otherwise refetch the deleted file.
+                  navigate(`/customers/${deal.companyId}`);
+                  deleteApp.mutate(a.id);
+                }
+              }}
+            >
+              <IconTrash />Delete file
+            </button>
+          )}
           <CommonActions />
         </div>
       </div>

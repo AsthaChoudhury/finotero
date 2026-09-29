@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.UUID;
 
 @RestController
-@RequestMapping({ "/api/v1/applications", "/api/applications" }) // unversioned path kept for older clients
+@RequestMapping({ "/api/v1/applications", "/api/applications" }) // unversioned alias kept
 public class ApplicationController {
 
     private final ApplicationService applicationService;
@@ -27,67 +27,69 @@ public class ApplicationController {
         this.applicationService = applicationService;
     }
 
+    // Every response uses the same ApiResponse { success, message, data }
+    // envelope as the rest of /api/v1. The list's data is a Spring Page
+    // (content, totalElements, totalPages, number, ...).
     @GetMapping
-    public ResponseEntity<Page<ApplicationResponseDto>> getApplications(
+    public ResponseEntity<ApiResponse<Page<ApplicationResponseDto>>> getApplications(
             @RequestParam(required = false) ApplicationStatus status,
             Pageable pageable,
             @AuthenticationPrincipal UserPrincipal principal) {
-        return ResponseEntity.ok(applicationService.getApplications(principal.getOrganizationId(), status, pageable,
-                principal.getId(), isAdmin(principal)));
+        return ResponseEntity.ok(ApiResponse.success(applicationService.getApplications(principal.getOrganizationId(),
+                status, pageable, principal.getId(), isAdmin(principal)), "Applications retrieved successfully"));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<ApplicationResponseDto> getApplicationById(
+    public ResponseEntity<ApiResponse<ApplicationResponseDto>> getApplicationById(
             @PathVariable UUID id,
             @AuthenticationPrincipal UserPrincipal principal) {
-        return ResponseEntity.ok(applicationService.getApplicationById(id, principal.getOrganizationId(),
-                principal.getId(), isAdmin(principal)));
+        return ResponseEntity.ok(ApiResponse.success(applicationService.getApplicationById(id,
+                principal.getOrganizationId(), principal.getId(), isAdmin(principal)), "Application retrieved successfully"));
     }
 
     @PostMapping
-    public ResponseEntity<ApplicationResponseDto> createApplication(
+    public ResponseEntity<ApiResponse<ApplicationResponseDto>> createApplication(
             @Valid @RequestBody CreateApplicationRequestDto dto,
             @AuthenticationPrincipal UserPrincipal principal) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(applicationService.createApplication(dto, principal.getOrganizationId(), principal.getId(),
-                        isAdmin(principal)));
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
+                applicationService.createApplication(dto, principal.getOrganizationId(), principal.getId(),
+                        isAdmin(principal)),
+                "Application created successfully"));
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<ApplicationResponseDto> updateApplication(
+    public ResponseEntity<ApiResponse<ApplicationResponseDto>> updateApplication(
             @PathVariable UUID id,
             @Valid @RequestBody UpdateApplicationRequestDto dto,
             @AuthenticationPrincipal UserPrincipal principal) {
-        return ResponseEntity
-                .ok(applicationService.updateApplication(id, dto, principal.getOrganizationId(), principal.getId(),
-                        isAdmin(principal)));
+        return ResponseEntity.ok(ApiResponse.success(applicationService.updateApplication(id, dto,
+                principal.getOrganizationId(), principal.getId(), isAdmin(principal)), "Application updated successfully"));
     }
 
     @PatchMapping("/{id}/status")
-    public ResponseEntity<ApplicationResponseDto> changeStatus(
+    public ResponseEntity<ApiResponse<ApplicationResponseDto>> changeStatus(
             @PathVariable UUID id,
             @Valid @RequestBody ChangeApplicationStatusRequestDto dto,
             @AuthenticationPrincipal UserPrincipal principal) {
-        return ResponseEntity
-                .ok(applicationService.changeStatus(id, dto, principal.getOrganizationId(), principal.getId(),
-                        isAdmin(principal)));
+        return ResponseEntity.ok(ApiResponse.success(applicationService.changeStatus(id, dto,
+                principal.getOrganizationId(), principal.getId(), isAdmin(principal)), "Stage changed successfully"));
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteApplication(
+    public ResponseEntity<ApiResponse<Void>> deleteApplication(
             @PathVariable UUID id,
             @AuthenticationPrincipal UserPrincipal principal) {
         applicationService.deleteApplication(id, principal.getOrganizationId(), principal.getId(),
                 isAdmin(principal));
-        return ResponseEntity.noContent().build();
+        return ResponseEntity.ok(ApiResponse.success(null, "Application deleted successfully"));
     }
 
     @GetMapping("/{id}/history")
-    public ResponseEntity<List<StageHistoryResponseDto>> getStageHistory(
+    public ResponseEntity<ApiResponse<List<StageHistoryResponseDto>>> getStageHistory(
             @PathVariable UUID id,
             @AuthenticationPrincipal UserPrincipal principal) {
-        return ResponseEntity.ok(applicationService.getStageHistory(id, principal.getOrganizationId(),
-                principal.getId(), isAdmin(principal)));
+        return ResponseEntity.ok(ApiResponse.success(applicationService.getStageHistory(id,
+                principal.getOrganizationId(), principal.getId(), isAdmin(principal)), "Stage history retrieved successfully"));
     }
 
     private boolean isAdmin(UserPrincipal principal) {

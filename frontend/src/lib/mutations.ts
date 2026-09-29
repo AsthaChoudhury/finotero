@@ -160,7 +160,7 @@ export const useUpdateApplication = () => {
         lenderRemarks: m.lenderRemarks, loggedAmount: m.loggedAmount, sanctionedAmount: m.sanctionedAmount,
         nextAction: m.nextAction, nextActionDate: m.nextActionDate, snoozeUntil: m.snoozeUntil,
       };
-      return (await api.put<ApiApplication>(`/api/v1/applications/${app.id}`, body)).data;
+      return unwrap((await api.put<ApiEnvelope<ApiApplication>>(`/api/v1/applications/${app.id}`, body)).data);
     },
     onMutate: ({ app, changes }) => patchApp(qc, app.id, changes),
     onError: (err, _v, rollback) => { rollback?.(); onFail('Could not save file')(err); },
@@ -175,9 +175,9 @@ export const useChangeApplicationStatus = () => {
       if (!canTransition(app.status, to)) {
         throw new Error(`Can't move from ${stg(app.status).name} to ${stg(to).name}`);
       }
-      return (await api.patch<ApiApplication>(`/api/v1/applications/${app.id}/status`, {
+      return unwrap((await api.patch<ApiEnvelope<ApiApplication>>(`/api/v1/applications/${app.id}/status`, {
         newStatus: to.toUpperCase(), reason: reason ?? null,
-      })).data;
+      })).data);
     },
     onMutate: ({ app, to }) => (canTransition(app.status, to)
       ? patchApp(qc, app.id, { status: to, stageAt: new Date().toISOString() })
@@ -435,7 +435,7 @@ export const useLogFiles = () => {
       dealId: string; productId: string; lenders: Pick<ApiLender, 'id' | 'name'>[]; loggedAmount: number | null;
     }) => {
       const results = await Promise.allSettled(lenders.map((l) =>
-        api.post<ApiApplication>('/api/v1/applications', { dealId, lenderId: l.id, productId, loggedAmount })));
+        api.post<ApiEnvelope<ApiApplication>>('/api/v1/applications', { dealId, lenderId: l.id, productId, loggedAmount })));
       const failed = results.flatMap((r, i) => (r.status === 'rejected' ? [{ lender: lenders[i].name, error: errorMessage(r.reason) }] : []));
       return { created: results.length - failed.length, failed };
     },
@@ -598,3 +598,75 @@ export const useDeleteChecklistItem = () => {
   });
 };
 
+
+// ---- deletes (all soft on the backend) ----
+// A company takes its deals and their files with it, and a deal its files
+// (see CompanyServiceImpl / DealServiceImpl); tranches on deleted files drop
+// out of every list. So each of these refreshes everything downstream.
+
+// exact: the lists only. ['applications'] would otherwise also match the
+// deleted record's own ['applications', id] and refetch it into a 404 while
+// its page is still open.
+const refreshBook = (qc: ReturnType<typeof useQueryClient>) => {
+  [queryKeys.companies, queryKeys.deals, queryKeys.applications, queryKeys.disbursements, queryKeys.meetings]
+    .forEach((queryKey) => qc.invalidateQueries({ queryKey, exact: true }));
+};
+
+export const useDeleteApplication = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => { await api.delete(`/api/v1/applications/${id}`); },
+    onMutate: (id) => {
+      const prev = qc.getQueryData<ApiApplication[]>(queryKeys.applications);
+      if (prev) qc.setQueryData(queryKeys.applications, prev.filter((a) => a.id !== id));
+      return () => { if (prev) qc.setQueryData(queryKeys.applications, prev); };
+    },
+    onError: (err, _v, rollback) => { rollback?.(); onFail('Could not delete file')(err); },
+    onSettled: (_d, _e, id) => {
+      refreshBook(qc);
+      // Stale but not refetched now: a later visit refetches and shows "not found".
+      qc.invalidateQueries({ queryKey: queryKeys.application(id), refetchType: 'none' });
+    },
+  });
+};
+
+export const useDeleteDeal = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => { await api.delete(`/api/v1/deals/${id}`); },
+    onError: onFail('Could not delete deal'),
+    onSettled: () => refreshBook(qc),
+  });
+};
+
+// Admin-only on the backend.
+export const useDeleteCompany = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => { await api.delete(`/api/v1/companies/${id}`); },
+    onError: onFail('Could not delete customer'),
+    // The company's own record is only marked stale, not refetched or
+    // removed: its page may still be unmounting, and a refetch there is a
+    // 404. The next visit refetches and shows "not found".
+    onSettled: (_d, _e, id) => {
+      refreshBook(qc);
+      qc.invalidateQueries({ queryKey: queryKeys.company(id), refetchType: 'none' });
+      qc.invalidateQueries({ queryKey: queryKeys.allCompanyDocuments, exact: true });
+    },
+  });
+};
+
+// Admin-only on the backend.
+export const useDeleteLead = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => { await api.delete(`/api/v1/leads/${id}`); },
+    onMutate: (id) => {
+      const prev = qc.getQueryData<ApiLead[]>(queryKeys.leads);
+      if (prev) qc.setQueryData(queryKeys.leads, prev.filter((l) => l.id !== id));
+      return () => { if (prev) qc.setQueryData(queryKeys.leads, prev); };
+    },
+    onError: (err, _v, rollback) => { rollback?.(); onFail('Could not delete lead')(err); },
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.leads }),
+  });
+};
