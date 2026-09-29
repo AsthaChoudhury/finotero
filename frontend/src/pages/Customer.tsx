@@ -10,17 +10,20 @@ import { MandateSelect } from '../components/customers/Mandateselect';
 import { DocButton } from '../components/customers/Docbutton';
 import { CustomerFilterBar, type CustomerFilters } from '../components/customers/Customerfilterbar';
 import { DEFAULT_ENTITY_TYPE } from '../types/company';
+import { LogFileModal } from '../components/customers/LogFileModal';
+import { PickCell } from '../components/shared/PickCell';
+import { showToast } from '../components/shared/Toast';
 import {
     docProgress, useAllCompanyDocuments, useApplications, useChecklistItems, useCompanies, useDeals, useLenders,
     useProducts, useUsers, type ApiApplication, type ApiCompanyDocument, type ApiDeal,
 } from '../lib/queries';
 import {
-    useChangeApplicationStatus, useCreateCustomer, useUpdateApplication, useUpdateDeal, numOrNull, strOrNull,
+    useChangeApplicationStatus, useClaimDeal, useCreateCustomer, useUpdateApplication, useUpdateDeal, numOrNull, strOrNull,
 } from '../lib/mutations';
 import { errorMessage } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 
-type Scope = 'live' | 'stalled' | 'all';
+type Scope = 'live' | 'stalled' | 'all' | 'pool';
 
 const ROWCAP = 6;
 
@@ -68,6 +71,14 @@ export const Customers: FC = () => {
     const updateApp = useUpdateApplication();
     const changeStatus = useChangeApplicationStatus();
     const createCustomer = useCreateCustomer();
+    const claim = useClaimDeal();
+    const isAdmin = currentUser?.role === 'ADMIN';
+    // Admins work every deal; an agent their own. Unassigned ones they claim first.
+    const canWork = (d: ApiDeal) => isAdmin || (!!currentUser && d.assignedToId === currentUser.id);
+    const [logDeal, setLogDeal] = useState<ApiDeal | null>(null);
+    const [editLenderOf, setEditLenderOf] = useState<string | null>(null);
+    const lenderOpts = useMemo(() => [...(lendersQ.data ?? [])].sort((a, b) => a.name.localeCompare(b.name)), [lendersQ.data]);
+    const productOpts = useMemo(() => (productsQ.data ?? []).filter((p) => p.isActive !== false), [productsQ.data]);
     const [newName, setNewName] = useState('');
 
     const lenderName = (id: string | null) => (id && lendersQ.data?.find((l) => l.id === id)?.name) || '';
@@ -100,6 +111,7 @@ export const Customers: FC = () => {
         let r = allRows;
         if (scope === 'live') r = r.filter((row) => row.applications.some((a) => !isSettled(a.status)));
         if (scope === 'stalled') r = r.filter((row) => row.applications.some(isStalled));
+        if (scope === 'pool') r = r.filter((row) => !row.deal.assignedToId);
         if (search.trim()) {
             const q = search.toLowerCase();
             r = r.filter((row) =>
@@ -130,6 +142,7 @@ export const Customers: FC = () => {
     }, [allRows, scope, search, filters, productsQ.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const totalFiles = scoped.reduce((s, r) => s + r.applications.length, 0);
+    const poolCount = deals.filter((d) => !d.assignedToId).length;
 
     const stageCounts = useMemo(() => {
         const counts: Record<string, number> = {};
@@ -149,7 +162,10 @@ export const Customers: FC = () => {
         filters.stageFilter, filters.product, filters.lender, filters.minAmt, filters.maxAmt, filters.referredBy,
     ].filter(Boolean).length;
 
-    const patchDeal = (deal: ApiDeal, changes: Partial<ApiDeal>) => updateDeal.mutate({ deal, changes });
+    const patchDeal = (deal: ApiDeal, changes: Partial<ApiDeal>) => {
+        if (!canWork(deal)) { showToast('Claim this customer first to make changes'); return; }
+        updateDeal.mutate({ deal, changes });
+    };
 
     const addCustomer = () => {
         const name = newName.trim();
@@ -172,6 +188,13 @@ export const Customers: FC = () => {
 
     return (
         <>
+            {logDeal && (
+                <LogFileModal
+                    deal={logDeal} companyName={logDeal.companyName} applications={apps.filter((a) => a.dealId === logDeal.id)}
+                    lenders={lendersQ.data ?? []} products={productsQ.data ?? []} isAdmin={isAdmin}
+                    onClose={() => setLogDeal(null)}
+                />
+            )}
             {/* ===== top bar — matches renderTop() for view==='cust' ===== */}
             <div className="top">
                 <div>
@@ -185,7 +208,7 @@ export const Customers: FC = () => {
                         style={{ width: 190 }} value={search} onChange={(e) => setSearch(e.target.value)}
                     />
                     <div className="tabs">
-                        {([['live', 'Live'], ['stalled', 'Stalled'], ['all', 'All']] as const).map(([k, l]) => (
+                        {([['live', 'Live'], ['stalled', 'Stalled'], ['all', 'All'], ['pool', `Unclaimed${poolCount ? ` (${poolCount})` : ''}`]] as const).map(([k, l]) => (
                             <button key={k} className={`tab${scope === k ? ' on' : ''}`} onClick={() => setScope(k)}>{l}</button>
                         ))}
                     </div>
@@ -270,17 +293,25 @@ export const Customers: FC = () => {
                                     <>
                                         <td className="nm cs hero" rowSpan={rowSpan}>
                                             <button className="heroName" title={companyName} onClick={() => navigate(`/customers/${d.companyId}`)}>{companyName}</button>
-                                            {assignedName
-                                                ? <span className="ownTag" style={{ display: 'inline-block', marginLeft: 6, fontSize: 10, padding: '1px 6px', borderRadius: 9, border: '1px solid var(--line)', color: 'var(--mut)', whiteSpace: 'nowrap' }}>{assignedName}</span>
-                                                : <span className="ownTag" style={{ display: 'inline-block', marginLeft: 6, fontSize: 10, padding: '1px 6px', borderRadius: 9, border: '1px solid var(--line)', color: 'var(--amb)', whiteSpace: 'nowrap' }}>Unassigned</span>}
+                                            {/* Product and owner on their own line: the name column is narrow. */}
+                                            <div style={{ marginTop: 3, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                                <PickCell
+                                                    value={d.productId} options={productOpts} placeholder="add product" blankLabel="No product"
+                                                    disabled={!canWork(d)} title="The product this deal is for" onPick={(v) => patchDeal(d, { productId: v })}
+                                                />
+                                                {assignedName
+                                                    ? <span className="ownTag" style={{ fontSize: 10, padding: '1px 6px', borderRadius: 9, border: '1px solid var(--line)', color: 'var(--mut)', whiteSpace: 'nowrap' }}>{d.assignedToId === currentUser?.id ? 'Yours' : assignedName}</span>
+                                                    : isAdmin
+                                                        ? <span className="ownTag" style={{ fontSize: 10, padding: '1px 6px', borderRadius: 9, border: '1px solid var(--line)', color: 'var(--amb)', whiteSpace: 'nowrap' }}>Unassigned</span>
+                                                        : <button className="btn pri" style={{ fontSize: 10, padding: '1px 8px' }} disabled={claim.isPending} title="Take this customer on" onClick={() => claim.mutate(d.id)}>Claim</button>}
+                                            </div>
                                         </td>
                                         <td className="cs hero" rowSpan={rowSpan}>
-                                            {existingLenderName
-                                                ? <span style={{ display: 'flex', alignItems: 'center', gap: 3, minWidth: 0 }}>
-                                                    <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 12, color: 'var(--mut)' }}>{existingLenderName}</span>
-                                                    <button className="lnk" title="Change lender" aria-label="Change lender"><IconPencil /></button>
-                                                </span>
-                                                : <button className="cell emptycell" style={{ color: 'var(--dim)', fontSize: 12 }}>add lender</button>}
+                                            {/* Who the customer banks with today (the deal's existing lender). */}
+                                            <PickCell
+                                                value={d.existingLenderId} options={lenderOpts} placeholder={existingLenderName || 'add lender'} blankLabel="None"
+                                                disabled={!canWork(d)} title="Who they bank with today" onPick={(v) => patchDeal(d, { existingLenderId: v })}
+                                            />
                                         </td>
                                         <td className="cs hero mono" rowSpan={rowSpan} style={{ textAlign: 'right' }}>
                                             <EditableCell value={d.amountRequested} type="num" onCommit={(v) => patchDeal(d, { amountRequested: numOrNull(v) })} />
@@ -322,7 +353,12 @@ export const Customers: FC = () => {
                                         <tr key={d.id} className="newc">
                                             {heroCells}
                                             <td colSpan={wide ? 9 : 8}>
-                                                <button className="btn gh" style={{ fontSize: 12 }}><IconPlus />Log with lenders</button>
+                                                <button
+                                                    className="btn gh" style={{ fontSize: 12 }} disabled={!canWork(d)}
+                                                    title={canWork(d) ? undefined : 'Claim this customer first'} onClick={() => setLogDeal(d)}
+                                                >
+                                                    <IconPlus />Log with lenders
+                                                </button>
                                             </td>
                                             {tailCells}
                                         </tr>
@@ -339,10 +375,24 @@ export const Customers: FC = () => {
                                                         <button className="heroLink" title={`Open the lender — ${appLender(a)}`} style={{ flex: '0 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} onClick={() => a.lenderName && navigate(`/lenders/${encodeURIComponent(a.lenderName)}`)}>
                                                             {appLender(a)}
                                                         </button>
-                                                        <button className="lnk" title="Change lender" aria-label="Change lender"><IconPencil /></button>
+                                                        {canWork(d) && (editLenderOf === a.id
+                                                            ? <select
+                                                                autoFocus className="qin" value={a.lenderId ?? ''} style={{ maxWidth: 160, fontSize: 12 }}
+                                                                onBlur={() => setEditLenderOf(null)}
+                                                                onChange={(e) => { setEditLenderOf(null); if (e.target.value && e.target.value !== a.lenderId) updateApp.mutate({ app: a, changes: { lenderId: e.target.value } }); }}
+                                                            >
+                                                                {lenderOpts.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                                                            </select>
+                                                            : <button className="lnk" title="Change lender on this file" aria-label="Change lender on this file" onClick={() => setEditLenderOf(a.id)}><IconPencil /></button>)}
                                                     </span>
                                                 </td>
-                                                <td>{appProduct(a) || '—'}</td>
+                                                <td>
+                                                    <PickCell
+                                                        value={a.productId} options={productOpts} placeholder={appProduct(a) || '—'}
+                                                        disabled={!canWork(d)} title="Change the product on this file"
+                                                        onPick={(v) => v && updateApp.mutate({ app: a, changes: { productId: v } })}
+                                                    />
+                                                </td>
                                                 <td>
                                                     <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                                                         <StageSelect status={a.status} short onChange={(v) => changeStatus.mutate({ app: a, to: v })} />

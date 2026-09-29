@@ -13,15 +13,18 @@ import {
 } from '../components/icons/icon';
 import { CommonActions } from '../components/shared/CommonActions';
 import { LogFileModal } from '../components/customers/LogFileModal';
+import { NewDealModal } from '../components/customers/NewDealModal';
+import { showToast } from '../components/shared/Toast';
+import { PickCell } from '../components/shared/PickCell';
 import { Tranches } from '../components/shared/Tranches';
 import { useAuth } from '../context/AuthContext';
 import { errorMessage } from '../lib/api';
 import {
-  disbursedByApp, disbursedOf, useApplications, useChecklistItems, useCompany, useCompanyDocuments, useDeals, useDisbursements,
+  disbursedByApp, disbursedOf, useApplications, useSettings, useChecklistItems, useCompany, useCompanyDocuments, useDeals, useDisbursements,
   useLenders, useProducts, useUsers, type ApiApplication, type ApiDisbursement, type ApiDeal, type ApiLender, type ApiProduct, type ApiUser,
 } from '../lib/queries';
 import {
-  useChangeApplicationStatus, useDeleteApplication, useDeleteCompany, useDeleteDeal, useSetCompanyDocumentStatus,
+  useChangeApplicationStatus, useClaimDeal, useDeleteApplication, useReleaseDeal, useDeleteCompany, useDeleteDeal, useSetCompanyDocumentStatus,
   useUpdateApplication, useUpdateCompany, useUpdateDeal,
   numOrNull, strOrNull,
 } from '../lib/mutations';
@@ -50,6 +53,8 @@ export const CustomerDetail: FC = () => {
   const disbQ = useDisbursements();
   // Optional — see useUsers.
   const usersQ = useUsers(isAdmin);
+  const settingsQ = useSettings();
+  const [newDealOpen, setNewDealOpen] = useState(false);
 
   const updateCompany = useUpdateCompany();
   const deleteCompany = useDeleteCompany();
@@ -178,7 +183,14 @@ export const CustomerDetail: FC = () => {
 
           {/* ===== contact actions ===== */}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button className="btn pri" onClick={() => navigate('/deals')}><IconPlus />New deal</button>
+            <button className="btn pri" onClick={() => setNewDealOpen(true)}><IconPlus />New deal</button>
+            {newDealOpen && (
+              <NewDealModal
+                companyId={company.id} companyName={company.name} products={productsQ.data ?? []} lenders={lendersQ.data ?? []}
+                agents={usersQ.data} isAdmin={isAdmin} defaultProductId={settingsQ.data?.defaultProductId ?? null}
+                onClose={() => setNewDealOpen(false)} onCreated={() => setNewDealOpen(false)}
+              />
+            )}
             <button className="btn" style={{ color: '#1E8E5A' }}><IconWhatsapp />WhatsApp</button>
             <button className="btn"><IconMail />Email</button>
           </div>
@@ -287,7 +299,12 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
   const changeStatus = useChangeApplicationStatus();
   const deleteDeal = useDeleteDeal();
   const deleteApp = useDeleteApplication();
-  const onPatchDeal = (changes: Partial<ApiDeal>) => updateDeal.mutate({ deal: d, changes });
+  const claim = useClaimDeal();
+  const release = useReleaseDeal();
+  const onPatchDeal = (changes: Partial<ApiDeal>) => {
+    if (!isAdmin && d.assignedToId !== currentUserId) { showToast('Claim this customer first to make changes'); return; }
+    updateDeal.mutate({ deal: d, changes });
+  };
   const onPatchApp = (a: ApiApplication, changes: Parameters<typeof updateApp.mutate>[0]['changes']) => updateApp.mutate({ app: a, changes });
 
   const agentUsers = (users ?? []).filter((u) => u.role === 'AGENT' && u.isActive !== false);
@@ -304,6 +321,8 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
   const mand = MANDATE_ST.find((m) => m.id === d.mandateStatus) || MANDATE_ST[0];
   const assignedName = d.assignedToId ? (users?.find((u) => u.id === d.assignedToId)?.name ?? 'Assigned') : null;
   const existingLenderName = lenders.find((l) => l.id === d.existingLenderId)?.name ?? '';
+  const lenderOpts = [...lenders].sort((a, b) => a.name.localeCompare(b.name));
+  const productOpts = products.filter((p) => p.isActive !== false);
 
   const covBits: [string, string | number][] = [
     ['Lenders approached', list.length], ['Live now', live.length], ['Lender rejected', rej.length],
@@ -346,8 +365,21 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
           </select>
         )}
         {!isAdmin && (assignedName
-          ? <span className="ownTag" style={{ fontSize: 10, padding: '1px 6px', borderRadius: 9, border: '1px solid var(--line)', color: 'var(--mut)' }}>{assignedName}</span>
-          : <span className="ownTag" style={{ fontSize: 10, padding: '1px 6px', borderRadius: 9, border: '1px solid var(--line)', color: 'var(--amb)' }}>Unassigned</span>)}
+          ? <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', marginLeft: 'auto' }}>
+              <span className="ownTag" style={{ fontSize: 10, padding: '1px 6px', borderRadius: 9, border: '1px solid var(--line)', color: 'var(--mut)' }}>{d.assignedToId === currentUserId ? 'Yours' : assignedName}</span>
+              {d.assignedToId === currentUserId && (
+                <button
+                  className="lnk" style={{ fontSize: 11, fontWeight: 400, letterSpacing: 0, textTransform: 'none' }} disabled={release.isPending}
+                  onClick={() => { if (window.confirm('Hand this deal back to the unclaimed pool?')) release.mutate(d.id); }}
+                >
+                  Release
+                </button>
+              )}
+            </span>
+          : <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', marginLeft: 'auto' }}>
+              <span className="ownTag" style={{ fontSize: 10, padding: '1px 6px', borderRadius: 9, border: '1px solid var(--line)', color: 'var(--amb)' }}>Unassigned</span>
+              <button className="btn pri" style={{ fontSize: 11, letterSpacing: 0, textTransform: 'none' }} disabled={claim.isPending} onClick={() => claim.mutate(d.id)}>Claim</button>
+            </span>)}
       </h3>
 
       <div style={{ padding: '0 17px 13px' }}>
@@ -404,9 +436,16 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
                   return (
                     <Fragment key={a.id}>
                       <tr style={{ cursor: 'pointer' }} onClick={() => navigate(`/file/${a.id}`)}>
-                        <td style={{ minWidth: 150, fontWeight: 500 }}>{appLender(a)}</td>
-                        {/* product is fixed at creation — no write path on UpdateApplicationRequestDto */}
-                        <td style={{ color: 'var(--mut)' }}>{appProduct(a) || '—'}</td>
+                        <td style={{ minWidth: 150, fontWeight: 500 }} onClick={(e) => canLog && e.stopPropagation()}>
+                          {canLog
+                            ? <PickCell value={a.lenderId} options={lenderOpts} placeholder={appLender(a)} title="Change the lender on this file" onPick={(v) => v && onPatchApp(a, { lenderId: v })} />
+                            : appLender(a)}
+                        </td>
+                        <td style={{ color: 'var(--mut)' }} onClick={(e) => canLog && e.stopPropagation()}>
+                          {canLog
+                            ? <PickCell value={a.productId} options={productOpts} placeholder={appProduct(a) || '—'} title="Change the product on this file" onPick={(v) => v && onPatchApp(a, { productId: v })} />
+                            : appProduct(a) || '—'}
+                        </td>
                         <td onClick={(e) => e.stopPropagation()}><StageSelect status={a.status} short onChange={(v) => changeStatus.mutate({ app: a, to: v })} /></td>
                         <td className="mono" style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
                           <EditableCell value={a.loggedAmount} type="num" onCommit={(v) => onPatchApp(a, { loggedAmount: numOrNull(v) })} />
@@ -571,9 +610,13 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
           </select>
         </span></div>
         <div className="dRow"><span className="dK">Existing lender</span><span className="dV">
-          {existingLenderName
-            ? <button className="heroLink" onClick={() => navigate(`/lenders/${encodeURIComponent(existingLenderName)}`)}>{existingLenderName}</button>
-            : <span style={{ color: 'var(--dim)', fontSize: 12 }}>none on file</span>}
+          <PickCell
+            value={d.existingLenderId} options={lenderOpts} placeholder="none on file" blankLabel="None"
+            title="Who the customer banks with today" onPick={(v) => onPatchDeal({ existingLenderId: v })}
+          />
+          {existingLenderName && (
+            <button className="lnk" style={{ fontSize: 11, marginLeft: 6 }} onClick={() => navigate(`/lenders/${encodeURIComponent(existingLenderName)}`)}>open</button>
+          )}
         </span></div>
         <div className="dRow"><span className="dK">Referred by</span><span className="dV"><EditableCell value={d.referrer} placeholder="add source" width={150} onCommit={(v) => onPatchDeal({ referrer: strOrNull(v) })} /></span></div>
         <div className="dRow"><span className="dK">Update cadence</span><span className="dV">

@@ -46,7 +46,8 @@ public class DealController {
     public ResponseEntity<ApiResponse<DealResponse>> createDeal(
             @Valid @RequestBody DealRequest request,
             @AuthenticationPrincipal UserPrincipal currentUser) {
-        DealResponse deal = dealService.createDeal(request, currentUser.getOrganizationId(), currentUser.getId());
+        DealResponse deal = dealService.createDeal(request, currentUser.getOrganizationId(), currentUser.getId(),
+                isAdmin(currentUser));
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success(deal, "Deal created successfully"));
     }
@@ -59,6 +60,22 @@ public class DealController {
         DealResponse deal = dealService.updateDeal(id, request, currentUser.getOrganizationId(), currentUser.getId(),
                 isAdmin(currentUser));
         return ResponseEntity.ok(ApiResponse.success(deal, "Deal updated successfully"));
+    }
+
+    @PostMapping("/{id}/claim")
+    public ResponseEntity<ApiResponse<DealResponse>> claimDeal(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal UserPrincipal currentUser) {
+        return ResponseEntity.ok(ApiResponse.success(dealService.claimDeal(id, currentUser.getOrganizationId(),
+                currentUser.getId(), isAdmin(currentUser)), "Deal claimed"));
+    }
+
+    @PostMapping("/{id}/release")
+    public ResponseEntity<ApiResponse<DealResponse>> releaseDeal(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal UserPrincipal currentUser) {
+        return ResponseEntity.ok(ApiResponse.success(dealService.releaseDeal(id, currentUser.getOrganizationId(),
+                currentUser.getId(), isAdmin(currentUser)), "Deal released"));
     }
 
     @DeleteMapping("/{id}")

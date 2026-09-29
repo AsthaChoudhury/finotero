@@ -89,7 +89,8 @@ public class LeadServiceImpl implements LeadService {
                         lead.getSource(), null, null,
                         lead.getAssignedTo() != null ? lead.getAssignedTo().getId() : null,
                         null, null, null, null, null, null, null, null, null, null, null, null, null, null),
-                orgId, userId);
+                // Converting is admin-only; the deal goes to whoever owned the lead.
+                orgId, userId, true);
 
         lead.setStage(LeadStage.CONVERTED);
         lead.setConvertedDeal(dealRepository.getReferenceById(deal.id()));

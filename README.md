@@ -18,6 +18,16 @@ cd frontend && npm ci && npm run dev                  # UI on :5173, proxies /ap
 
 On first start an organisation and an admin (`admin@finotero.com` / `admin` in dev) are created; the admin must choose a new password on first sign-in.
 
+### With demo data
+
+Start the backend with the `demo` profile instead, on an empty database:
+
+```sh
+cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=demo     # Windows: mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=demo"
+```
+
+It adds 8 customers with deals and lender files at every stage (with tranches, documents and stage history), 6 lenders, 4 products, 6 leads, a few meetings, and two agents: `riya@finotero.com` and `arjun@finotero.com`, password `demo1234`. It only runs when the organisation has no customers yet, so restarting with `demo` again changes nothing. To start over: `docker compose -f database/docker-compose.yml down -v`, then up again.
+
 Tests: `cd backend && ./mvnw test` (integration tests need the Postgres above), `cd frontend && npm run lint && npm run build`. CI runs the same (`.github/workflows/ci.yml`).
 
 ## Production

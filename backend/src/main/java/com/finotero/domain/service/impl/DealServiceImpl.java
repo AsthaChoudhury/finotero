@@ -7,6 +7,7 @@ import com.finotero.domain.entity.Deal;
 import com.finotero.domain.entity.Lender;
 import com.finotero.domain.entity.Product;
 import com.finotero.domain.entity.User;
+import com.finotero.domain.exception.ConflictException;
 import com.finotero.domain.exception.ResourceNotFoundException;
 import com.finotero.domain.repository.ApplicationRepository;
 import com.finotero.domain.repository.CompanyRepository;
@@ -52,7 +53,7 @@ public class DealServiceImpl implements DealService {
     public List<DealResponse> getAllDeals(UUID orgId, UUID currentUserId, boolean isAdmin) {
         List<Deal> deals = isAdmin
                 ? dealRepository.findAllByOrganizationId(orgId)
-                : dealRepository.findAllByOrganizationIdAndAssignedToId(orgId, currentUserId);
+                : dealRepository.findAllMineOrUnassigned(orgId, currentUserId);
         return deals.stream().map(this::mapToResponse).toList();
     }
 
@@ -67,7 +68,7 @@ public class DealServiceImpl implements DealService {
 
     @Override
     @Transactional
-    public DealResponse createDeal(DealRequest request, UUID orgId, UUID userId) {
+    public DealResponse createDeal(DealRequest request, UUID orgId, UUID userId, boolean isAdmin) {
         Company company = companyRepository.findByIdAndOrganizationId(request.companyId(), orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("Company", "id", request.companyId()));
         User currentUser = userRepository.findById(userId)
@@ -80,9 +81,51 @@ public class DealServiceImpl implements DealService {
         deal.setUpdatedBy(currentUser);
 
         mapRequestToEntity(request, deal, currentUser, orgId, company);
+        // An agent's new deal is theirs: they can't hand it to someone else,
+        // and an unassigned one would drop out of their view.
+        if (!isAdmin) {
+            assign(deal, currentUser, currentUser);
+        }
 
         Deal saved = dealRepository.save(deal);
         return mapToResponse(saved);
+    }
+
+    @Override
+    @Transactional
+    public DealResponse claimDeal(UUID id, UUID orgId, UUID userId, boolean isAdmin) {
+        Deal deal = dealRepository.findByIdAndOrganizationId(id, orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("Deal", "id", id));
+        User me = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
+        if (deal.getAssignedTo() != null) {
+            if (deal.getAssignedTo().getId().equals(userId)) {
+                return mapToResponse(deal);
+            }
+            throw new ConflictException("Already claimed by " + deal.getAssignedTo().getName());
+        }
+        assign(deal, me, me);
+        deal.setUpdatedBy(me);
+        return mapToResponse(dealRepository.save(deal));
+    }
+
+    @Override
+    @Transactional
+    public DealResponse releaseDeal(UUID id, UUID orgId, UUID userId, boolean isAdmin) {
+        Deal deal = dealRepository.findByIdAndOrganizationId(id, orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("Deal", "id", id));
+        assertVisible(deal, userId, isAdmin);
+        User me = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
+        assign(deal, null, me);
+        deal.setUpdatedBy(me);
+        return mapToResponse(dealRepository.save(deal));
+    }
+
+    private static void assign(Deal deal, User to, User by) {
+        deal.setAssignedTo(to);
+        deal.setAssignedBy(to == null ? null : by);
+        deal.setAssignedAt(to == null ? null : OffsetDateTime.now());
     }
 
     @Override
@@ -99,6 +142,13 @@ public class DealServiceImpl implements DealService {
                 ? deal.getCompany()
                 : companyRepository.findByIdAndOrganizationId(request.companyId(), orgId)
                         .orElseThrow(() -> new ResourceNotFoundException("Company", "id", request.companyId()));
+
+        // Only admins reassign. The UI resends the whole deal, so an unchanged
+        // assignee is fine; anything else from an agent is refused.
+        UUID currentAssignee = deal.getAssignedTo() == null ? null : deal.getAssignedTo().getId();
+        if (!isAdmin && !java.util.Objects.equals(currentAssignee, request.assignedToId())) {
+            throw new AccessDeniedException("Only an admin can reassign a deal");
+        }
 
         mapRequestToEntity(request, deal, currentUser, orgId, company);
         deal.setUpdatedBy(currentUser);

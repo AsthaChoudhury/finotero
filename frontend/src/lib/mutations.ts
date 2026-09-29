@@ -145,9 +145,10 @@ export const useUpdateDeal = () => {
 // ---- applications ----
 
 // UpdateApplicationRequestDto — the only application fields PUT accepts.
-// productId can't be changed. loginDate and outcomeDate are set by the
-// backend on the first move to Login / Sanction, TS or Rejected.
-type AppEditable = Pick<ApiApplication, 'lenderRemarks' | 'loggedAmount' | 'sanctionedAmount' | 'nextAction' | 'nextActionDate' | 'snoozeUntil'>;
+// lenderId/productId correct a file logged against the wrong one (null means
+// unchanged). loginDate and outcomeDate are set by the backend on the first
+// move to Login / Sanction, TS or Rejected.
+type AppEditable = Pick<ApiApplication, 'lenderRemarks' | 'loggedAmount' | 'sanctionedAmount' | 'nextAction' | 'nextActionDate' | 'snoozeUntil' | 'lenderId' | 'productId'>;
 
 export const useUpdateApplication = () => {
   const qc = useQueryClient();
@@ -159,6 +160,7 @@ export const useUpdateApplication = () => {
       const body: AppEditable = {
         lenderRemarks: m.lenderRemarks, loggedAmount: m.loggedAmount, sanctionedAmount: m.sanctionedAmount,
         nextAction: m.nextAction, nextActionDate: m.nextActionDate, snoozeUntil: m.snoozeUntil,
+        lenderId: m.lenderId, productId: m.productId,
       };
       return unwrap((await api.put<ApiEnvelope<ApiApplication>>(`/api/v1/applications/${app.id}`, body)).data);
     },
@@ -670,3 +672,40 @@ export const useDeleteLead = () => {
     onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.leads }),
   });
 };
+
+// ---- deal ownership & new deals ----
+
+// POST /api/v1/deals. The backend assigns an agent's new deal to them.
+export const useCreateDeal = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (d: {
+      companyId: string; productId: string | null; amountRequested: number | null; referrer: string | null;
+      existingLenderId: string | null; assignedToId: string | null;
+    }) => unwrap((await api.post<ApiEnvelope<ApiDeal>>('/api/v1/deals', d)).data),
+    onError: onFail('Could not add deal'),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.deals, exact: true }),
+  });
+};
+
+// Take an unassigned deal (agents) / hand it back to the pool.
+const useOwnership = (path: 'claim' | 'release', what: string) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (dealId: string) =>
+      unwrap((await api.post<ApiEnvelope<ApiDeal>>(`/api/v1/deals/${dealId}/${path}`)).data),
+    onSuccess: (deal) => {
+      qc.setQueryData<ApiDeal[]>(queryKeys.deals, (prev) => prev?.map((d) => (d.id === deal.id ? deal : d)));
+    },
+    onError: onFail(`Could not ${what}`),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.deals, exact: true });
+      // Claiming makes the deal's files visible to the agent (and releasing hides them).
+      qc.invalidateQueries({ queryKey: queryKeys.applications, exact: true });
+      qc.invalidateQueries({ queryKey: queryKeys.disbursements, exact: true });
+    },
+  });
+};
+export const useClaimDeal = () => useOwnership('claim', 'claim this customer');
+export const useReleaseDeal = () => useOwnership('release', 'release this customer');
+

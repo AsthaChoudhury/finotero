@@ -10,6 +10,7 @@ import { CommonActions } from '../components/shared/CommonActions';
 import { errorMessage } from '../lib/api';
 import { disbursedByApp, disbursedOf, useApplication, useApplications, useDeals, useDisbursements, useLenders, useProducts } from '../lib/queries';
 import { Tranches } from '../components/shared/Tranches';
+import { PickCell } from '../components/shared/PickCell';
 import { canTransition, numOrNull, strOrNull, useChangeApplicationStatus, useDeleteApplication, useUpdateApplication } from '../lib/mutations';
 
 const NEXT_STEPS: Record<string, { label: string; to: string }[]> = {
@@ -103,6 +104,8 @@ export const FileDetail: FC = () => {
   const snoozed = a.snoozeUntil && a.snoozeUntil >= new Date().toISOString().slice(0, 10);
 
   const patch = (changes: Parameters<typeof updateApp.mutate>[0]['changes']) => updateApp.mutate({ app: a, changes });
+  // Same rule as the backend: admins, or the agent the deal is assigned to.
+  const canWork = currentUser?.role === 'ADMIN' || deal.assignedToId === currentUser?.id;
   const move = (to: string) => { if (to !== a.status) changeStatus.mutate({ app: a, to }); };
 
   return (
@@ -111,7 +114,7 @@ export const FileDetail: FC = () => {
         <div><h1>{deal.companyName} × {lenderName}</h1><div className="subT">{a.productName || '—'}</div></div>
         <div style={{ display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap' }}>
           {/* Same rule as the backend: admins, or the agent the deal is assigned to. */}
-          {(currentUser?.role === 'ADMIN' || deal.assignedToId === currentUser?.id) && (
+          {canWork && (
             <button
               className="btn gh" style={{ color: 'var(--red)' }} disabled={deleteApp.isPending}
               onClick={() => {
@@ -201,8 +204,8 @@ export const FileDetail: FC = () => {
               </span>
             </div>
             {/* Text/number fields save on blur (each save is a full PUT); `key`
-                resets them when the server copy changes. Product, login date and
-                decision date have no write path on the backend, so they're read-only. */}
+                resets them when the server copy changes. Login and decision dates
+                are set by the backend on stage changes, so they're read-only. */}
             <div style={{ padding: '0 17px 15px', display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 9 }}>
               <label style={{ display: 'block' }}>
                 <div className="lbl">Stage</div>
@@ -210,7 +213,21 @@ export const FileDetail: FC = () => {
               </label>
               <label style={{ display: 'block' }}>
                 <div className="lbl">Product</div>
-                <div style={{ marginTop: 8, fontSize: 13 }}>{a.productName || '—'}</div>
+                <div style={{ marginTop: 6 }}>
+                  <PickCell
+                    value={a.productId} options={(productsQ.data ?? []).filter((p) => p.isActive !== false)} placeholder={a.productName || '—'}
+                    disabled={!canWork} title="Correct the product this file was logged under" onPick={(v) => v && patch({ productId: v })}
+                  />
+                </div>
+              </label>
+              <label style={{ display: 'block' }}>
+                <div className="lbl">Lender</div>
+                <div style={{ marginTop: 6 }}>
+                  <PickCell
+                    value={a.lenderId} options={[...(lendersQ.data ?? [])].sort((x, y) => x.name.localeCompare(y.name))} placeholder={lenderName}
+                    disabled={!canWork} title="Correct the lender this file is with" onPick={(v) => v && patch({ lenderId: v })}
+                  />
+                </div>
               </label>
               <label style={{ display: 'block' }}>
                 <div className="lbl">Logged amount</div>
