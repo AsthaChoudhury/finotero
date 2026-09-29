@@ -26,8 +26,21 @@ export const AppLayout: FC = () => {
     return () => setAssistantOpener(null);
   }, []);
 
+  // Remembered per browser; storage can be blocked, so never rely on it.
+  const [railMini, setRailMini] = useState(() => {
+    try { return localStorage.getItem('finotero.railMini') === '1'; } catch { return false; }
+  });
+  const toggleRail = () => setRailMini((m) => !m);
+  useEffect(() => {
+    try { localStorage.setItem('finotero.railMini', railMini ? '1' : '0'); } catch { /* not saved */ }
+  }, [railMini]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        setRailMini((m) => !m);
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setCmdOpen((o) => !o);
@@ -49,7 +62,9 @@ export const AppLayout: FC = () => {
 
   return (
     <div className="shell">
-      <Sidebar isAdmin={currentUser?.role === 'ADMIN'} userName={currentUser?.fullName} onExport={handleExport} onLogout={logout} />
+      <Sidebar isAdmin={currentUser?.role === 'ADMIN'} userName={currentUser?.fullName} onExport={handleExport} onLogout={logout}
+        collapsed={railMini} onToggle={toggleRail}
+      />
       <main className="main">
         <Outlet />
       </main>

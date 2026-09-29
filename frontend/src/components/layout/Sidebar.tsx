@@ -11,6 +11,7 @@ const I = {
     box: <svg aria-hidden="true" width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}><path d="M3 8.5 12 4l9 4.5v7L12 20l-9-4.5z" /><path d="M3 8.5 12 13l9-4.5M12 13v7" /></svg>,
     ren: <svg aria-hidden="true" width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}><path d="M21 12a9 9 0 1 1-2.6-6.4" /><path d="M21 3v6h-6" /></svg>,
     gear: <svg aria-hidden="true" width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}><circle cx={12} cy={12} r={3.2} /><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1A1.6 1.6 0 0 0 7.9 19.4a1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0-1.1-2.7H2a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 3.7 7.9a1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 2.7-1.1V2a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H22a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1.3z" /></svg>,
+    side: <svg aria-hidden="true" width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}><rect x={3} y={4} width={18} height={16} rx={2} /><path d="M9 4v16" /></svg>,
     dl: <svg aria-hidden="true" width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16" /></svg>,
 };
 
@@ -28,39 +29,49 @@ const ITEMS: { to: string; label: string; icon: ReactElement }[] = [
     { to: '/renewals', label: 'Renewals', icon: I.ren },
 ];
 
-interface SidebarProps { isAdmin?: boolean; userName?: string; onExport?: () => void; onLogout?: () => void }
+interface SidebarProps {
+    isAdmin?: boolean; userName?: string; onExport?: () => void; onLogout?: () => void;
+    collapsed?: boolean; onToggle?: () => void;
+}
 
-export const Sidebar: FC<SidebarProps> = ({ isAdmin = true, userName, onExport, onLogout }) => (
-    <nav className="rail">
-        <NavLink to="/home" className="brand" style={{ display: 'block', width: '100%', textAlign: 'left' }}>
-            Finotero
+// Collapsed, it's an icon-only rail; the title shows the label on hover.
+export const Sidebar: FC<SidebarProps> = ({ isAdmin = true, userName, onExport, onLogout, collapsed, onToggle }) => {
+    const link = (to: string, label: string, icon: ReactElement) => (
+        <NavLink key={to} to={to} title={collapsed ? label : undefined} className={({ isActive }) => `rb${isActive ? ' on' : ''}`}>
+            {icon}<span className="tx">{label}</span>
         </NavLink>
-        <NavLink to="/home" className={({ isActive }) => `rb${isActive ? ' on' : ''}`}>
-            {I.home}<span className="tx">Overview</span>
-        </NavLink>
-        {ITEMS.map((it) => (
-            <NavLink key={it.to} to={it.to} className={({ isActive }) => `rb${isActive ? ' on' : ''}`}>
-                {it.icon}<span className="tx">{it.label}</span>
-            </NavLink>
-        ))}
-        {isAdmin && (
-            <NavLink to="/team" className={({ isActive }) => `rb${isActive ? ' on' : ''}`}>
-                {I.rows}<span className="tx">Team</span>
-            </NavLink>
-        )}
-        <NavLink to="/settings" className={({ isActive }) => `rb${isActive ? ' on' : ''}`}>
-            {I.gear}<span className="tx">Settings</span>
-        </NavLink>
-        <div className="railFoot">
-            {userName && (
-                <div style={{ padding: '6px 10px 2px', fontSize: 11, color: 'var(--dim)' }}>
-                    {userName} · {isAdmin ? 'Admin' : 'Agent'}
-                </div>
-            )}
-            <button className="rb" onClick={onLogout}>{I.gear}<span>Log out</span></button>
-            <button className="rb" onClick={onExport}>{I.dl}<span>Export Excel</span></button>
-        </div>
-    </nav>
-);
+    );
+    return (
+        <nav className={`rail${collapsed ? ' mini' : ''}`}>
+            <div className="railHead">
+                <NavLink to="/home" className="brand" title="Finotero">
+                    <span className="tx">Finotero</span>
+                </NavLink>
+                {onToggle && (
+                    <button
+                        className="railTog" onClick={onToggle}
+                        title={`${collapsed ? 'Show' : 'Hide'} sidebar (Ctrl/⌘ B)`} aria-label={collapsed ? 'Show sidebar' : 'Hide sidebar'}
+                        aria-expanded={!collapsed}
+                    >
+                        {I.side}
+                    </button>
+                )}
+            </div>
+            {link('/home', 'Overview', I.home)}
+            {ITEMS.map((it) => link(it.to, it.label, it.icon))}
+            {isAdmin && link('/team', 'Team', I.rows)}
+            {link('/settings', 'Settings', I.gear)}
+            <div className="railFoot">
+                {userName && !collapsed && (
+                    <div style={{ padding: '6px 10px 2px', fontSize: 11, color: 'var(--dim)' }}>
+                        {userName} · {isAdmin ? 'Admin' : 'Agent'}
+                    </div>
+                )}
+                <button className="rb" onClick={onLogout} title={collapsed ? 'Log out' : undefined}>{I.gear}<span className="tx">Log out</span></button>
+                <button className="rb" onClick={onExport} title={collapsed ? 'Export Excel' : undefined}>{I.dl}<span className="tx">Export Excel</span></button>
+            </div>
+        </nav>
+    );
+};
 
 export default Sidebar;
