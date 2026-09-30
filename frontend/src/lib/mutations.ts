@@ -378,6 +378,22 @@ const lenderRequestBody = (l: ApiLender) => ({
   approvedAt: l.approvedAt, sentAt: l.sentAt, liveAt: l.liveAt,
 });
 
+// Contact person and email only. Open to agents (PATCH …/contact); the rest
+// of a lender is admin-only.
+export const useUpdateLenderContact = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ lender, changes }: { lender: ApiLender; changes: Partial<Pick<ApiLender, 'spoc' | 'email'>> }) => {
+      const latest = qc.getQueryData<ApiLender[]>(queryKeys.lenders)?.find((x) => x.id === lender.id) ?? lender;
+      const next = { spoc: latest.spoc, email: latest.email, ...changes };
+      return unwrap((await api.patch<ApiEnvelope<ApiLender>>(`/api/v1/lenders/${lender.id}/contact`, next)).data);
+    },
+    onMutate: ({ lender, changes }) => patchList<ApiLender>(qc, queryKeys.lenders, lender.id, changes),
+    onError: (err, _v, rollback) => { rollback?.(); onFail('Could not save the contact')(err); },
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.lenders }),
+  });
+};
+
 export const useUpdateLender = () => {
   const qc = useQueryClient();
   return useMutation({

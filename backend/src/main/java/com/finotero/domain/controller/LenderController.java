@@ -1,6 +1,7 @@
 package com.finotero.domain.controller;
 
 import com.finotero.domain.dto.ApiResponse;
+import com.finotero.domain.dto.lender.LenderContactRequest;
 import com.finotero.domain.dto.lender.LenderRequest;
 import com.finotero.domain.dto.lender.LenderResponse;
 import com.finotero.domain.security.UserPrincipal;
@@ -66,6 +67,17 @@ public class LenderController {
         LenderResponse lender = lenderService.updateLender(id, request, currentUser.getOrganizationId(),
                 currentUser.getId());
         return ResponseEntity.ok(ApiResponse.success(lender, "Lender updated successfully"));
+    }
+
+    // Contact details only — open to agents (see LenderContactRequest).
+    @PatchMapping("/{id}/contact")
+    public ResponseEntity<ApiResponse<LenderResponse>> updateContact(
+            @PathVariable UUID id,
+            @Valid @RequestBody LenderContactRequest request,
+            @AuthenticationPrincipal UserPrincipal currentUser) {
+        LenderResponse lender = lenderService.updateContact(id, request, currentUser.getOrganizationId(),
+                currentUser.getId());
+        return ResponseEntity.ok(ApiResponse.success(lender, "Contact saved"));
     }
 
     @DeleteMapping("/{id}")

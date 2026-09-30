@@ -8,7 +8,7 @@ import {
 import {
   docProgress, useAllCompanyDocuments, useApplications, useChecklistItems, useCompanies, useDeals, useLenders, useProducts,
 } from '../../lib/queries';
-import { useUpdateCompany } from '../../lib/mutations';
+import { useUpdateCompany, useUpdateLenderContact } from '../../lib/mutations';
 
 // Ready-made composers for the two audiences, so each button only says who
 // and what: a customer (documents / status / nudge) or a lender (send the
@@ -83,6 +83,7 @@ export const LenderComposer: FC<{
   const productsQ = useProducts();
   const checklistQ = useChecklistItems();
   const docsQ = useAllCompanyDocuments();
+  const updateContact = useUpdateLenderContact();
 
   const deal = dealsQ.data?.find((d) => d.id === dealId);
   const company = companiesQ.data?.find((c) => c.id === deal?.companyId);
@@ -116,6 +117,11 @@ export const LenderComposer: FC<{
         : lenderStatus({ company, app: apps.find((a) => a.id === t?.id) ?? apps[0] }))}
       targets={targets}
       context={{ companyId: company.id, dealId }}
+      saveContactLabel="save it to the lender"
+      onSaveContact={(_ch, v, t) => {
+        const l = lendersQ.data!.find((x) => x.id === t?.lenderId);
+        if (l) updateContact.mutate({ lender: l, changes: { email: v } }, { onSuccess: () => showToast(`Email saved on ${l.name}`) });
+      }}
       onClose={onClose}
     />
   );
