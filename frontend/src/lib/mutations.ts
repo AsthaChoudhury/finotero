@@ -602,7 +602,7 @@ export const useDeleteLender = () => {
 export const useSaveChecklistItem = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, ...item }: Partial<Pick<ApiChecklistItem, 'id'>> & Omit<ApiChecklistItem, 'id' | 'isActive'>) => {
+    mutationFn: async ({ id, ...item }: Partial<Pick<ApiChecklistItem, 'id' | 'phase'>> & Omit<ApiChecklistItem, 'id' | 'isActive' | 'phase'>) => {
       const body = { ...item, isActive: true };
       return unwrap((await (id
         ? api.put<ApiEnvelope<ApiChecklistItem>>(`/api/v1/doc-checklist-items/${id}`, body)

@@ -149,7 +149,8 @@ export const buildHomeSummary = (input: {
     openDeals: liveCompanyIds.size,
     // Customers with something live who still owe at least one document.
     docPendingCount: companies.filter((c) => liveCompanyIds.has(c.id)
-      && docProgress(c.entityType, checklist, companyDocs.filter((d) => d.companyId === c.id)).pending.length > 0).length,
+      && docProgress(c.entityType, checklist, companyDocs.filter((d) => d.companyId === c.id), apps.filter((a) => a.companyId === c.id))
+        .pending.length > 0).length,
     overdueFollowups: live.filter((a) => a.nextActionDate && a.nextActionDate < today).length,
     missingContactCount: companies.filter((c) => !c.contactEmail && !c.contactPhone).length,
     kpi: {

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { api, unwrap, type ApiEnvelope } from './api';
 import type { EntityType } from '../types/company';
+import { STAGES } from '../types/pipeline';
 
 // One query key per entity: ['companies'], ['companies', id], etc.
 // Pages read through these hooks only — no ad-hoc fetching in components.
@@ -93,6 +94,7 @@ export interface ApiUser {
 export interface ApiChecklistItem {
   id: string; scope: 'CUSTOMER' | 'LENDER'; entityType: EntityType | null; category: string; docName: string;
   sortOrder: number; isRequired: boolean; isActive: boolean;
+  phase: 'pre' | 'post'; // asked before the first lender login, or only after
 }
 export interface ApiCompanyDocument {
   id: string; companyId: string; checklistItemId: string; docName: string; category: string;
@@ -264,16 +266,27 @@ export const useAllCompanyDocuments = () =>
 
 // Checklist progress for one company: `need` from the org checklist for its
 // entity type, `records` keyed by doc name (the shape DocChips takes).
+// Has any of the customer's files reached Login? (Parked ones count only if
+// they were logged in before being parked.)
+const LOGIN_AT = STAGES.findIndex((s) => s.id === 'login');
+export const reachedLogin = (apps: Pick<ApiApplication, 'status' | 'loginDate'>[]) =>
+  apps.some((a) => !!a.loginDate || STAGES.findIndex((s) => s.id === a.status) >= LOGIN_AT);
+
+// The checklist a customer is asked for right now: before any file reaches
+// Login, the pre-login items plus anything already in; after, everything.
+// `apps` are this customer's files.
 export const docProgress = (
-  entityType: string, checklist: ApiChecklistItem[], docs: ApiCompanyDocument[],
+  entityType: string, checklist: ApiChecklistItem[], docs: ApiCompanyDocument[], apps: ApiApplication[],
 ) => {
-  const need = checklist.filter((i) => i.scope !== 'LENDER' && i.entityType === entityType);
+  const full = checklist.filter((i) => i.scope !== 'LENDER' && i.entityType === entityType);
   const records: Record<string, { st: string; src: string; link: string; at: string }> = {};
   docs.forEach((d) => { records[d.docName] = { st: d.status, src: d.source ?? '', link: d.driveFileUrl ?? '', at: d.updatedAt }; });
   const st = (name: string) => records[name]?.st || 'pending';
+  const beforeLogin = !reachedLogin(apps);
+  const need = beforeLogin ? full.filter((i) => i.phase === 'pre' || st(i.docName) !== 'pending') : full;
   const names = need.map((n) => n.docName);
   return {
-    need, names, records,
+    need, names, records, beforeLogin, later: full.length - need.length,
     inHand: names.filter((n) => ['received', 'sent'].includes(st(n))),
     pending: names.filter((n) => !['received', 'sent', 'query'].includes(st(n))),
     query: names.filter((n) => st(n) === 'query'),

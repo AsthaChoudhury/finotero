@@ -96,6 +96,7 @@ export function parseInstruction(
     return { kind: 'stage', who, lender, stId: stHit[1], stName: stHit[2] };
   }
   if (/^(what|which)\b.*\b(pending|missing|outstanding|left|available|availability)\b/.test(low) || /^pending\b/.test(low)
+    || /^(documents?|docs?)\s+(pending|missing|outstanding|due)\b/.test(low)
     || /\bdocuments?\s+(available|availability)\b/.test(low) || /\bdocs?\s+(available|availability)\b/.test(low))
     return { kind: 'pending', who: ff(low) };
   if (/\b(update|updates|status)\b/.test(low) && /\b(daily|every ?3|3 ?day|weekly|fortnight|monthly|stop|off)\b/.test(low)) {
@@ -156,9 +157,9 @@ export function parseInstruction(
 
 export interface IntentResult { say: string; navigateTo?: string }
 
-// Reads, navigation and export. Scheduling, messages, stage moves and notes
-// are carried out by AssistantPanel itself (they need the live cache and
-// mutations); the other writes (cadence, snooze, mandate, log, newcust) get
+// Reads, navigation and export. Scheduling, messages, stage moves, notes and
+// documents-pending are carried out by AssistantPanel itself (they need the
+// live cache and mutations); the other writes (cadence, snooze, mandate, log, newcust) get
 // an honest answer plus a link to where to do it by hand.
 export function runIntent(
   p: Instruction,
@@ -190,18 +191,6 @@ export function runIntent(
       const single = cDeals.length === 1 ? cDeals[0] : undefined;
       const headline = single ? `${single.productId || 'facility'}${single.amountRequested ? ` · ₹${single.amountRequested} Cr` : ''}` : `${cDeals.length} deals`;
       return { say: `<b>${esc(c.name)}</b> — ${headline}:<div style="margin-top:8px;line-height:1.8;font-size:12px">${body}</div>`, navigateTo: `/customers/${c.id}` };
-    }
-    case 'pending': {
-      const c = companyOf(p.who);
-      if (!c) return { say: "I couldn't tell which customer — mention their name, e.g. \"documents pending for Acme Corp\"." };
-      const need = entityChecklist(ENTITY_TYPE_LABELS[c.entityType]);
-      const records = docsByCompany[c.id] || {};
-      const inHand = need.filter((n) => ['received', 'sent'].includes((records[n] || {}).st || 'pending'));
-      const items = need.filter((n) => (records[n] || {}).st !== 'received' && (records[n] || {}).st !== 'sent');
-      return {
-        say: `<b>${esc(c.name)}</b> — ${inHand.length} of ${need.length} documents in hand.` + (items.length ? `<div style="margin-top:8px;line-height:1.8;font-size:12px">${items.slice(0, 10).map((x) => `• ${esc(x)}`).join('<br>')}</div>` : ' Nothing outstanding.'),
-        navigateTo: `/customers/${c.id}`,
-      };
     }
     case 'ask': {
       const q = p.q;

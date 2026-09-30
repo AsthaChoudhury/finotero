@@ -43,7 +43,8 @@ export const CustomerComposer: FC<{
   const deals = dealsQ.data.filter((d) => d.companyId === companyId);
   const deal = (dealId && deals.find((d) => d.id === dealId)) || deals.find((d) => appsQ.data!.some((a) => a.dealId === d.id && !isSettled(a.status))) || deals[0];
   const apps = appsQ.data.filter((a) => (deal ? a.dealId === deal.id : a.companyId === companyId));
-  const docs = docProgress(company.entityType, checklistQ.data, docsQ.data.filter((d) => d.companyId === companyId));
+  const docs = docProgress(company.entityType, checklistQ.data, docsQ.data.filter((d) => d.companyId === companyId),
+    appsQ.data.filter((a) => a.companyId === companyId));
   const ctx = {
     company, deal, apps, docsOwed: [...docs.query, ...docs.pending],
     productName: productsQ.data?.find((p) => p.id === deal?.productId)?.name,
@@ -105,7 +106,8 @@ export const LenderComposer: FC<{
     const l = lendersQ.data!.find((x) => x.id === a.lenderId);
     return { id: a.id, label: a.lenderName || 'Lender', email: l?.email ?? null, applicationId: a.id, lenderId: a.lenderId };
   });
-  const docs = docProgress(company.entityType, checklistQ.data, docsQ.data.filter((d) => d.companyId === company.id));
+  const docs = docProgress(company.entityType, checklistQ.data, docsQ.data.filter((d) => d.companyId === company.id),
+    appsQ.data.filter((a) => a.companyId === company.id));
   const productName = productsQ.data?.find((p) => p.id === deal.productId)?.name;
 
   return (

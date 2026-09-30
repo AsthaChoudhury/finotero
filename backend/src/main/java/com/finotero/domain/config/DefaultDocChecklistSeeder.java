@@ -1,6 +1,7 @@
 package com.finotero.domain.config;
 
 import com.finotero.domain.entity.DocChecklistItem;
+import com.finotero.domain.entity.DocPhase;
 import com.finotero.domain.entity.Organization;
 import com.finotero.domain.enums.ChecklistScope;
 import com.finotero.domain.enums.EntityType;
@@ -166,6 +167,7 @@ public class DefaultDocChecklistSeeder implements CommandLineRunner {
                     item.setEntityType(entityType);
                     item.setCategory(category.name());
                     item.setDocName(doc);
+                    item.setPhase(DocPhase.defaultFor(ChecklistScope.CUSTOMER, entityType, doc));
                     item.setSortOrder(sort++);
                     item.setIsRequired(true);
                     item.setIsActive(true);

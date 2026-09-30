@@ -318,7 +318,13 @@ const ChecklistGroup: FC<{
 
   return (
     <div className="panel">
-      <h3>{title} · {items.length} items</h3>
+      <h3>{title} · {items.length} items{scope === 'CUSTOMER' && ` · ${items.filter((i) => i.phase === 'pre').length} before login`}</h3>
+      {scope === 'CUSTOMER' && (
+        <div style={{ padding: '0 18px 8px', fontSize: 11, color: 'var(--dim)' }}>
+          <b style={{ color: 'var(--teal)' }}>PRE</b> items are asked for from the start; the rest only once one of the customer’s files reaches Login.
+          {editing && ' Click a tag to switch it.'}
+        </div>
+      )}
       <div style={{ padding: '0 18px 16px' }}>
         {!categories.length && <div style={{ fontSize: 12, color: 'var(--dim)' }}>Nothing on this checklist yet.</div>}
         {categories.map((cat) => (
@@ -327,6 +333,23 @@ const ChecklistGroup: FC<{
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: editing ? 6 : 0 }}>
               {(cats.get(cat) ?? []).map((i) => (
                 <span className="chip" style={{ color: 'var(--mut)' }} key={i.id}>
+                  {scope === 'CUSTOMER' && (
+                    <button
+                      disabled={!editing || save.isPending}
+                      title={editing ? `Switch to ${i.phase === 'pre' ? 'after' : 'before'} login` : i.phase === 'pre' ? 'Asked before login' : 'Asked once a file reaches Login'}
+                      onClick={() => save.mutate({
+                        id: i.id, scope, entityType, category: i.category, docName: i.docName, sortOrder: i.sortOrder, isRequired: i.isRequired,
+                        phase: i.phase === 'pre' ? 'post' : 'pre',
+                      })}
+                      style={{
+                        fontSize: 9, fontWeight: 700, letterSpacing: '.04em', marginRight: 5, padding: '1px 4px', borderRadius: 4,
+                        cursor: editing ? 'pointer' : 'default',
+                        ...(i.phase === 'pre' ? { color: 'var(--teal)', border: '1px solid var(--teal)' } : { color: 'var(--dim)', border: '1px solid var(--line)' }),
+                      }}
+                    >
+                      {i.phase === 'pre' ? 'PRE' : 'POST'}
+                    </button>
+                  )}
                   {i.docName}
                   {editing && (
                     <button title="Remove" aria-label={`Remove ${i.docName}`} style={{ marginLeft: 5, color: 'var(--red)' }} onClick={() => del.mutate(i.id)}><IconX /></button>

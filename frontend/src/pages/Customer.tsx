@@ -299,7 +299,8 @@ export const Customers: FC = () => {
 
                                 const company = companiesQ.data?.find((c) => c.id === d.companyId);
                                 const docs = company && checklistQ.data
-                                    ? docProgress(company.entityType, checklistQ.data, docsByCompany.get(company.id) ?? [])
+                                    ? docProgress(company.entityType, checklistQ.data, docsByCompany.get(company.id) ?? [],
+                                        (appsQ.data ?? []).filter((a) => a.companyId === company.id))
                                     : null;
                                 const assignedName = userName(d.assignedToId);
                                 const existingLenderName = lenderName(d.existingLenderId);
