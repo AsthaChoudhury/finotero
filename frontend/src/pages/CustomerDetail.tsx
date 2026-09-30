@@ -25,7 +25,7 @@ import { useAuth } from '../context/AuthContext';
 import { errorMessage } from '../lib/api';
 import {
   disbursedByApp, disbursedOf, useApplications, useCommunications, useSettings, type ApiCommunication, useChecklistItems, useCompany, useCompanyDocuments, useDeals, useDisbursements,
-  useLenders, useProducts, useUsers, type ApiApplication, type ApiDisbursement, type ApiDeal, type ApiLender, type ApiProduct, type ApiUser,
+  useLenders, useProducts, useUsers, type ApiApplication, type ApiDisbursement, type ApiDeal, type ApiLender, type ApiProduct, type ApiUser, docProgress,
 } from '../lib/queries';
 import {
   useChangeApplicationStatus, useClaimDeal, useDeleteApplication, useReleaseDeal, useDeleteCompany, useDeleteDeal, useSetCompanyDocumentStatus,
@@ -75,10 +75,12 @@ export const CustomerDetail: FC = () => {
   }, [companyDeals, appsQ.data]);
   const allApps = useMemo(() => companyDeals.flatMap((d) => dealApps[d.id] || []), [companyDeals, dealApps]);
 
-  const need = useMemo(
-    () => (checklistQ.data ?? []).filter((i) => i.entityType === company?.entityType),
-    [checklistQ.data, company?.entityType],
+  // Before any file reaches Login, only the pre-login items (plus anything already in).
+  const docView = useMemo(
+    () => (company ? docProgress(company.entityType, checklistQ.data ?? [], docsQ.data ?? [], allApps) : null),
+    [company, checklistQ.data, docsQ.data, allApps],
   );
+  const need = useMemo(() => docView?.need ?? [], [docView]);
   const records = useMemo(() => {
     const r: Record<string, DocRecord> = {};
     (docsQ.data ?? []).forEach((d) => {
@@ -240,7 +242,12 @@ export const CustomerDetail: FC = () => {
                 <div style={{ padding: '0 17px 15px' }}>
                   {need.length ? (
                     <>
-                      <div style={{ fontSize: 11, color: 'var(--dim)', marginBottom: 9 }}>Read automatically from Drive and email. Click one to view it or correct its status.</div>
+                      <div style={{ fontSize: 11, color: 'var(--dim)', marginBottom: 9 }}>
+                        {docView?.beforeLogin
+                          ? <>Before Login — the pre-login documents only{docView.later ? `; ${docView.later} more once a file reaches Login` : ''}. </>
+                          : <>A file has reached Login — the full checklist. </>}
+                        Click one to set its status.
+                      </div>
                       <DocChips need={needNames} records={records} onSetStatus={onSetDocStatus} />
                       {pending.length > 0 && (
                         <div className="docHint" style={{ marginTop: 11 }}>

@@ -8,7 +8,7 @@ import {
 import { escapeHtml as esc, parseInstruction, runIntent } from '../../lib/assistantIntents';
 import { openMeeting } from '../../lib/meetingBus';
 import { openCompose } from '../../lib/composeBus';
-import { useApplications, useDeals } from '../../lib/queries';
+import { docProgress, useAllCompanyDocuments, useApplications, useChecklistItems, useCompanies, useDeals } from '../../lib/queries';
 import { canTransition, useChangeApplicationStatus, useUpdateDeal } from '../../lib/mutations';
 import { isSettled, stg } from '../../types/pipeline';
 import { IconX, IconRefresh, IconDownload } from '../icons/icon';
@@ -68,6 +68,9 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
   const say = (html: string, me = false) => setLog((prev) => [...prev, { html, me }]);
   const appsQ = useApplications();
   const dealsQ = useDeals();
+  const companiesQ = useCompanies();
+  const checklistQ = useChecklistItems();
+  const allDocsQ = useAllCompanyDocuments();
   const changeStatus = useChangeApplicationStatus();
   const updateDeal = useUpdateDeal();
   const openElsewhere = (fn: () => void) => { onClose(); fn(); };
@@ -126,6 +129,19 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
         return;
       }
       changeStatus.mutate({ app, to: p.stId }, { onSuccess: () => say(`Moved ${where} to <b>${esc(p.stName)}</b>.`) });
+      return;
+    }
+
+    // "documents pending for Acme": the workspace checklist, before/after Login aware.
+    if (p.kind === 'pending') {
+      const c = p.who?.type === 'cust' ? companiesQ.data?.find((x) => x.id === p.who!.id) : undefined;
+      if (!c) { say('Which customer? e.g. <b>documents pending for Acme Corp</b>.'); return; }
+      const d = docProgress(c.entityType, checklistQ.data ?? [], (allDocsQ.data ?? []).filter((x) => x.companyId === c.id),
+        (appsQ.data ?? []).filter((a) => a.companyId === c.id));
+      const owed = [...d.query, ...d.pending];
+      say(`<b>${esc(c.name)}</b> — ${d.inHand.length} of ${d.need.length} documents in hand${d.beforeLogin ? ' (pre-login set)' : ''}.`
+        + (owed.length ? `<div style="margin-top:8px;line-height:1.8;font-size:12px">${owed.slice(0, 12).map((x) => `• ${esc(x)}`).join('<br>')}</div>` : ' Nothing outstanding.')
+        + (d.beforeLogin && d.later ? `<div style="margin-top:6px;font-size:11px;color:var(--dim)">${d.later} more once a file reaches Login.</div>` : ''));
       return;
     }
 

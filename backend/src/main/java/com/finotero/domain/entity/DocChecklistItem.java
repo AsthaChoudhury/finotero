@@ -45,6 +45,18 @@ public class DocChecklistItem {
     @Column(name = "is_active", nullable = false)
     private Boolean isActive = true;
 
+    // "pre" | "post" login — see DocPhase.
+    @Column(nullable = false, length = 4)
+    private String phase = DocPhase.POST;
+
+    public String getPhase() {
+        return phase;
+    }
+
+    public void setPhase(String phase) {
+        this.phase = phase;
+    }
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt = OffsetDateTime.now();
 

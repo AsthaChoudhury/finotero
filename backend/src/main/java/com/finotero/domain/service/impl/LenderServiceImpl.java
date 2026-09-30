@@ -1,5 +1,6 @@
 package com.finotero.domain.service.impl;
 
+import com.finotero.domain.dto.lender.LenderContactRequest;
 import com.finotero.domain.dto.lender.LenderRequest;
 import com.finotero.domain.dto.lender.LenderResponse;
 import com.finotero.domain.entity.Lender;
@@ -80,6 +81,24 @@ public class LenderServiceImpl implements LenderService {
 
         Lender updated = lenderRepository.save(lender);
         return mapToResponse(updated);
+    }
+
+    @Override
+    @Transactional
+    public LenderResponse updateContact(UUID id, LenderContactRequest request, UUID orgId, UUID userId) {
+        Lender lender = lenderRepository.findByIdAndOrganizationId(id, orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("Lender", "id", id));
+        User currentUser = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
+
+        lender.setSpocName(blankToNull(request.spoc()));
+        lender.setSpocEmail(blankToNull(request.email()));
+        lender.setUpdatedBy(currentUser);
+        return mapToResponse(lenderRepository.save(lender));
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
     }
 
     @Override

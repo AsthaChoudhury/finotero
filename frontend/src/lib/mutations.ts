@@ -93,9 +93,11 @@ export const useUpdateCompany = () => {
 export const useCreateCustomer = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ name, entityType }: { name: string; entityType: EntityType }) => {
+    mutationFn: async ({ name, entityType, contactPhone = null, contactEmail = null }: {
+      name: string; entityType: EntityType; contactPhone?: string | null; contactEmail?: string | null;
+    }) => {
       const company = unwrap((await api.post<ApiEnvelope<ApiCompany>>('/api/v1/companies', {
-        name, entityType, contactEmail: null, contactPhone: null,
+        name, entityType, contactEmail, contactPhone,
       })).data);
       // The workspace's default product, if one is set (Settings).
       const settings = qc.getQueryData<ApiSettings>(queryKeys.settings)
@@ -378,6 +380,22 @@ const lenderRequestBody = (l: ApiLender) => ({
   approvedAt: l.approvedAt, sentAt: l.sentAt, liveAt: l.liveAt,
 });
 
+// Contact person and email only. Open to agents (PATCH …/contact); the rest
+// of a lender is admin-only.
+export const useUpdateLenderContact = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ lender, changes }: { lender: ApiLender; changes: Partial<Pick<ApiLender, 'spoc' | 'email'>> }) => {
+      const latest = qc.getQueryData<ApiLender[]>(queryKeys.lenders)?.find((x) => x.id === lender.id) ?? lender;
+      const next = { spoc: latest.spoc, email: latest.email, ...changes };
+      return unwrap((await api.patch<ApiEnvelope<ApiLender>>(`/api/v1/lenders/${lender.id}/contact`, next)).data);
+    },
+    onMutate: ({ lender, changes }) => patchList<ApiLender>(qc, queryKeys.lenders, lender.id, changes),
+    onError: (err, _v, rollback) => { rollback?.(); onFail('Could not save the contact')(err); },
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.lenders }),
+  });
+};
+
 export const useUpdateLender = () => {
   const qc = useQueryClient();
   return useMutation({
@@ -533,12 +551,23 @@ export const useUpdateSettings = () => {
 
 // ---- credit analyses ----
 
+type AnalysisBody = Pick<ApiCreditAnalysis, 'name' | 'dealId' | 'parsedData' | 'computed' | 'insights' | 'badCount' | 'warnCount'>;
 export const useSaveCreditAnalysis = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (a: Pick<ApiCreditAnalysis, 'name' | 'dealId' | 'parsedData' | 'computed' | 'insights' | 'badCount' | 'warnCount'>) =>
+    mutationFn: async (a: AnalysisBody) =>
       unwrap((await api.post<ApiEnvelope<ApiCreditAnalysis>>('/api/v1/credit-analyses', a)).data),
     onError: onFail('Could not save this read'),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.creditAnalyses }),
+  });
+};
+
+export const useUpdateCreditAnalysis = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, a }: { id: string; a: AnalysisBody }) =>
+      unwrap((await api.put<ApiEnvelope<ApiCreditAnalysis>>(`/api/v1/credit-analyses/${id}`, a)).data),
+    onError: onFail('Could not save'),
     onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.creditAnalyses }),
   });
 };
@@ -584,7 +613,7 @@ export const useDeleteLender = () => {
 export const useSaveChecklistItem = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, ...item }: Partial<Pick<ApiChecklistItem, 'id'>> & Omit<ApiChecklistItem, 'id' | 'isActive'>) => {
+    mutationFn: async ({ id, ...item }: Partial<Pick<ApiChecklistItem, 'id' | 'phase'>> & Omit<ApiChecklistItem, 'id' | 'isActive' | 'phase'>) => {
       const body = { ...item, isActive: true };
       return unwrap((await (id
         ? api.put<ApiEnvelope<ApiChecklistItem>>(`/api/v1/doc-checklist-items/${id}`, body)

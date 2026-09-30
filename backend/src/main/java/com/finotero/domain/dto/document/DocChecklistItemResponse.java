@@ -10,5 +10,6 @@ public record DocChecklistItemResponse(
         String docName,
         Integer sortOrder,
         Boolean isRequired,
-        Boolean isActive) {
+        Boolean isActive,
+        String phase) {
 }

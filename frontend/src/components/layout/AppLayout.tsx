@@ -13,6 +13,8 @@ import { MeetingModal } from '../shared/MeetingModal';
 import { setMeetingOpener, type MeetingTarget } from '../../lib/meetingBus';
 import { setComposeOpener, type ComposeTarget } from '../../lib/composeBus';
 import { CustomerComposer } from '../shared/Composers';
+import { NewCustomerModal } from '../customers/NewCustomerModal';
+import { setNewCustomerOpener } from '../../lib/newCustomerBus';
 
 // Matches the HTML's <div class="shell"><nav class="rail">...<main class="main">
 //   ...</main></div>. No shared TopBar — each page owns its own ".top" block
@@ -27,12 +29,14 @@ export const AppLayout: FC = () => {
 
   const [meetingFor, setMeetingFor] = useState<MeetingTarget | null>(null);
   const [composeFor, setComposeFor] = useState<ComposeTarget | null>(null);
+  const [newCustomer, setNewCustomer] = useState<string | null>(null);
 
   useEffect(() => {
     setAssistantOpener(() => setAssistOpen(true));
     setMeetingOpener(setMeetingFor);
     setComposeOpener(setComposeFor);
-    return () => { setAssistantOpener(null); setMeetingOpener(null); setComposeOpener(null); };
+    setNewCustomerOpener(setNewCustomer);
+    return () => { setAssistantOpener(null); setMeetingOpener(null); setComposeOpener(null); setNewCustomerOpener(null); };
   }, []);
 
   // Remembered per browser; storage can be blocked, so never rely on it.
@@ -113,6 +117,7 @@ export const AppLayout: FC = () => {
           onClose={() => setComposeFor(null)}
         />
       )}
+      {newCustomer !== null && <NewCustomerModal initialName={newCustomer} onClose={() => setNewCustomer(null)} />}
       {meetingFor && <MeetingModal key={JSON.stringify(meetingFor)} target={meetingFor} onClose={() => setMeetingFor(null)} />}
     </div>
   );

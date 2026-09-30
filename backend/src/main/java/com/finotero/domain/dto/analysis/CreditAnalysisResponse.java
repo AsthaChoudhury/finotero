@@ -16,5 +16,6 @@ public record CreditAnalysisResponse(
         Integer badCount,
         Integer warnCount,
         UUID createdById,
-        OffsetDateTime createdAt) {
+        OffsetDateTime createdAt,
+        OffsetDateTime updatedAt) {
 }

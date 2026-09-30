@@ -3,6 +3,7 @@ package com.finotero.domain.service.impl;
 import com.finotero.domain.dto.document.DocChecklistItemRequest;
 import com.finotero.domain.dto.document.DocChecklistItemResponse;
 import com.finotero.domain.entity.DocChecklistItem;
+import com.finotero.domain.entity.DocPhase;
 import com.finotero.domain.entity.Organization;
 import com.finotero.domain.entity.User;
 import com.finotero.domain.enums.ChecklistScope;
@@ -111,6 +112,11 @@ public class DocChecklistItemServiceImpl implements DocChecklistItemService {
         item.setSortOrder(request.sortOrder() != null ? request.sortOrder() : 0);
         item.setIsRequired(request.isRequired() != null ? request.isRequired() : true);
         item.setIsActive(request.isActive() != null ? request.isActive() : true);
+        if (request.phase() != null) {
+            item.setPhase(request.phase());
+        } else if (item.getId() == null) {
+            item.setPhase(DocPhase.defaultFor(scope, item.getEntityType(), item.getDocName()));
+        }
     }
 
     private DocChecklistItemResponse mapToResponse(DocChecklistItem item) {
@@ -122,6 +128,7 @@ public class DocChecklistItemServiceImpl implements DocChecklistItemService {
                 item.getDocName(),
                 item.getSortOrder(),
                 item.getIsRequired(),
-                item.getIsActive());
+                item.getIsActive(),
+                item.getPhase());
     }
 }

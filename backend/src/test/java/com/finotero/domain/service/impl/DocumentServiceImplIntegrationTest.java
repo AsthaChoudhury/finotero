@@ -88,10 +88,10 @@ class DocumentServiceImplIntegrationTest {
     void createChecklistItem_thenFilterByEntityType() {
         seed();
         checklistItemService.createChecklistItem(
-                new DocChecklistItemRequest("PRIVATE_LIMITED_COMPANY", "KYC", "PAN Card", 1, true, true, null),
+                new DocChecklistItemRequest("PRIVATE_LIMITED_COMPANY", "KYC", "PAN Card", 1, true, true, null, null),
                 org.getId(), admin.getId());
         checklistItemService.createChecklistItem(
-                new DocChecklistItemRequest("SOLE_PROPRIETORSHIP", "KYC", "Shop Act License", 1, true, true, null),
+                new DocChecklistItemRequest("SOLE_PROPRIETORSHIP", "KYC", "Shop Act License", 1, true, true, null, null),
                 org.getId(), admin.getId());
 
         List<DocChecklistItemResponse> pvtLtdItems = checklistItemService.getChecklistItems(org.getId(),
@@ -106,7 +106,7 @@ class DocumentServiceImplIntegrationTest {
         seed();
         DocChecklistItemResponse item = checklistItemService.createChecklistItem(
                 new DocChecklistItemRequest("PRIVATE_LIMITED_COMPANY", "KYC", "Certificate of Incorporation", 1,
-                        true, true, null),
+                        true, true, null, null),
                 org.getId(), admin.getId());
 
         CompanyDocumentResponse created = companyDocumentService.upsertDocument(company.getId(), item.id(),
@@ -128,7 +128,7 @@ class DocumentServiceImplIntegrationTest {
     void upsertLenderDocument_defaultsStatusToPendingWhenOmitted() {
         seed();
         DocChecklistItemResponse item = checklistItemService.createChecklistItem(
-                new DocChecklistItemRequest(null, "Empanelment", "Signed Agreement", 1, true, true, "LENDER"),
+                new DocChecklistItemRequest(null, "Empanelment", "Signed Agreement", 1, true, true, "LENDER", null),
                 org.getId(), admin.getId());
 
         LenderDocumentResponse created = lenderDocumentService.upsertDocument(lender.getId(), item.id(),
@@ -143,13 +143,24 @@ class DocumentServiceImplIntegrationTest {
     void upsertDocument_rejectsChecklistItemFromTheOtherScope() {
         seed();
         DocChecklistItemResponse customerItem = checklistItemService.createChecklistItem(
-                new DocChecklistItemRequest("PRIVATE_LIMITED_COMPANY", "KYC", "GST Certificate", 1, true, true, null),
+                new DocChecklistItemRequest("PRIVATE_LIMITED_COMPANY", "KYC", "GST Certificate", 1, true, true, null, null),
                 org.getId(), admin.getId());
         DocChecklistItemResponse lenderItem = checklistItemService.createChecklistItem(
-                new DocChecklistItemRequest(null, "Empanelment", "Payout Grid", 1, true, true, "LENDER"),
+                new DocChecklistItemRequest(null, "Empanelment", "Payout Grid", 1, true, true, "LENDER", null),
                 org.getId(), admin.getId());
         assertThat(lenderItem.scope()).isEqualTo("LENDER");
         assertThat(lenderItem.entityType()).isNull();
+        // GST certificate is asked for before the first login; lender items never are.
+        assertThat(customerItem.phase()).isEqualTo("pre");
+        assertThat(lenderItem.phase()).isEqualTo("post");
+        // An admin can move it, and a later edit that doesn't mention phase keeps it.
+        DocChecklistItemResponse moved = checklistItemService.updateChecklistItem(customerItem.id(),
+                new DocChecklistItemRequest("PRIVATE_LIMITED_COMPANY", "KYC", "GST Certificate", 1, true, true, null, "post"),
+                org.getId(), admin.getId());
+        assertThat(moved.phase()).isEqualTo("post");
+        assertThat(checklistItemService.updateChecklistItem(customerItem.id(),
+                new DocChecklistItemRequest("PRIVATE_LIMITED_COMPANY", "KYC", "GST Certificate", 2, true, true, null, null),
+                org.getId(), admin.getId()).phase()).isEqualTo("post");
         assertThat(checklistItemService.getChecklistItems(org.getId(), null, "LENDER"))
                 .extracting(DocChecklistItemResponse::docName).containsExactly("Payout Grid");
 
@@ -165,12 +176,12 @@ class DocumentServiceImplIntegrationTest {
     void createChecklistItem_scopeAndEntityTypeMustAgree() {
         seed();
         assertThatThrownBy(() -> checklistItemService.createChecklistItem(
-                new DocChecklistItemRequest(null, "KYC", "No Type", 1, true, true, null),
+                new DocChecklistItemRequest(null, "KYC", "No Type", 1, true, true, null, null),
                 org.getId(), admin.getId()))
                 .isInstanceOf(BadRequestException.class);
         assertThatThrownBy(() -> checklistItemService.createChecklistItem(
                 new DocChecklistItemRequest("SOLE_PROPRIETORSHIP", "Empanelment", "Typed Lender Doc", 1, true, true,
-                        "LENDER"),
+                        "LENDER", null),
                 org.getId(), admin.getId()))
                 .isInstanceOf(BadRequestException.class);
     }

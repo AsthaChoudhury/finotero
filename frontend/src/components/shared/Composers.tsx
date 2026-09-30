@@ -8,7 +8,7 @@ import {
 import {
   docProgress, useAllCompanyDocuments, useApplications, useChecklistItems, useCompanies, useDeals, useLenders, useProducts,
 } from '../../lib/queries';
-import { useUpdateCompany } from '../../lib/mutations';
+import { useUpdateCompany, useUpdateLenderContact } from '../../lib/mutations';
 
 // Ready-made composers for the two audiences, so each button only says who
 // and what: a customer (documents / status / nudge) or a lender (send the
@@ -43,7 +43,8 @@ export const CustomerComposer: FC<{
   const deals = dealsQ.data.filter((d) => d.companyId === companyId);
   const deal = (dealId && deals.find((d) => d.id === dealId)) || deals.find((d) => appsQ.data!.some((a) => a.dealId === d.id && !isSettled(a.status))) || deals[0];
   const apps = appsQ.data.filter((a) => (deal ? a.dealId === deal.id : a.companyId === companyId));
-  const docs = docProgress(company.entityType, checklistQ.data, docsQ.data.filter((d) => d.companyId === companyId));
+  const docs = docProgress(company.entityType, checklistQ.data, docsQ.data.filter((d) => d.companyId === companyId),
+    appsQ.data.filter((a) => a.companyId === companyId));
   const ctx = {
     company, deal, apps, docsOwed: [...docs.query, ...docs.pending],
     productName: productsQ.data?.find((p) => p.id === deal?.productId)?.name,
@@ -83,6 +84,7 @@ export const LenderComposer: FC<{
   const productsQ = useProducts();
   const checklistQ = useChecklistItems();
   const docsQ = useAllCompanyDocuments();
+  const updateContact = useUpdateLenderContact();
 
   const deal = dealsQ.data?.find((d) => d.id === dealId);
   const company = companiesQ.data?.find((c) => c.id === deal?.companyId);
@@ -104,7 +106,8 @@ export const LenderComposer: FC<{
     const l = lendersQ.data!.find((x) => x.id === a.lenderId);
     return { id: a.id, label: a.lenderName || 'Lender', email: l?.email ?? null, applicationId: a.id, lenderId: a.lenderId };
   });
-  const docs = docProgress(company.entityType, checklistQ.data, docsQ.data.filter((d) => d.companyId === company.id));
+  const docs = docProgress(company.entityType, checklistQ.data, docsQ.data.filter((d) => d.companyId === company.id),
+    appsQ.data.filter((a) => a.companyId === company.id));
   const productName = productsQ.data?.find((p) => p.id === deal.productId)?.name;
 
   return (
@@ -116,6 +119,11 @@ export const LenderComposer: FC<{
         : lenderStatus({ company, app: apps.find((a) => a.id === t?.id) ?? apps[0] }))}
       targets={targets}
       context={{ companyId: company.id, dealId }}
+      saveContactLabel="save it to the lender"
+      onSaveContact={(_ch, v, t) => {
+        const l = lendersQ.data!.find((x) => x.id === t?.lenderId);
+        if (l) updateContact.mutate({ lender: l, changes: { email: v } }, { onSuccess: () => showToast(`Email saved on ${l.name}`) });
+      }}
       onClose={onClose}
     />
   );

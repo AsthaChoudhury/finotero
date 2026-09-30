@@ -40,7 +40,7 @@ export const Documents: FC = () => {
       docsByCompany.set(d.companyId, list);
     });
     return (companiesQ.data ?? []).map((c) => {
-      const p = docProgress(c.entityType, checklist, docsByCompany.get(c.id) ?? []);
+      const p = docProgress(c.entityType, checklist, docsByCompany.get(c.id) ?? [], (appsQ.data ?? []).filter((a) => a.companyId === c.id));
       const dealIds = new Set((dealsQ.data ?? []).filter((d) => d.companyId === c.id).map((d) => d.id));
       const lenders = [...new Set(
         (appsQ.data ?? []).filter((a) => dealIds.has(a.dealId)).map((a) => a.lenderName).filter((l): l is string => !!l),

@@ -63,7 +63,7 @@ export const buildReminders = (input: {
   // Customers with something live who still owe 3+ documents.
   companies.forEach((c) => {
     if (!live.some((a) => a.companyId === c.id)) return;
-    const su = docProgress(c.entityType, checklist, companyDocs.filter((d) => d.companyId === c.id));
+    const su = docProgress(c.entityType, checklist, companyDocs.filter((d) => d.companyId === c.id), apps.filter((a) => a.companyId === c.id));
     const n = su.pending.length + su.query.length;
     if (n < 3) return;
     push({

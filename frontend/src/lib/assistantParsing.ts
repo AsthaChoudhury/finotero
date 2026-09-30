@@ -7,6 +7,7 @@ import type { Company } from '../types/company';
 import type { Deal, Application } from '../types/deal';
 import type { Lender } from '../types/lender';
 import { searchEntities, type EntityHit } from './fuzzySearch';
+import { coreName } from './customerMatch';
 
 const WD = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -72,8 +73,6 @@ export function parseWhen(txt: string): WhenResult | null {
 }
 
 // "Zenith Foods LLP" is typed as "Zenith Foods": drop the legal suffix.
-const LEGAL_TAIL = /[\s,.]+(private limited|pvt\.? ?ltd\.?|pvt|limited|ltd\.?|llp|inc\.?|& co\.?|and co\.?)\s*$/i;
-const coreName = (n: string) => { let s = n.trim(); for (let i = 0; i < 2; i++) s = s.replace(LEGAL_TAIL, ''); return s; };
 const mentions = (t: string, name: string) => {
   const n = name.toLowerCase(), core = coreName(n);
   return (n.length > 2 && t.includes(n.slice(0, Math.min(n.length, 18)))) || (core.length > 2 && t.includes(core));

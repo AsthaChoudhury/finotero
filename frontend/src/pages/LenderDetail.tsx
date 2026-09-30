@@ -13,7 +13,7 @@ import {
   disbursedByApp, disbursedOf, lenderDocProgress, useAllLenderDocuments, useApplications, useChecklistItems, useDisbursements,
   useLenders, type ApiLender,
 } from '../lib/queries';
-import { numOrNull, strOrNull, useSetLenderDocumentStatus, useUpdateLender } from '../lib/mutations';
+import { numOrNull, strOrNull, useSetLenderDocumentStatus, useUpdateLender, useUpdateLenderContact } from '../lib/mutations';
 
 const DAY = 86400000;
 
@@ -31,6 +31,7 @@ export const LenderDetail: FC = () => {
   const docsQ = useAllLenderDocuments();
   const disbQ = useDisbursements();
   const updateLender = useUpdateLender();
+  const updateContact = useUpdateLenderContact();
   const setDocStatus = useSetLenderDocumentStatus();
   const [agrOpen, setAgrOpen] = useState(false);
   const [fileMsg, setFileMsg] = useState<{ dealId: string; applicationId: string } | null>(null);
@@ -74,7 +75,7 @@ export const LenderDetail: FC = () => {
   // server copy changes.
   const blurText = (field: 'spoc' | 'email') => (e: FocusEvent<HTMLInputElement>) => {
     const v = strOrNull(e.target.value);
-    if (v !== lender[field]) patch({ [field]: v });
+    if (v !== lender[field]) updateContact.mutate({ lender, changes: { [field]: v } });
   };
   const blurNum = (field: 'payoutPct' | 'agrValidityM') => (e: FocusEvent<HTMLInputElement>) => {
     const v = numOrNull(e.target.value);
@@ -242,11 +243,11 @@ export const LenderDetail: FC = () => {
                 <div style={{ padding: '0 17px 15px', display: 'grid', gap: 9 }}>
                   <label style={{ display: 'block' }}>
                     <div className="lbl">SPOC</div>
-                    <input key={`spoc-${lender.spoc ?? ''}`} defaultValue={lender.spoc ?? ''} placeholder="Who you actually call" disabled={!isAdmin} onBlur={blurText('spoc')} style={{ width: '100%', marginTop: 4 }} />
+                    <input key={`spoc-${lender.spoc ?? ''}`} defaultValue={lender.spoc ?? ''} placeholder="Who you actually call" onBlur={blurText('spoc')} style={{ width: '100%', marginTop: 4 }} />
                   </label>
                   <label style={{ display: 'block' }}>
                     <div className="lbl">Email</div>
-                    <input key={`email-${lender.email ?? ''}`} type="email" defaultValue={lender.email ?? ''} placeholder="Used when you email the agreement" disabled={!isAdmin} onBlur={blurText('email')} style={{ width: '100%', marginTop: 4 }} />
+                    <input key={`email-${lender.email ?? ''}`} type="email" defaultValue={lender.email ?? ''} placeholder="Where files and status checks go" onBlur={blurText('email')} style={{ width: '100%', marginTop: 4 }} />
                   </label>
                 </div>
               </div>

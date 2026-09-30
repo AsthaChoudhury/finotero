@@ -23,7 +23,8 @@ interface Props {
   targets?: ComposeTarget[]; // e.g. which lender; sets the recipient
   to?: { whatsapp?: string | null; email?: string | null };
   context: { companyId?: string | null; dealId?: string | null; applicationId?: string | null; lenderId?: string | null };
-  onSaveContact?: (channel: Channel, value: string) => void; // offered when the record had none
+  onSaveContact?: (channel: Channel, value: string, target?: ComposeTarget) => void; // offered when the record had none
+  saveContactLabel?: string; // "save it to the customer" by default
   queue?: { index: number; total: number; onSkip: () => void };
   onClose: () => void;
   onSent?: () => void;
@@ -32,7 +33,7 @@ interface Props {
 // Draft → review → open in the user's own WhatsApp or mail. Nothing leaves
 // from our server; the message is logged so the book knows it went out.
 export const ComposeModal: FC<Props> = ({
-  title, who, channels, initialChannel, kinds, initialKind, draft, targets, to, context, onSaveContact, queue, onClose, onSent,
+  title, who, channels, initialChannel, kinds, initialKind, draft, targets, to, context, onSaveContact, saveContactLabel, queue, onClose, onSent,
 }) => {
   const [channel, setChannel] = useState<Channel>(initialChannel && channels.includes(initialChannel) ? initialChannel : channels[0]);
   const [kind, setKind] = useState<MessageKind>(initialKind);
@@ -129,8 +130,8 @@ export const ComposeModal: FC<Props> = ({
           {!hadContact && onSaveContact && (channel === 'whatsapp' ? waNumber(phone) : email.includes('@')) && (
             <div style={{ fontSize: 11, color: 'var(--amber)' }}>
               Not on the record yet —{' '}
-              <button className="lnk" onClick={() => onSaveContact(channel, channel === 'whatsapp' ? phone.replace(/\D/g, '').slice(-10) : email.trim())}>
-                save it to the customer
+              <button className="lnk" onClick={() => onSaveContact(channel, channel === 'whatsapp' ? phone.replace(/\D/g, '').slice(-10) : email.trim(), target)}>
+                {saveContactLabel ?? 'save it to the customer'}
               </button>
             </div>
           )}

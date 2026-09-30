@@ -4,6 +4,7 @@ import type { FC } from 'react';
 import { fmtA, fmtD, isSettled } from '../types/pipeline';
 import { IconFilter, IconPlus, IconArrow, IconWhatsapp, IconMail, IconPencil } from '../components/icons/icon';
 import { CommonActions } from '../components/shared/CommonActions';
+import { NewlyAssigned } from '../components/shared/NewlyAssigned';
 import { CustomerComposer } from '../components/shared/Composers';
 import { EditableCell } from '../components/customers/Editablecell';
 import { StageSelect } from '../components/customers/Stageselect';
@@ -23,6 +24,8 @@ import {
 } from '../lib/mutations';
 import { errorMessage } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { findDuplicate } from '../lib/customerMatch';
+import { openNewCustomer } from '../lib/newCustomerBus';
 
 type Scope = 'live' | 'stalled' | 'all' | 'pool';
 
@@ -176,6 +179,10 @@ export const Customers: FC = () => {
     const addCustomer = () => {
         const name = newName.trim();
         if (!name || createCustomer.isPending) return;
+        // Looks like one already on record: let the form say whose.
+        if (findDuplicate({ name }, { companies: companiesQ.data ?? [], deals: dealsQ.data ?? [], meId: currentUser?.id, isAdmin })) {
+            setNewName(''); openNewCustomer(name); return;
+        }
         createCustomer.mutate({ name, entityType: DEFAULT_ENTITY_TYPE }, {
             onSuccess: ({ company }) => { setNewName(''); navigate(`/customers/${company.id}`); },
         });
@@ -230,6 +237,7 @@ export const Customers: FC = () => {
             </div>
 
             <div className="body">
+                <NewlyAssigned />
                 {failed ? (
                     <div className="empty" style={{ color: 'var(--red)' }}>
                         Couldn't load customers: {errorMessage(failed.error)}{' '}
@@ -291,7 +299,8 @@ export const Customers: FC = () => {
 
                                 const company = companiesQ.data?.find((c) => c.id === d.companyId);
                                 const docs = company && checklistQ.data
-                                    ? docProgress(company.entityType, checklistQ.data, docsByCompany.get(company.id) ?? [])
+                                    ? docProgress(company.entityType, checklistQ.data, docsByCompany.get(company.id) ?? [],
+                                        (appsQ.data ?? []).filter((a) => a.companyId === company.id))
                                     : null;
                                 const assignedName = userName(d.assignedToId);
                                 const existingLenderName = lenderName(d.existingLenderId);
