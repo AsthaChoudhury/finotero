@@ -42,28 +42,65 @@ public class CreditAnalysisServiceImpl implements CreditAnalysisService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<CreditAnalysisResponse> getAnalyses(UUID orgId) {
-        return analysisRepository.findAllActive(orgId).stream().map(this::toResponse).toList();
+    public List<CreditAnalysisResponse> getAnalyses(UUID orgId, UUID userId, boolean isAdmin) {
+        // Financials are the most sensitive thing in the book: an agent sees what
+        // they ran and what sits on deals they hold, like the deals themselves.
+        return analysisRepository.findAllActive(orgId).stream()
+                .filter(a -> isAdmin || a.getCreatedBy().getId().equals(userId) || holds(a.getDeal(), userId))
+                .map(this::toResponse).toList();
     }
 
-    @Override
-    @Transactional
-    public CreditAnalysisResponse createAnalysis(CreditAnalysisRequest r, UUID orgId, UUID userId) {
-        CreditAnalysis a = new CreditAnalysis();
-        a.setOrganization(organizationRepository.findById(orgId)
-                .orElseThrow(() -> new ResourceNotFoundException("Organization", "id", orgId)));
-        a.setCreatedBy(userRepository.findByIdAndOrganizationId(userId, orgId)
-                .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId)));
-        a.setName(r.name().trim());
-        if (r.dealId() != null) {
-            a.setDeal(dealRepository.findByIdAndOrganizationId(r.dealId(), orgId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Deal", "id", r.dealId())));
+    private static boolean holds(Deal deal, UUID userId) {
+        return deal != null && deal.getAssignedTo() != null && deal.getAssignedTo().getId().equals(userId);
+    }
+
+    private Deal dealFor(UUID dealId, UUID orgId, UUID userId, boolean isAdmin) {
+        if (dealId == null) {
+            return null;
         }
+        Deal deal = dealRepository.findByIdAndOrganizationId(dealId, orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("Deal", "id", dealId));
+        if (!isAdmin && !holds(deal, userId)) {
+            throw new AccessDeniedException("You are not assigned to this deal");
+        }
+        return deal;
+    }
+
+    private void apply(CreditAnalysisRequest r, CreditAnalysis a, Deal deal) {
+        a.setName(r.name().trim());
+        a.setDeal(deal);
         a.setParsedData(write(r.parsedData()));
         a.setComputed(write(r.computed()));
         a.setInsights(write(r.insights()));
         a.setBadCount(r.badCount() == null ? 0 : r.badCount());
         a.setWarnCount(r.warnCount() == null ? 0 : r.warnCount());
+    }
+
+    @Override
+    @Transactional
+    public CreditAnalysisResponse createAnalysis(CreditAnalysisRequest r, UUID orgId, UUID userId, boolean isAdmin) {
+        CreditAnalysis a = new CreditAnalysis();
+        a.setOrganization(organizationRepository.findById(orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("Organization", "id", orgId)));
+        a.setCreatedBy(userRepository.findByIdAndOrganizationId(userId, orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId)));
+        apply(r, a, dealFor(r.dealId(), orgId, userId, isAdmin));
+        return toResponse(analysisRepository.save(a));
+    }
+
+    @Override
+    @Transactional
+    public CreditAnalysisResponse updateAnalysis(UUID id, CreditAnalysisRequest r, UUID orgId, UUID userId,
+            boolean isAdmin) {
+        CreditAnalysis a = analysisRepository.findActive(id, orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("Credit analysis", "id", id));
+        if (!isAdmin && !a.getCreatedBy().getId().equals(userId)) {
+            throw new AccessDeniedException("Only whoever made this, or an admin, can change it");
+        }
+        // Keeping the deal it's already on needs no fresh ownership check.
+        Deal deal = a.getDeal() != null && a.getDeal().getId().equals(r.dealId()) ? a.getDeal()
+                : dealFor(r.dealId(), orgId, userId, isAdmin);
+        apply(r, a, deal);
         return toResponse(analysisRepository.save(a));
     }
 
@@ -99,6 +136,6 @@ public class CreditAnalysisServiceImpl implements CreditAnalysisService {
         return new CreditAnalysisResponse(a.getId(), a.getName(),
                 deal == null ? null : deal.getId(), deal == null ? null : deal.getCompany().getId(),
                 read(a.getParsedData()), read(a.getComputed()), read(a.getInsights()),
-                a.getBadCount(), a.getWarnCount(), a.getCreatedBy().getId(), a.getCreatedAt());
+                a.getBadCount(), a.getWarnCount(), a.getCreatedBy().getId(), a.getCreatedAt(), a.getUpdatedAt());
     }
 }

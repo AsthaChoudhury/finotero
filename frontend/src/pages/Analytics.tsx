@@ -5,6 +5,8 @@ import {
   type ParsedReport, type Computed, type Insight,
 } from '../types/creditAnalysis';
 import { CommonActions } from '../components/shared/CommonActions';
+import { DiagnosticBoard, DiagnosticEditor } from '../components/analytics/Diagnostic';
+import { isDiag } from '../lib/diagnostic';
 import { errorMessage } from '../lib/api';
 import { useCreditAnalyses, useDeals, useProducts, type ApiCreditAnalysis } from '../lib/queries';
 import { useDeleteCreditAnalysis, useSaveCreditAnalysis } from '../lib/mutations';
@@ -35,14 +37,14 @@ const KV: FC<{ k: string; v: string; sub?: string }> = ({ k, v, sub }) => (
 const num = (v: number | null | undefined, suf?: string) =>
   v === null || v === undefined || isNaN(Number(v)) ? '—' : fmtCr(Number(v)) + (suf || '');
 
-export const Analytics: FC = () => {
+const CreditReads: FC = () => {
   // Reads are parsed and scored here, then saved to /api/v1/credit-analyses.
   const analysesQ = useCreditAnalyses();
   const dealsQ = useDeals();
   const productsQ = useProducts();
   const saveAnalysis = useSaveCreditAnalysis();
   const deleteAnalysis = useDeleteCreditAnalysis();
-  const analyses = useMemo(() => (analysesQ.data ?? []).map((a) => toAnalysis(a as StoredAnalysis)), [analysesQ.data]);
+  const analyses = useMemo(() => (analysesQ.data ?? []).filter((a) => !isDiag(a)).map((a) => toAnalysis(a as StoredAnalysis)), [analysesQ.data]);
   const [current, setCurrent] = useState<Analysis | null>(null);
   const [pasted, setPasted] = useState('');
   const [name, setName] = useState('');
@@ -72,13 +74,7 @@ export const Analytics: FC = () => {
     const { d, c, ins } = current;
     return (
       <>
-        <div className="top">
-          <div><h1>Analytics</h1><div className="subT">Credit report reader</div></div>
-          <div style={{ display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap' }}>
-            <CommonActions />
-          </div>
-        </div>
-        <div className="body">
+        <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
             <button className="btn gh" onClick={() => setCurrent(null)}>‹ All reads</button>
             <div style={{ fontWeight: 600, fontSize: 16, flex: 1 }}>{current.name || 'Credit read'}</div>
@@ -170,13 +166,7 @@ export const Analytics: FC = () => {
 
   return (
     <>
-      <div className="top">
-        <div><h1>Analytics</h1><div className="subT">Credit report reader</div></div>
-        <div style={{ display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap' }}>
-          <CommonActions />
-        </div>
-      </div>
-      <div className="body">
+      <div>
         <Panel>
           <div style={{ padding: 18 }}>
             <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 3 }}>Read a credit report</div>
@@ -248,6 +238,34 @@ export const Analytics: FC = () => {
             </div>
           </Panel>
         )}
+      </div>
+    </>
+  );
+};
+
+type DgTarget = { id?: string; companyId?: string; demo?: boolean };
+
+export const Analytics: FC = () => {
+  const analysesQ = useCreditAnalyses();
+  const [tab, setTab] = useState<'diag' | 'reads'>('diag');
+  const [dg, setDg] = useState<DgTarget | null>(null);
+  const reads = (analysesQ.data ?? []).filter((a) => !isDiag(a)).length;
+  return (
+    <>
+      <div className="top">
+        <div><h1>Analytics</h1><div className="subT">{tab === 'diag' ? 'Where each customer’s funding gap is, and what to sell into it' : 'Credit report reader'}</div></div>
+        <div style={{ display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div className="tabs">
+            <button className={`tab${tab === 'diag' ? ' on' : ''}`} onClick={() => setTab('diag')}>Financing diagnostic</button>
+            <button className={`tab${tab === 'reads' ? ' on' : ''}`} onClick={() => setTab('reads')}>Credit report reads{reads ? ` (${reads})` : ''}</button>
+          </div>
+          <CommonActions />
+        </div>
+      </div>
+      <div className="body">
+        {tab === 'reads' ? <CreditReads />
+          : dg && analysesQ.data ? <DiagnosticEditor key={JSON.stringify(dg)} {...dg} onBack={() => setDg(null)} />
+            : <DiagnosticBoard onOpen={setDg} />}
       </div>
     </>
   );

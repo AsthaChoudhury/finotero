@@ -29,7 +29,8 @@ public class CreditAnalysisController {
     @GetMapping
     public ResponseEntity<ApiResponse<List<CreditAnalysisResponse>>> getAnalyses(
             @AuthenticationPrincipal UserPrincipal currentUser) {
-        return ResponseEntity.ok(ApiResponse.success(analysisService.getAnalyses(currentUser.getOrganizationId()),
+        return ResponseEntity.ok(ApiResponse.success(analysisService.getAnalyses(currentUser.getOrganizationId(),
+                currentUser.getId(), currentUser.getRole() == UserRole.ADMIN),
                 "Analyses retrieved successfully"));
     }
 
@@ -38,8 +39,18 @@ public class CreditAnalysisController {
             @Valid @RequestBody CreditAnalysisRequest request,
             @AuthenticationPrincipal UserPrincipal currentUser) {
         CreditAnalysisResponse a = analysisService.createAnalysis(request, currentUser.getOrganizationId(),
-                currentUser.getId());
+                currentUser.getId(), currentUser.getRole() == UserRole.ADMIN);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(a, "Analysis saved"));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<ApiResponse<CreditAnalysisResponse>> updateAnalysis(
+            @PathVariable UUID id,
+            @Valid @RequestBody CreditAnalysisRequest request,
+            @AuthenticationPrincipal UserPrincipal currentUser) {
+        return ResponseEntity.ok(ApiResponse.success(analysisService.updateAnalysis(id, request,
+                currentUser.getOrganizationId(), currentUser.getId(), currentUser.getRole() == UserRole.ADMIN),
+                "Analysis saved"));
     }
 
     @DeleteMapping("/{id}")

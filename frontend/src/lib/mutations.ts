@@ -551,12 +551,23 @@ export const useUpdateSettings = () => {
 
 // ---- credit analyses ----
 
+type AnalysisBody = Pick<ApiCreditAnalysis, 'name' | 'dealId' | 'parsedData' | 'computed' | 'insights' | 'badCount' | 'warnCount'>;
 export const useSaveCreditAnalysis = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (a: Pick<ApiCreditAnalysis, 'name' | 'dealId' | 'parsedData' | 'computed' | 'insights' | 'badCount' | 'warnCount'>) =>
+    mutationFn: async (a: AnalysisBody) =>
       unwrap((await api.post<ApiEnvelope<ApiCreditAnalysis>>('/api/v1/credit-analyses', a)).data),
     onError: onFail('Could not save this read'),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.creditAnalyses }),
+  });
+};
+
+export const useUpdateCreditAnalysis = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, a }: { id: string; a: AnalysisBody }) =>
+      unwrap((await api.put<ApiEnvelope<ApiCreditAnalysis>>(`/api/v1/credit-analyses/${id}`, a)).data),
+    onError: onFail('Could not save'),
     onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.creditAnalyses }),
   });
 };

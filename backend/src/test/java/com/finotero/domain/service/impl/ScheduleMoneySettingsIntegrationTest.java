@@ -188,22 +188,39 @@ class ScheduleMoneySettingsIntegrationTest {
     }
 
     @Test
-    void creditAnalyses_roundTripJson() throws Exception {
-        CreditAnalysisResponse saved = analysisService.createAnalysis(new CreditAnalysisRequest("Acme FY26",
+    void creditAnalyses_roundTripJson_scopedToWhoeverHoldsTheDeal() throws Exception {
+        deal.setAssignedTo(agent);
+        dealRepository.save(deal);
+        User other = user(organizationRepository.findById(orgId).orElseThrow(), UserRole.AGENT);
+        CreditAnalysisRequest req = new CreditAnalysisRequest("Acme FY26",
                 deal.getId(), objectMapper.readTree("{\"revenue\": 42.5, \"company\": \"Acme\"}"),
-                objectMapper.readTree("{\"icrCalc\": 2.1}"), objectMapper.readTree("[{\"t\": \"bad\"}]"), 1, 0),
-                orgId, agent.getId());
+                objectMapper.readTree("{\"icrCalc\": 2.1}"), objectMapper.readTree("[{\"t\": \"bad\"}]"), 1, 0);
+        CreditAnalysisResponse saved = analysisService.createAnalysis(req, orgId, agent.getId(), false);
 
-        CreditAnalysisResponse read = analysisService.getAnalyses(orgId).get(0);
+        CreditAnalysisResponse read = analysisService.getAnalyses(orgId, agent.getId(), false).get(0);
         assertThat(read.id()).isEqualTo(saved.id());
         assertThat(read.parsedData().get("revenue").asDouble()).isEqualTo(42.5);
         assertThat(read.insights().get(0).get("t").asText()).isEqualTo("bad");
         assertThat(read.companyId()).isEqualTo(deal.getCompany().getId());
 
+        // Another agent neither sees it nor can file one on a deal they don't hold; the admin sees everything.
+        assertThat(analysisService.getAnalyses(orgId, other.getId(), false)).isEmpty();
+        assertThat(analysisService.getAnalyses(orgId, admin.getId(), true)).hasSize(1);
+        assertThatThrownBy(() -> analysisService.createAnalysis(req, orgId, other.getId(), false))
+                .isInstanceOf(AccessDeniedException.class);
+
+        // Whoever made it (or an admin) can revise it in place.
+        CreditAnalysisResponse revised = analysisService.updateAnalysis(saved.id(), new CreditAnalysisRequest("Acme FY26",
+                deal.getId(), objectMapper.readTree("{\"revenue\": 50}"), null, null, 0, 0), orgId, agent.getId(), false);
+        assertThat(revised.id()).isEqualTo(saved.id());
+        assertThat(revised.parsedData().get("revenue").asDouble()).isEqualTo(50);
+        assertThatThrownBy(() -> analysisService.updateAnalysis(saved.id(), req, orgId, other.getId(), false))
+                .isInstanceOf(AccessDeniedException.class);
+
         assertThatThrownBy(() -> analysisService.deleteAnalysis(saved.id(), orgId, UUID.randomUUID(), false))
                 .isInstanceOf(AccessDeniedException.class);
         analysisService.deleteAnalysis(saved.id(), orgId, agent.getId(), false);
-        assertThat(analysisService.getAnalyses(orgId)).isEmpty();
+        assertThat(analysisService.getAnalyses(orgId, admin.getId(), true)).isEmpty();
     }
 
     @Test

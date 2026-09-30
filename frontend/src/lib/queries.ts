@@ -149,7 +149,7 @@ export interface ApiSettings {
 export interface ApiCreditAnalysis<D = unknown, C = unknown, I = unknown> {
   id: string; name: string; dealId: string | null; companyId: string | null;
   parsedData: D; computed: C; insights: I; badCount: number; warnCount: number;
-  createdById: string; createdAt: string;
+  createdById: string; createdAt: string; updatedAt: string;
 }
 
 // Spring Data Page<T>, as the data of /api/v1/applications.
