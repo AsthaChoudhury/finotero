@@ -23,6 +23,8 @@ import {
 } from '../lib/mutations';
 import { errorMessage } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { findDuplicate } from '../lib/customerMatch';
+import { openNewCustomer } from '../lib/newCustomerBus';
 
 type Scope = 'live' | 'stalled' | 'all' | 'pool';
 
@@ -176,6 +178,10 @@ export const Customers: FC = () => {
     const addCustomer = () => {
         const name = newName.trim();
         if (!name || createCustomer.isPending) return;
+        // Looks like one already on record: let the form say whose.
+        if (findDuplicate({ name }, { companies: companiesQ.data ?? [], deals: dealsQ.data ?? [], meId: currentUser?.id, isAdmin })) {
+            setNewName(''); openNewCustomer(name); return;
+        }
         createCustomer.mutate({ name, entityType: DEFAULT_ENTITY_TYPE }, {
             onSuccess: ({ company }) => { setNewName(''); navigate(`/customers/${company.id}`); },
         });

@@ -93,9 +93,11 @@ export const useUpdateCompany = () => {
 export const useCreateCustomer = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ name, entityType }: { name: string; entityType: EntityType }) => {
+    mutationFn: async ({ name, entityType, contactPhone = null, contactEmail = null }: {
+      name: string; entityType: EntityType; contactPhone?: string | null; contactEmail?: string | null;
+    }) => {
       const company = unwrap((await api.post<ApiEnvelope<ApiCompany>>('/api/v1/companies', {
-        name, entityType, contactEmail: null, contactPhone: null,
+        name, entityType, contactEmail, contactPhone,
       })).data);
       // The workspace's default product, if one is set (Settings).
       const settings = qc.getQueryData<ApiSettings>(queryKeys.settings)
