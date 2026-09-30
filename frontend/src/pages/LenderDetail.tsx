@@ -17,12 +17,10 @@ import { numOrNull, strOrNull, useSetLenderDocumentStatus, useUpdateLender, useU
 
 const DAY = 86400000;
 
-// Routed by name (/lenders/:name), resolved against the lender list.
 export const LenderDetail: FC = () => {
   const { name = '' } = useParams();
   const navigate = useNavigate();
   const { currentUser } = useAuth();
-  // Lender edits are admin-only on the backend; document status is not.
   const isAdmin = currentUser?.role === 'ADMIN';
 
   const lendersQ = useLenders();
@@ -71,8 +69,6 @@ export const LenderDetail: FC = () => {
   }
 
   const patch = (changes: Partial<ApiLender>) => updateLender.mutate({ lender, changes });
-  // Inputs save on blur (each save is a full PUT); `key` resets them when the
-  // server copy changes.
   const blurText = (field: 'spoc' | 'email') => (e: FocusEvent<HTMLInputElement>) => {
     const v = strOrNull(e.target.value);
     if (v !== lender[field]) updateContact.mutate({ lender, changes: { [field]: v } });
@@ -129,7 +125,6 @@ export const LenderDetail: FC = () => {
           </div>
 
           <div className="recGrid" style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: 13, alignItems: 'start' }}>
-            {/* ===== files + empanelment documents ===== */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
               <div className="panel">
                 <h3>Files with {lender.name}</h3>
@@ -190,7 +185,6 @@ export const LenderDetail: FC = () => {
               </div>
             </div>
 
-            {/* ===== agreement + contact ===== */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
               <div className="panel">
                 <h3 style={{ display: 'flex', alignItems: 'center', gap: 9, cursor: 'pointer' }} onClick={() => setAgrOpen((o) => !o)}>

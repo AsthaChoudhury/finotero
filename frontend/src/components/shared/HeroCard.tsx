@@ -7,11 +7,10 @@ interface HeroCardProps {
     valueSize?: 'big' | 'mid';
     sub?: ReactNode;
     foot?: ReactNode;
-    lead?: boolean; // first card is wider (`.hcard.lead`)
+    lead?: boolean;
     onClick?: () => void;
 }
 
-// Matches an `.hcard` in the HTML's `.heroBand` — one of the 4 top KPI tiles.
 export const HeroCard: FC<HeroCardProps> = ({
     label, value, valueColor, valueSize = 'mid', sub, foot, lead, onClick,
 }) => (

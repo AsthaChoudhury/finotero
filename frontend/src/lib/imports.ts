@@ -3,11 +3,6 @@ import { api, errorMessage, unwrap, type ApiEnvelope } from './api';
 import { queryKeys } from './queries';
 import { showToast } from '../components/shared/Toast';
 
-// The Excel import pipeline (/api/v1/imports, admin-only): upload a workbook
-// to get a batch of parsed rows, fix what the parser wasn't sure about,
-// then commit (creates companies, deals, files, lenders, products) or
-// discard.
-
 export interface ApiImportBatch {
   id: string; sourceFilename: string; status: 'PENDING_REVIEW' | 'COMMITTED' | 'DISCARDED';
   totalRows: number; readyRows: number; reviewRows: number; errorRows: number; createdRows: number; skippedRows: number;
@@ -26,7 +21,7 @@ export interface ApiImportRow {
   assignedRaw: string | null; matchedAssignedUserId: string | null; matchedAssignedUserName: string | null;
   rowStatus: 'READY' | 'NEEDS_REVIEW' | 'ERROR';
   issues: { code: string; message: string }[] | null;
-  resolution: ImportResolution | null; // a reviewer's overrides, applied on commit
+  resolution: ImportResolution | null;
 }
 
 export interface ImportResolution {
@@ -96,7 +91,6 @@ export const useCommitImport = () => {
     onError: fail('Import failed'),
     onSettled: () => {
       qc.invalidateQueries({ queryKey: keys.batches });
-      // Everything an import can create.
       [queryKeys.companies, queryKeys.deals, queryKeys.applications, queryKeys.lenders, queryKeys.products]
         .forEach((queryKey) => qc.invalidateQueries({ queryKey }));
     },

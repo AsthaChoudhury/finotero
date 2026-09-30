@@ -13,25 +13,23 @@ export interface ComposeTarget {
 }
 
 interface Props {
-  title: string; // "Message the customer", "Send file to lender"…
-  who: string; // shown under the title
+  title: string;
+  who: string;
   channels: Channel[];
   initialChannel?: Channel;
-  kinds?: { id: MessageKind; label: string }[]; // tabs to switch the draft
+  kinds?: { id: MessageKind; label: string }[];
   initialKind: MessageKind;
   draft: (kind: MessageKind, target: ComposeTarget | undefined) => Draft;
-  targets?: ComposeTarget[]; // e.g. which lender; sets the recipient
+  targets?: ComposeTarget[];
   to?: { whatsapp?: string | null; email?: string | null };
   context: { companyId?: string | null; dealId?: string | null; applicationId?: string | null; lenderId?: string | null };
-  onSaveContact?: (channel: Channel, value: string, target?: ComposeTarget) => void; // offered when the record had none
-  saveContactLabel?: string; // "save it to the customer" by default
+  onSaveContact?: (channel: Channel, value: string, target?: ComposeTarget) => void;
+  saveContactLabel?: string;
   queue?: { index: number; total: number; onSkip: () => void };
   onClose: () => void;
   onSent?: () => void;
 }
 
-// Draft → review → open in the user's own WhatsApp or mail. Nothing leaves
-// from our server; the message is logged so the book knows it went out.
 export const ComposeModal: FC<Props> = ({
   title, who, channels, initialChannel, kinds, initialKind, draft, targets, to, context, onSaveContact, saveContactLabel, queue, onClose, onSent,
 }) => {
@@ -65,7 +63,6 @@ export const ComposeModal: FC<Props> = ({
     if (channel === 'whatsapp' && !waNumber(phone)) return showToast('Add a WhatsApp number (10-digit mobile)');
     if (channel === 'email' && !email.trim()) return showToast('Add an email address');
     if (!body.trim()) return showToast('The message is empty');
-    // Open first, inside the click, or the browser blocks the tab.
     openExternal(channel === 'whatsapp' ? whatsappUrl(phone, body) : emailUrl(email.trim(), subject, body, app));
     log.mutate({
       channel, kind, recipient: recipient.trim(), subject: channel === 'email' ? subject : null, body,

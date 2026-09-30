@@ -15,8 +15,6 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.UUID;
 
-// The schedule: meetings, calls, visits and to-dos. Agents see what they
-// scheduled plus anything on their assigned deals.
 @RestController
 @RequestMapping("/api/v1/meetings")
 public class MeetingController {

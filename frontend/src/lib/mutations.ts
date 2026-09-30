@@ -9,12 +9,6 @@ import { showToast } from '../components/shared/Toast';
 import { stg } from '../types/pipeline';
 import type { EntityType } from '../types/company';
 
-// Writes. Each mutation patches the cached list optimistically so inline
-// edits feel instant, rolls back and toasts on failure, then refetches.
-
-// Mirrors ApplicationServiceImpl.ALLOWED_TRANSITIONS. The backend answers an
-// invalid move with a generic 500, so it's checked here first to give a
-// readable message instead.
 const PARK = ['hold', 'rejected', 'custrej'];
 const ALLOWED_TRANSITIONS: Record<string, string[]> = {
   meeting: ['mandate', ...PARK],
@@ -32,7 +26,6 @@ const ALLOWED_TRANSITIONS: Record<string, string[]> = {
 };
 export const canTransition = (from: string, to: string) => (ALLOWED_TRANSITIONS[from] || []).includes(to);
 
-// EditableCell hands back strings; blank means "clear it".
 export const numOrNull = (v: string | number | null | undefined): number | null => {
   if (v == null || String(v).trim() === '') return null;
   const n = Number(v);
@@ -40,7 +33,6 @@ export const numOrNull = (v: string | number | null | undefined): number | null 
 };
 export const strOrNull = (v: string | null | undefined): string | null => (v == null || v.trim() === '' ? null : v);
 
-// Optimistically replace one item in a cached list; returns a rollback.
 function patchList<T extends { id: string }>(
   qc: ReturnType<typeof useQueryClient>, key: QueryKey, id: string, changes: Partial<T>,
 ) {
@@ -49,7 +41,6 @@ function patchList<T extends { id: string }>(
   return () => { if (prev) qc.setQueryData(key, prev); };
 }
 
-// Applications are cached both as the list and per-id (FileDetail); patch both.
 function patchApp(qc: ReturnType<typeof useQueryClient>, id: string, changes: Partial<ApiApplication>) {
   const undoList = patchList<ApiApplication>(qc, queryKeys.applications, id, changes);
   const prevOne = qc.getQueryData<ApiApplication>(queryKeys.application(id));
@@ -58,8 +49,6 @@ function patchApp(qc: ReturnType<typeof useQueryClient>, id: string, changes: Pa
 }
 
 const onFail = (what: string) => (err: unknown) => showToast(`${what}: ${errorMessage(err)}`, 5000);
-
-// ---- companies ----
 
 export interface CompanyInput { name: string; entityType: EntityType; contactEmail: string | null; contactPhone: string | null }
 
@@ -83,13 +72,11 @@ export const useUpdateCompany = () => {
     onSettled: (_d, _e, { company }) => {
       qc.invalidateQueries({ queryKey: queryKeys.company(company.id) });
       qc.invalidateQueries({ queryKey: queryKeys.companies, exact: true });
-      qc.invalidateQueries({ queryKey: queryKeys.deals }); // deals carry companyName
+      qc.invalidateQueries({ queryKey: queryKeys.deals });
     },
   });
 };
 
-// "Type a customer name and press Enter" — a company plus its first deal,
-// since the Customers list is one row per deal.
 export const useCreateCustomer = () => {
   const qc = useQueryClient();
   return useMutation({
@@ -99,7 +86,6 @@ export const useCreateCustomer = () => {
       const company = unwrap((await api.post<ApiEnvelope<ApiCompany>>('/api/v1/companies', {
         name, entityType, contactEmail, contactPhone,
       })).data);
-      // The workspace's default product, if one is set (Settings).
       const settings = qc.getQueryData<ApiSettings>(queryKeys.settings)
         ?? await qc.fetchQuery({ queryKey: queryKeys.settings, queryFn: fetchSettings }).catch(() => undefined);
       const deal = unwrap((await api.post<ApiEnvelope<ApiDeal>>('/api/v1/deals', {
@@ -115,9 +101,6 @@ export const useCreateCustomer = () => {
   });
 };
 
-// ---- deals ----
-
-// DealRequest fields, in order. Everything else on ApiDeal is server-owned.
 const dealRequestBody = (d: ApiDeal) => ({
   companyId: d.companyId, existingLenderId: d.existingLenderId, amountRequested: d.amountRequested,
   productId: d.productId, referrer: d.referrer, renewalDate: d.renewalDate, remarks: d.remarks,
@@ -131,8 +114,6 @@ const dealRequestBody = (d: ApiDeal) => ({
 export const useUpdateDeal = () => {
   const qc = useQueryClient();
   return useMutation({
-    // PUT replaces the whole deal, so start from the freshest cached copy
-    // (not the render-time prop) and apply just this change.
     mutationFn: async ({ deal, changes }: { deal: ApiDeal; changes: Partial<ApiDeal> }) => {
       const latest = qc.getQueryData<ApiDeal[]>(queryKeys.deals)?.find((x) => x.id === deal.id) ?? deal;
       const body = dealRequestBody({ ...latest, ...changes });
@@ -144,12 +125,6 @@ export const useUpdateDeal = () => {
   });
 };
 
-// ---- applications ----
-
-// UpdateApplicationRequestDto — the only application fields PUT accepts.
-// lenderId/productId correct a file logged against the wrong one (null means
-// unchanged). loginDate and outcomeDate are set by the backend on the first
-// move to Login / Sanction, TS or Rejected.
 type AppEditable = Pick<ApiApplication, 'lenderRemarks' | 'loggedAmount' | 'sanctionedAmount' | 'nextAction' | 'nextActionDate' | 'snoozeUntil' | 'lenderId' | 'productId'>;
 
 export const useUpdateApplication = () => {
@@ -188,8 +163,6 @@ export const useChangeApplicationStatus = () => {
       : undefined),
     onError: (err, _v, rollback) => { rollback?.(); onFail('Could not change stage')(err); },
     onSuccess: async (saved, { app, to }) => {
-      // Same as the original markdisb: moving a file to Disbursed with no
-      // tranche on record books one for the sanctioned amount, today.
       if (to !== 'disbursed') return;
       const amount = Number(saved.sanctionedAmount ?? app.sanctionedAmount ?? saved.loggedAmount ?? app.loggedAmount) || 0;
       const tranches = qc.getQueryData<ApiDisbursement[]>(queryKeys.disbursements)
@@ -208,12 +181,9 @@ export const useChangeApplicationStatus = () => {
   });
 };
 
-// ---- company documents ----
-
 export const useSetCompanyDocumentStatus = () => {
   const qc = useQueryClient();
   return useMutation({
-    // Upsert replaces source/drive fields too, so resend what's on file.
     mutationFn: async ({ companyId, checklistItemId, status, existing }: {
       companyId: string; checklistItemId: string; status: string; existing?: ApiCompanyDocument;
     }) => unwrap((await api.put<ApiEnvelope<ApiCompanyDocument>>(
@@ -223,8 +193,6 @@ export const useSetCompanyDocumentStatus = () => {
         driveFileId: existing?.driveFileId ?? null, driveFileUrl: existing?.driveFileUrl ?? null,
       },
     )).data),
-    // Existing rows update instantly in both caches; a first-time upsert has
-    // no row to patch and just shows after the refetch.
     onMutate: ({ companyId, status, existing }) => {
       if (!existing) return undefined;
       const undoOne = patchList<ApiCompanyDocument>(qc, queryKeys.companyDocuments(companyId), existing.id, { status });
@@ -239,9 +207,6 @@ export const useSetCompanyDocumentStatus = () => {
   });
 };
 
-// ---- leads ----
-
-// LeadRequest — PUT replaces the whole lead (admin-only).
 type LeadEditable = Pick<ApiLead, 'name' | 'companyName' | 'phone' | 'email' | 'source' | 'productId' | 'stage' | 'assignedToId' | 'note' | 'nextAt' | 'convertedDealId'>;
 const leadRequestBody = (l: LeadEditable) => ({
   name: l.name, companyName: l.companyName, phone: l.phone, email: l.email, source: l.source,
@@ -264,8 +229,6 @@ export const useUpdateLead = () => {
   });
 };
 
-// POST /api/v1/leads — open to agents too. An agent only sees leads assigned
-// to them, so the caller assigns the lead to its creator in that case.
 export const useCreateLead = () => {
   const qc = useQueryClient();
   return useMutation({
@@ -276,8 +239,6 @@ export const useCreateLead = () => {
   });
 };
 
-// Agents can't edit a lead directly — they propose stage/note/nextAt and an
-// admin decides. Null means "no change" to that field.
 export const useProposeLeadChange = () => {
   const qc = useQueryClient();
   return useMutation({
@@ -309,8 +270,6 @@ export const useDecideLeadChange = () => {
   });
 };
 
-// POST /api/v1/leads/{id}/convert — company + first deal + lead link in
-// one backend transaction (admin-only).
 export const useConvertLead = () => {
   const qc = useQueryClient();
   return useMutation({
@@ -327,9 +286,6 @@ export const useConvertLead = () => {
   });
 };
 
-// ---- users (admin) ----
-// No delete on the backend: a user who leaves is deactivated.
-
 export const useCreateUser = () => {
   const qc = useQueryClient();
   return useMutation({
@@ -341,7 +297,6 @@ export const useCreateUser = () => {
   });
 };
 
-// PUT replaces name/role/isActive together.
 export const useUpdateUser = () => {
   const qc = useQueryClient();
   return useMutation({
@@ -357,8 +312,6 @@ export const useUpdateUser = () => {
   });
 };
 
-// Sets a new temporary password; the user must change it at next sign-in
-// and is signed out everywhere.
 export const useResetUserPassword = () => {
   const qc = useQueryClient();
   return useMutation({
@@ -370,18 +323,12 @@ export const useResetUserPassword = () => {
   });
 };
 
-// ---- lenders (admin) ----
-
-// LenderRequest fields. PUT replaces the whole lender, so start from the
-// freshest cached copy and apply the change.
 const lenderRequestBody = (l: ApiLender) => ({
   name: l.name, spoc: l.spoc, email: l.email, payoutPct: l.payoutPct, agrStatus: l.agrStatus,
   agreementText: l.agreementText, agrDate: l.agrDate, agrValidityM: l.agrValidityM,
   approvedAt: l.approvedAt, sentAt: l.sentAt, liveAt: l.liveAt,
 });
 
-// Contact person and email only. Open to agents (PATCH …/contact); the rest
-// of a lender is admin-only.
 export const useUpdateLenderContact = () => {
   const qc = useQueryClient();
   return useMutation({
@@ -407,7 +354,7 @@ export const useUpdateLender = () => {
     onError: (err, _v, rollback) => { rollback?.(); onFail('Could not save lender')(err); },
     onSettled: () => {
       qc.invalidateQueries({ queryKey: queryKeys.lenders });
-      qc.invalidateQueries({ queryKey: queryKeys.applications }); // applications carry lenderName
+      qc.invalidateQueries({ queryKey: queryKeys.applications });
     },
   });
 };
@@ -415,7 +362,6 @@ export const useUpdateLender = () => {
 export const useSetLenderDocumentStatus = () => {
   const qc = useQueryClient();
   return useMutation({
-    // Upsert replaces source/drive fields too, so resend what's on file.
     mutationFn: async ({ lenderId, checklistItemId, status, existing }: {
       lenderId: string; checklistItemId: string; status: string; existing?: ApiLenderDocument;
     }) => unwrap((await api.put<ApiEnvelope<ApiLenderDocument>>(
@@ -442,12 +388,6 @@ export const useCreateLender = () => {
   });
 };
 
-// ---- applications: log a deal with one or more lenders ----
-
-// POST /api/v1/applications once per lender. The backend opens each file at
-// Meeting Pending and rejects a second live file for the same
-// deal + lender + product. Lenders are posted independently so one refusal
-// doesn't block the rest; the result says which went through.
 export const useLogFiles = () => {
   const qc = useQueryClient();
   return useMutation({
@@ -462,8 +402,6 @@ export const useLogFiles = () => {
     onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.applications }),
   });
 };
-
-// ---- disbursements (tranches) ----
 
 export const useAddDisbursement = () => {
   const qc = useQueryClient();
@@ -491,8 +429,6 @@ export const useDeleteDisbursement = () => {
     onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.disbursements }),
   });
 };
-
-// ---- meetings (the schedule) ----
 
 export interface MeetingInput {
   title: string; meetingAt: string; kind: ApiMeeting['kind']; note: string | null; link: string | null;
@@ -532,8 +468,6 @@ export const useDeleteMeeting = () => {
   });
 };
 
-// ---- workspace settings (admin) ----
-
 export const useUpdateSettings = () => {
   const qc = useQueryClient();
   return useMutation({
@@ -548,8 +482,6 @@ export const useUpdateSettings = () => {
     onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.settings }),
   });
 };
-
-// ---- credit analyses ----
 
 type AnalysisBody = Pick<ApiCreditAnalysis, 'name' | 'dealId' | 'parsedData' | 'computed' | 'insights' | 'badCount' | 'warnCount'>;
 export const useSaveCreditAnalysis = () => {
@@ -581,8 +513,6 @@ export const useDeleteCreditAnalysis = () => {
   });
 };
 
-// ---- master data (admin) ----
-
 export const useSaveProduct = () => {
   const qc = useQueryClient();
   return useMutation({
@@ -597,7 +527,6 @@ export const useSaveProduct = () => {
   });
 };
 
-// Soft delete: the lender leaves the list; files already with them keep the name.
 export const useDeleteLender = () => {
   const qc = useQueryClient();
   return useMutation({
@@ -624,7 +553,6 @@ export const useSaveChecklistItem = () => {
   });
 };
 
-// Deactivates: documents already tracked against the item keep their history.
 export const useDeleteChecklistItem = () => {
   const qc = useQueryClient();
   return useMutation({
@@ -639,15 +567,6 @@ export const useDeleteChecklistItem = () => {
   });
 };
 
-
-// ---- deletes (all soft on the backend) ----
-// A company takes its deals and their files with it, and a deal its files
-// (see CompanyServiceImpl / DealServiceImpl); tranches on deleted files drop
-// out of every list. So each of these refreshes everything downstream.
-
-// exact: the lists only. ['applications'] would otherwise also match the
-// deleted record's own ['applications', id] and refetch it into a 404 while
-// its page is still open.
 const refreshBook = (qc: ReturnType<typeof useQueryClient>) => {
   [queryKeys.companies, queryKeys.deals, queryKeys.applications, queryKeys.disbursements, queryKeys.meetings]
     .forEach((queryKey) => qc.invalidateQueries({ queryKey, exact: true }));
@@ -665,7 +584,6 @@ export const useDeleteApplication = () => {
     onError: (err, _v, rollback) => { rollback?.(); onFail('Could not delete file')(err); },
     onSettled: (_d, _e, id) => {
       refreshBook(qc);
-      // Stale but not refetched now: a later visit refetches and shows "not found".
       qc.invalidateQueries({ queryKey: queryKeys.application(id), refetchType: 'none' });
     },
   });
@@ -680,15 +598,11 @@ export const useDeleteDeal = () => {
   });
 };
 
-// Admin-only on the backend.
 export const useDeleteCompany = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => { await api.delete(`/api/v1/companies/${id}`); },
     onError: onFail('Could not delete customer'),
-    // The company's own record is only marked stale, not refetched or
-    // removed: its page may still be unmounting, and a refetch there is a
-    // 404. The next visit refetches and shows "not found".
     onSettled: (_d, _e, id) => {
       refreshBook(qc);
       qc.invalidateQueries({ queryKey: queryKeys.company(id), refetchType: 'none' });
@@ -697,7 +611,6 @@ export const useDeleteCompany = () => {
   });
 };
 
-// Admin-only on the backend.
 export const useDeleteLead = () => {
   const qc = useQueryClient();
   return useMutation({
@@ -712,9 +625,6 @@ export const useDeleteLead = () => {
   });
 };
 
-// ---- deal ownership & new deals ----
-
-// POST /api/v1/deals. The backend assigns an agent's new deal to them.
 export const useCreateDeal = () => {
   const qc = useQueryClient();
   return useMutation({
@@ -727,7 +637,6 @@ export const useCreateDeal = () => {
   });
 };
 
-// Take an unassigned deal (agents) / hand it back to the pool.
 const useOwnership = (path: 'claim' | 'release', what: string) => {
   const qc = useQueryClient();
   return useMutation({
@@ -739,7 +648,6 @@ const useOwnership = (path: 'claim' | 'release', what: string) => {
     onError: onFail(`Could not ${what}`),
     onSettled: () => {
       qc.invalidateQueries({ queryKey: queryKeys.deals, exact: true });
-      // Claiming makes the deal's files visible to the agent (and releasing hides them).
       qc.invalidateQueries({ queryKey: queryKeys.applications, exact: true });
       qc.invalidateQueries({ queryKey: queryKeys.disbursements, exact: true });
     },
@@ -748,11 +656,6 @@ const useOwnership = (path: 'claim' | 'release', what: string) => {
 export const useClaimDeal = () => useOwnership('claim', 'claim this customer');
 export const useReleaseDeal = () => useOwnership('release', 'release this customer');
 
-// ---- messages ----
-
-// Records a message the user just opened in WhatsApp / mail. The backend
-// applies what sending it means: a status update restarts the cadence clock,
-// the mandate is marked Sent, a forward is stamped.
 export const useLogMessage = () => {
   const qc = useQueryClient();
   return useMutation({
@@ -760,9 +663,6 @@ export const useLogMessage = () => {
       channel: 'whatsapp' | 'email'; kind: string; companyId?: string | null; dealId?: string | null;
       applicationId?: string | null; lenderId?: string | null; recipient: string; subject: string | null; body: string;
     }) => unwrap((await api.post<ApiEnvelope<{ id: string; companyId: string | null }>>('/api/v1/communications', m)).data),
-    // Mirror the backend's side effects in the cached deal right away: the
-    // next inline edit PUTs the whole deal from cache, and must not send the
-    // pre-message values back.
     onSuccess: (_saved, m) => {
       if (!m.dealId) return;
       const now = new Date().toISOString();

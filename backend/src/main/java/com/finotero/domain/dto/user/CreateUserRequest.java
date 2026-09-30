@@ -6,8 +6,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
-// The admin picks a temporary password and hands it over out of band; the
-// new user must change it on first sign-in (mustChangePassword = true).
 public record CreateUserRequest(
         @NotBlank(message = "Name is required") String name,
         @NotBlank(message = "Email is required") @Email(message = "Invalid email format") String email,

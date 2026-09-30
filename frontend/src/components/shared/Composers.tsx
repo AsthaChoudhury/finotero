@@ -10,10 +10,6 @@ import {
 } from '../../lib/queries';
 import { useUpdateCompany, useUpdateLenderContact } from '../../lib/mutations';
 
-// Ready-made composers for the two audiences, so each button only says who
-// and what: a customer (documents / status / nudge) or a lender (send the
-// file / ask for status). Both read the live book for their drafts.
-
 const CUSTOMER_KINDS = [
   { id: 'docs' as const, label: 'Documents pending' },
   { id: 'status' as const, label: 'Status update' },
@@ -22,7 +18,7 @@ const CUSTOMER_KINDS = [
 
 export const CustomerComposer: FC<{
   companyId: string;
-  dealId?: string | null; // scope the status update to one deal
+  dealId?: string | null;
   kind?: 'docs' | 'status' | 'nudge';
   channel?: Channel;
   queue?: { index: number; total: number; onSkip: () => void };
@@ -68,9 +64,6 @@ export const CustomerComposer: FC<{
   );
 };
 
-// Email to a lender about a deal: the file (proposal + documents in hand) or
-// a status check. With applicationId it's that one file; otherwise every
-// live file on the deal is offered as a recipient.
 export const LenderComposer: FC<{
   dealId: string;
   applicationId?: string;

@@ -27,7 +27,6 @@ public class LeadAssignmentHistory {
     @Column(name = "assigned_at", nullable = false, updatable = false)
     private OffsetDateTime assignedAt = OffsetDateTime.now();
 
-    // Getters and Setters
     public UUID getId() {
         return id;
     }

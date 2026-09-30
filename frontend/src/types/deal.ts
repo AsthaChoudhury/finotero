@@ -1,16 +1,3 @@
-// Matches the backend's `deals` and `applications` tables
-// (V5__introduce_companies_and_deals.sql, V9__deal_mandate_fields.sql,
-// V11__deal_renewal_and_cadence_fields.sql) field for field. A Company can have several concurrent Deals (e.g.
-// Insolare: PID mandated through Tap, Leasing not mandated through ORIX);
-// each Deal can have several Applications, one per lender submission —
-// see types/company.ts for the identity half of the split.
-//
-// mandateStatus/mandateTrigger/mandateExclusive are the backend's real
-// wire values verbatim (pending/drafted/sent/signed, disbursement/
-// sanction, Non-exclusive/Exclusive) — same reasoning as Company's
-// entityType: keep the frontend type identical to the wire format, don't
-// reintroduce a silent-mismatch translation layer.
-
 export interface Deal {
     id: string;
     companyId: string;
@@ -29,21 +16,16 @@ export interface Deal {
     assignedAt: string | null;
     assignedBy: string | null;
 
-    // one of REN_ST (types/pipeline.ts)
     renewalStatus: string | null;
-    // one of CADENCE ids (types/pipeline.ts) — status-update follow-up frequency
     cadence: string;
-    lastStatusAt: string | null; // last time a status update was sent
+    lastStatusAt: string | null;
 
-    // one of MANDATE_ST ids (types/pipeline.ts) — 'pending' | 'drafted' | 'sent' | 'signed'
     mandateStatus: string;
     mandateDate: string | null;
     mandateFeePct: number | null;
     mandateValidityMonths: number | null;
     mandateMinFee: number | null;
-    // one of MAND_TRIG (types/pipeline.ts) — 'disbursement' | 'sanction'
     mandateTrigger: string | null;
-    // one of MAND_EXCL (types/pipeline.ts) — 'Non-exclusive' | 'Exclusive'
     mandateExclusive: string | null;
     mandateText: string;
     mandateApprovedAt: string | null;
@@ -60,9 +42,9 @@ export interface Application {
 
     lenderId: string | null;
     productId: string | null;
-    status: string; // one of STAGES/PARKED ids — see lib/pipeline.ts
+    status: string;
 
-    stageAt: string | null; // when the status last changed — drives ageOf()
+    stageAt: string | null;
     loginDate: string | null;
     loggedAmount: number | null;
     sanctionedAmount: number | null;
@@ -77,8 +59,6 @@ export interface Application {
     updatedAt: string;
 }
 
-// One tranche, in the shape the assistant and CSV export use. The API shape
-// is ApiDisbursement (lib/queries.ts); lib/book.ts converts between them.
 export interface Disbursement {
     id: string;
     applicationId: string;
@@ -87,8 +67,6 @@ export interface Disbursement {
     reference: string;
 }
 
-// One company with its deals, each carrying its own applications — the
-// shape the Customers list and CustomerDetail actually render against.
 export interface CompanyDeals {
     companyId: string;
     deals: (Deal & { applications: Application[] })[];

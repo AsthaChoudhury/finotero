@@ -4,8 +4,6 @@ import jakarta.persistence.*;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
-// A message drafted in the app and opened in the user's own WhatsApp or
-// mail client (V16). Ids rather than relations: this is an append-only log.
 @Entity
 @Table(name = "communications")
 public class Communication {

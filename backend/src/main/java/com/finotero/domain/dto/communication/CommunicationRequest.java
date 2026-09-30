@@ -6,8 +6,6 @@ import jakarta.validation.constraints.Size;
 
 import java.util.UUID;
 
-// Logged when the user opens a drafted message in WhatsApp or their mail
-// client. The kind drives side effects (see CommunicationServiceImpl).
 public record CommunicationRequest(
         @NotBlank @Pattern(regexp = "whatsapp|email", message = "Invalid channel") String channel,
         @NotBlank @Pattern(regexp = "docs|status|nudge|file_to_lender|lender_status|mandate|mandate_forward|other",

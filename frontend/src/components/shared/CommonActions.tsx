@@ -11,14 +11,6 @@ interface CommonActionsProps {
   onNewCustomer?: () => void;
 }
 
-// The three buttons that appear in every screen's top bar (Assistant,
-// Refresh, New customer) — pulled out once duplication showed up across
-// Customers and Deals, so every other page reuses this instead of
-// re-typing the same three buttons. onAssistant defaults to opening the
-// real Assistant panel (via the shared bus) so every existing call site
-// gets it for free, without needing to be touched.
-// Refresh reloads everything from the server (others' changes included);
-// New customer opens the shared form.
 export const CommonActions: FC<CommonActionsProps> = ({ onAssistant = openAssistant, onRefresh, onNewCustomer = () => openNewCustomer() }) => {
   const qc = useQueryClient();
   const refresh = onRefresh ?? (async () => { await qc.invalidateQueries(); showToast('Up to date'); });

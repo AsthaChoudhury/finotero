@@ -13,10 +13,6 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.UUID;
 
-// Unlike Lender/Product master data, collecting a company's KYC documents
-// is routine agent work, not something that changes commission economics
-// — so both reading and writing here are open to any authenticated org
-// user, with no admin gate.
 @RestController
 @RequestMapping("/api/v1/companies/{companyId}/documents")
 public class CompanyDocumentController {

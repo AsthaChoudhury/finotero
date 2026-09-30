@@ -73,13 +73,10 @@ public class LeadServiceImpl implements LeadService {
         String companyName = lead.getCompanyName() != null && !lead.getCompanyName().isBlank()
                 ? lead.getCompanyName().trim()
                 : lead.getName();
-        // Called directly, so @Valid on CompanyRequest doesn't run — drop an
-        // email the Company would have rejected rather than store it.
         String email = lead.getEmail() != null && lead.getEmail().matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
                 ? lead.getEmail().trim()
                 : null;
 
-        // Both services join this transaction (propagation REQUIRED).
         CompanyResponse company = companyService.createCompany(
                 new CompanyRequest(companyName, request.entityType(), email, lead.getPhone()),
                 orgId, userId);
@@ -89,7 +86,6 @@ public class LeadServiceImpl implements LeadService {
                         lead.getSource(), null, null,
                         lead.getAssignedTo() != null ? lead.getAssignedTo().getId() : null,
                         null, null, null, null, null, null, null, null, null, null, null, null, null, null),
-                // Converting is admin-only; the deal goes to whoever owned the lead.
                 orgId, userId, true);
 
         lead.setStage(LeadStage.CONVERTED);

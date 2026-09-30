@@ -11,8 +11,6 @@ import org.springframework.stereotype.Repository;
 
 import com.finotero.domain.entity.LenderDocument;
 
-// Same shape as CompanyDocumentRepository: no organization_id of its own,
-// the service verifies the parent Lender belongs to the org first.
 @Repository
 public interface LenderDocumentRepository extends JpaRepository<LenderDocument, UUID> {
 
@@ -22,8 +20,6 @@ public interface LenderDocumentRepository extends JpaRepository<LenderDocument, 
     Optional<LenderDocument> findByLenderIdAndChecklistItemId(@Param("lenderId") UUID lenderId,
             @Param("checklistItemId") UUID checklistItemId);
 
-    // Org-wide, for the Lenders list. Fetch-joins what the mapper reads so
-    // it's one query, not one per row.
     @Query("SELECT d FROM LenderDocument d JOIN FETCH d.checklistItem JOIN FETCH d.lender l "
             + "WHERE l.organization.id = :orgId AND l.deletedAt IS NULL")
     List<LenderDocument> findAllByOrganizationId(@Param("orgId") UUID orgId);

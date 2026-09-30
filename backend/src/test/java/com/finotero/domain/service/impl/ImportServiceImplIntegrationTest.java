@@ -27,10 +27,6 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Exercises the whole preview -> commit pipeline against a real Postgres
-// instance with a synthetic workbook, since the actual Tech dump/Aug26
-// file isn't available yet. @Transactional rolls everything back, so this
-// never leaves data behind in the dev DB.
 @SpringBootTest
 @Transactional
 class ImportServiceImplIntegrationTest {
@@ -71,8 +67,8 @@ class ImportServiceImplIntegrationTest {
                 new ByteArrayInputStream(workbook));
 
         assertThat(batch.totalRows()).isEqualTo(3);
-        assertThat(batch.readyRows()).isEqualTo(2); // rows 1 and 3
-        assertThat(batch.reviewRows()).isEqualTo(1); // row 2: "Yet to send" is an approximate status match
+        assertThat(batch.readyRows()).isEqualTo(2);
+        assertThat(batch.reviewRows()).isEqualTo(1);
 
         List<ImportRowResponse> reviewRows = importService.listRows(batch.id(), org.getId(),
                 ImportRowStatus.NEEDS_REVIEW);
@@ -82,9 +78,9 @@ class ImportServiceImplIntegrationTest {
         ImportCommitResponse result = importService.commit(batch.id(), org.getId(), admin.getId());
 
         assertThat(result.companiesCreated()).isEqualTo(2);
-        assertThat(result.dealsCreated()).isEqualTo(2); // Zenith's two rows share one deal
+        assertThat(result.dealsCreated()).isEqualTo(2);
         assertThat(result.applicationsCreated()).isEqualTo(3);
-        assertThat(result.lendersCreated()).isEqualTo(1); // "Tap Fintech" reused across rows 1 and 2
+        assertThat(result.lendersCreated()).isEqualTo(1);
         assertThat(result.rowsSkipped()).isZero();
 
         assertThat(companyRepository.findAllByOrganizationId(org.getId())).hasSize(2);
@@ -107,12 +103,10 @@ class ImportServiceImplIntegrationTest {
         Application brightApp = applicationRepository.findAllByOrganizationIdAndDeletedAtIsNull(org.getId(),
                         Pageable.unpaged())
                 .stream().filter(a -> a.getDeal().getId().equals(brightDeal.getId())).findFirst().orElseThrow();
-        assertThat(brightApp.getLender()).isNull(); // "-" means legitimately unassigned
+        assertThat(brightApp.getLender()).isNull();
         assertThat(brightApp.getStatus()).isEqualTo(ApplicationStatus.DOCS);
     }
 
-    // A workbook without the original book's tab names ("Tech dump", "Aug26")
-    // used to preview as 0 rows; every sheet with a usable header is read.
     @Test
     void preview_readsAnySheetWithAHeader_whenTheUsualTabsAreMissing() throws Exception {
         Organization org = new Organization();
@@ -129,7 +123,7 @@ class ImportServiceImplIntegrationTest {
 
         byte[] workbook;
         try (XSSFWorkbook wb = new XSSFWorkbook()) {
-            Sheet notes = wb.createSheet("Notes"); // no header: ignored
+            Sheet notes = wb.createSheet("Notes");
             notes.createRow(0).createCell(0).setCellValue("Pipeline as of September");
             Sheet sheet = wb.createSheet("Sheet1");
             Row header = sheet.createRow(0);

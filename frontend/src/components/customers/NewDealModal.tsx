@@ -8,15 +8,13 @@ interface Props {
   companyName: string;
   products: ApiProduct[];
   lenders: ApiLender[];
-  agents: ApiUser[] | undefined; // admins assign; agents get the deal themselves
+  agents: ApiUser[] | undefined;
   isAdmin: boolean;
   defaultProductId: string | null;
   onClose: () => void;
   onCreated: (deal: ApiDeal) => void;
 }
 
-// A second (or later) deal for an existing customer — e.g. a WCDL alongside
-// their Term Loan. Lenders are added to it afterwards with "Add lenders".
 export const NewDealModal: FC<Props> = ({
   companyId, companyName, products, lenders, agents, isAdmin, defaultProductId, onClose, onCreated,
 }) => {

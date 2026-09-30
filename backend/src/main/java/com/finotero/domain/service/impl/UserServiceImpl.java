@@ -57,7 +57,6 @@ public class UserServiceImpl implements UserService {
     @Transactional
     public UserResponse createUser(CreateUserRequest request, UUID orgId, UUID currentUserId) {
         String email = request.email().trim();
-        // Emails are the login identifier, so they're unique across all orgs.
         if (userRepository.existsByEmail(email)) {
             throw new ConflictException("A user with that email already exists");
         }
@@ -85,8 +84,6 @@ public class UserServiceImpl implements UserService {
         User user = findInOrg(id, orgId);
         User currentUser = findInOrg(currentUserId, orgId);
 
-        // An admin can't demote or deactivate themselves. Since only admins
-        // reach this endpoint, that also guarantees the org keeps an admin.
         if (id.equals(currentUserId)) {
             if (request.role() != user.getRole()) {
                 throw new BadRequestException("You can't change your own role");
@@ -121,7 +118,6 @@ public class UserServiceImpl implements UserService {
 
         user.setPasswordHash(passwordEncoder.encode(request.temporaryPassword()));
         user.setMustChangePassword(true);
-        // A reset is also how an admin unlocks someone who hit the lockout.
         user.setFailedLogins(0);
         user.setLockedUntil(null);
         user.setUpdatedBy(currentUser);
@@ -141,8 +137,6 @@ public class UserServiceImpl implements UserService {
                 .forEach(session -> session.setRevokedAt(now));
     }
 
-    // Never return the entity itself: it carries passwordHash, and its lazy
-    // organization/createdBy/updatedBy proxies can't be serialized.
     private UserResponse mapToResponse(User user) {
         return new UserResponse(
                 user.getId(),

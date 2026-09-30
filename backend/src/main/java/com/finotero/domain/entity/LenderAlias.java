@@ -4,9 +4,6 @@ import jakarta.persistence.*;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
-// Spelling variants seen in imported sheets ('LHC', 'LightHC', 'abc-treds')
-// that all resolve to the same Lender. Grows over time as imports confirm
-// new variants, so later imports need less manual review.
 @Entity
 @Table(name = "lender_aliases")
 public class LenderAlias {
@@ -33,7 +30,6 @@ public class LenderAlias {
     @JoinColumn(name = "created_by")
     private User createdBy;
 
-    // Getters and Setters
     public UUID getId() {
         return id;
     }

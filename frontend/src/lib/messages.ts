@@ -1,10 +1,6 @@
 import { fmtA, isSettled, stg } from '../types/pipeline';
 import type { ApiApplication, ApiCompany, ApiDeal, ApiLender } from './queries';
 
-// Every message the app drafts, in one place. Ported from the original
-// nudgeText / docsendBody / docsendStatusBody / mandText / mandfwd. Each
-// returns a subject (used for email) and a body (email and WhatsApp).
-
 export type MessageKind = 'docs' | 'status' | 'nudge' | 'file_to_lender' | 'lender_status' | 'mandate' | 'mandate_forward' | 'other';
 export interface Draft { subject: string; body: string }
 
@@ -15,11 +11,9 @@ export interface CustomerContext {
   company: Pick<ApiCompany, 'name'>;
   deal?: Pick<ApiDeal, 'amountRequested'> | null;
   productName?: string;
-  apps: ApiApplication[]; // this customer's (or deal's) files
-  docsOwed: string[]; // pending + queried document names
+  apps: ApiApplication[];
+  docsOwed: string[];
 }
-
-// ---- to the customer ----
 
 export const customerDocs = ({ company, docsOwed }: CustomerContext): Draft => ({
   subject: `Documents pending — ${company.name}`,
@@ -53,8 +47,6 @@ export const customerNudge = ({ company, apps }: CustomerContext): Draft => {
 export const customerDraft = (kind: 'docs' | 'status' | 'nudge', ctx: CustomerContext): Draft =>
   kind === 'docs' ? customerDocs(ctx) : kind === 'status' ? customerStatus(ctx) : customerNudge(ctx);
 
-// ---- to a lender ----
-
 export const fileToLender = (p: {
   company: Pick<ApiCompany, 'name'>; deal: Pick<ApiDeal, 'amountRequested' | 'driveFolderUrl'>; productName?: string;
   docsInHand: string[];
@@ -82,8 +74,6 @@ export const lenderStatus = (p: { company: Pick<ApiCompany, 'name'>; app: ApiApp
       + '\nCould you share where this stands, and if anything further is needed from us?\n\nRegards',
   };
 };
-
-// ---- mandate ----
 
 export const mandateLetter = (p: {
   company: Pick<ApiCompany, 'name'>;
@@ -123,7 +113,6 @@ export const mandateForward = (p: {
     + `${p.letter || '(signed mandate attached)'}\n\nRegards`,
 });
 
-// Emails of the lenders a deal's live files are with, for To:.
 export const lenderEmails = (apps: ApiApplication[], lenders: ApiLender[]) =>
   [...new Set(apps.filter((a) => !isSettled(a.status))
     .map((a) => lenders.find((l) => l.id === a.lenderId)?.email).filter(Boolean) as string[])];

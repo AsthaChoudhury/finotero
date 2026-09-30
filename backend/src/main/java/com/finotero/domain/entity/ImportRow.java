@@ -10,10 +10,6 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
-// One source spreadsheet row, staged for review before it becomes a
-// Company/Deal/Application. rawJson keeps every original cell (by header,
-// for audit/debugging); the matched_* columns are what the resolver found
-// and what commit() will actually use unless resolutionJson overrides it.
 @Entity
 @Table(name = "import_rows")
 public class ImportRow {
@@ -67,7 +63,6 @@ public class ImportRow {
     @Column(name = "status_raw")
     private String statusRaw;
 
-    // ApplicationStatus name, stored as text since it may be null (unmapped)
     @Column(name = "mapped_status")
     private String mappedStatus;
 
@@ -115,13 +110,10 @@ public class ImportRow {
     @Column(name = "row_status", nullable = false)
     private ImportRowStatus rowStatus = ImportRowStatus.READY;
 
-    // JSON array of {code, message} — why this row needs review, if it does.
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "issues_json", columnDefinition = "jsonb")
     private String issuesJson;
 
-    // JSON object of manual overrides applied before commit, e.g.
-    // {"lenderId": "...", "status": "MANDATE"}
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "resolution_json", columnDefinition = "jsonb")
     private String resolutionJson;
@@ -137,7 +129,6 @@ public class ImportRow {
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt = OffsetDateTime.now();
 
-    // Getters and Setters
     public UUID getId() {
         return id;
     }

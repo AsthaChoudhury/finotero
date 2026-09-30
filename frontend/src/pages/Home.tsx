@@ -19,8 +19,6 @@ import { errorMessage } from '../lib/api';
 import { canTransition, useChangeApplicationStatus } from '../lib/mutations';
 import { openMeeting } from '../lib/meetingBus';
 
-// NEXT_STEPS ported from the HTML — which action buttons a PipelineRow
-// offers, per pipeline stage.
 const NEXT_STEPS: Record<string, { label: string; to: string }[]> = {
   meeting: [{ label: 'Mandate signed', to: 'mandate' }, { label: 'Not interested', to: 'custrej' }],
   mandate: [{ label: 'Mandate signed', to: 'docs' }, { label: 'Not interested', to: 'custrej' }],
@@ -35,7 +33,6 @@ const NEXT_STEPS: Record<string, { label: string; to: string }[]> = {
   disbpend: [{ label: 'Money received', to: 'disbursed' }, { label: 'Park', to: 'hold' }],
 };
 
-// Only the moves the backend accepts from this stage are offered.
 const stepsFor = (status: string, move: (to: string) => void): PipelineStep[] =>
   (NEXT_STEPS[status] || []).filter((s) => canTransition(status, s.to)).map((s) => ({
     label: s.label,
@@ -43,8 +40,6 @@ const stepsFor = (status: string, move: (to: string) => void): PipelineStep[] =>
     onClick: () => move(s.to),
   }));
 
-// Matches delta() in vHome() — % change vs last month, or "new" if last
-// month was zero.
 const delta = (a: number, b: number, lastMonthShort: string) => {
   if (b === 0) return a ? { text: 'new', color: 'var(--teal)' } : { text: '—', color: undefined };
   const p = Math.round(((a - b) / b) * 100);
@@ -68,7 +63,6 @@ export const Home: FC = () => {
   const waitingRef = useRef<HTMLDivElement>(null);
   const closingRef = useRef<HTMLDivElement>(null);
   const scrollTo = (el: HTMLDivElement | null) => el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  // Same step buttons as the Deals board, against the live file.
   const move = (appId: string) => (to: string) => {
     const app = applications.data?.find((a) => a.id === appId);
     if (app) changeStatus.mutate({ app, to });
@@ -141,11 +135,9 @@ export const Home: FC = () => {
     <>
       {header}
 
-
       <div className="body">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 15 }}>
           <NewlyAssigned />
-          {/* ===== hero KPI band ===== */}
           <div className="heroBand">
             <HeroCard
               lead
@@ -183,7 +175,6 @@ export const Home: FC = () => {
             />
           </div>
 
-          {/* ===== new this week ===== */}
           {d.freshCustomers.length > 0 && (
             <div className="panel newPanel">
               <h3 style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
@@ -210,7 +201,6 @@ export const Home: FC = () => {
             </div>
           )}
 
-          {/* ===== tip bar ===== */}
           {tipsOn && (
             <div className="tipBar">
               <IconSpark />
@@ -222,7 +212,6 @@ export const Home: FC = () => {
             </div>
           )}
 
-          {/* ===== waiting on money ===== */}
           <div ref={waitingRef} style={{ scrollMarginTop: 12 }}>
           <Panel
             title={`Sanctioned but not disbursed — from ${month} or earlier, or sitting 21+ days`}
@@ -249,7 +238,6 @@ export const Home: FC = () => {
           </div>
 
           <div className="grid2" style={{ display: 'grid', gridTemplateColumns: '1.25fr 1fr', gap: 13, alignItems: 'start' }}>
-            {/* ===== needs you today ===== */}
             <Panel
               title={<>Follow-ups due and stalled files
                 <span style={{ fontWeight: 400, color: 'var(--dim)', fontSize: 12 }}>
@@ -278,7 +266,6 @@ export const Home: FC = () => {
               )) : <div className="empty">No follow-ups due and nothing stalled.</div>}
             </Panel>
 
-            {/* ===== right rail ===== */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
               <div ref={closingRef} style={{ scrollMarginTop: 12 }}>
               <Panel title="Closest to closing">
@@ -325,7 +312,6 @@ export const Home: FC = () => {
             </div>
           </div>
 
-          {/* ===== monthly KPI strip ===== */}
           <div className="kpis">
             {(() => {
               const lastMonthShort = new Date(new Date().setMonth(new Date().getMonth() - 1)).toLocaleString('en', { month: 'short' });
@@ -349,7 +335,6 @@ export const Home: FC = () => {
             })()}
           </div>
 
-          {/* ===== book at a glance ===== */}
           <Panel title="Your book at a glance">
             <div style={{ padding: '0 18px 16px', display: 'flex', flexWrap: 'wrap', gap: 11 }}>
               {[
@@ -369,7 +354,6 @@ export const Home: FC = () => {
             </div>
           </Panel>
 
-          {/* ===== quiet footer: phase strip + connected sources ===== */}
           <div className="grid2" style={{ display: 'grid', gridTemplateColumns: '1.35fr 1fr', gap: 13, alignItems: 'start' }}>
             <Panel title={`Live pipeline by phase · ${d.liveCount} files · ${fmtA(d.pipeVal)}`}>
               <div style={{ padding: '2px 17px 15px' }}>

@@ -25,7 +25,6 @@ public class DocChecklistItem {
     @Column(nullable = false)
     private ChecklistScope scope = ChecklistScope.CUSTOMER;
 
-    // Required for CUSTOMER items, null for LENDER items (DB check constraint).
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(name = "entity_type", columnDefinition = "entity_type")
@@ -45,7 +44,6 @@ public class DocChecklistItem {
     @Column(name = "is_active", nullable = false)
     private Boolean isActive = true;
 
-    // "pre" | "post" login — see DocPhase.
     @Column(nullable = false, length = 4)
     private String phase = DocPhase.POST;
 
@@ -76,7 +74,6 @@ public class DocChecklistItem {
         this.updatedAt = OffsetDateTime.now();
     }
 
-    // Getters and Setters
     public UUID getId() {
         return id;
     }

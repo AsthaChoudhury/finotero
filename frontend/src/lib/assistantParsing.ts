@@ -1,8 +1,3 @@
-// Ported from parseWhen()/fuzzyFind()/fuzzyFindBoth()/gcalLink()/icsFor().
-// Real date-phrase and entity parsing, not a stub — same regex/weekday/
-// month logic as the original. 'cust' entities are Company-grained now;
-// lender names are resolved via the Lender[] list since Application only
-// carries lenderId.
 import type { Company } from '../types/company';
 import type { Deal, Application } from '../types/deal';
 import type { Lender } from '../types/lender';
@@ -32,7 +27,7 @@ export function parseWhen(txt: string): WhenResult | null {
     const ap = hm[3];
     if (ap === 'pm' && hh < 12) hh += 12;
     if (ap === 'am' && hh === 12) hh = 0;
-    if (!ap && hh < 8) hh += 12; // "at 4" on a work calendar means 4pm
+    if (!ap && hh < 8) hh += 12;
     if (hh < 24 && mm < 60) time = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
   }
 
@@ -72,13 +67,11 @@ export function parseWhen(txt: string): WhenResult | null {
   return { date, time: time || '10:00' };
 }
 
-// "Zenith Foods LLP" is typed as "Zenith Foods": drop the legal suffix.
 const mentions = (t: string, name: string) => {
   const n = name.toLowerCase(), core = coreName(n);
   return (n.length > 2 && t.includes(n.slice(0, Math.min(n.length, 18)))) || (core.length > 2 && t.includes(core));
 };
 
-// Best single company/lender mentioned in the sentence — typo tolerant.
 export function fuzzyFind(txt: string, companies: Company[], deals: Deal[], applications: Application[], lenders: Lender[]): EntityHit | null {
   const t = (txt || '').toLowerCase();
   let best: EntityHit | null = null;
@@ -101,8 +94,6 @@ export function fuzzyFind(txt: string, companies: Company[], deals: Deal[], appl
   return e && e.score > 0.55 ? e : null;
 }
 
-// The best company AND the best lender mentioned, independently — lets
-// "ICICI Acme Corp" resolve to both at once.
 export function fuzzyFindBoth(
   txt: string, companies: Company[], applications: Application[], lenders: Lender[],
 ): { cust: EntityHit | null; lender: EntityHit | null } {
@@ -149,10 +140,6 @@ export function gcalLink(m: Meeting): string {
   return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(m.title)}&dates=${s}/${en}&details=${encodeURIComponent(m.note || '')}`;
 }
 
-// suggestFor() — autocomplete chips under the assistant input: blank-state
-// starters, then company/lender name completion on the last word typed,
-// then contextual follow-ups (a time, a lender, a stage) depending on the
-// verb at the start of the line.
 export interface Suggestion { label: string; value: string; hint: string }
 
 export function suggestFor(txt: string, companies: Company[], applications: Application[], lenders: Lender[]): Suggestion[] {

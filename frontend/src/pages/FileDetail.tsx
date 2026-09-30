@@ -34,10 +34,6 @@ const tomorrowISO = () => {
   return d.toISOString().slice(0, 10);
 };
 
-// One Application, under its Deal, under its Company. "Same customer,
-// other lenders" is now "same deal, other lenders" — that's the grain a
-// sibling lender submission actually shares (a different deal on the same
-// company is a different requirement, shown from CustomerDetail instead).
 export const FileDetail: FC = () => {
   const { id = '' } = useParams();
   const navigate = useNavigate();
@@ -102,12 +98,10 @@ export const FileDetail: FC = () => {
   const disbursed = disbursedOf(a, disbursedByApp(tranches));
   const mand = MANDATE_ST.find((m) => m.id === deal.mandateStatus) || MANDATE_ST[0];
   const agr = LAGR_ST.find((m) => m.id === (l?.agrStatus || 'pending')) || LAGR_ST[0];
-  // Only offer moves the backend will accept.
   const steps = (NEXT_STEPS[a.status] || []).filter((s) => canTransition(a.status, s.to));
   const snoozed = a.snoozeUntil && a.snoozeUntil >= new Date().toISOString().slice(0, 10);
 
   const patch = (changes: Parameters<typeof updateApp.mutate>[0]['changes']) => updateApp.mutate({ app: a, changes });
-  // Same rule as the backend: admins, or the agent the deal is assigned to.
   const canWork = currentUser?.role === 'ADMIN' || deal.assignedToId === currentUser?.id;
   const move = (to: string) => { if (to !== a.status) changeStatus.mutate({ app: a, to }); };
 
@@ -116,13 +110,11 @@ export const FileDetail: FC = () => {
       <div className="top">
         <div><h1>{deal.companyName} × {lenderName}</h1><div className="subT">{a.productName || '—'}</div></div>
         <div style={{ display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap' }}>
-          {/* Same rule as the backend: admins, or the agent the deal is assigned to. */}
           {canWork && (
             <button
               className="btn gh" style={{ color: 'var(--red)' }} disabled={deleteApp.isPending}
               onClick={() => {
                 if (window.confirm(`Delete the ${lenderName} file for ${deal.companyName}? Use Park or Rejected instead if the lender simply said no.`)) {
-                  // Leave first: this page would otherwise refetch the deleted file.
                   navigate(`/customers/${deal.companyId}`);
                   deleteApp.mutate(a.id);
                 }
@@ -139,7 +131,6 @@ export const FileDetail: FC = () => {
       {lenderMsg && <LenderComposer dealId={deal.id} applicationId={a.id} kind={lenderMsg} onClose={() => setLenderMsg(null)} />}
       <div className="body">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {/* ===== both parties, equal weight ===== */}
           <div className="pairRow">
             <div className="pairCard" onClick={() => navigate(`/customers/${deal.companyId}`)} style={{ cursor: 'pointer' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -186,7 +177,6 @@ export const FileDetail: FC = () => {
             </div>
           </div>
 
-          {/* ===== next step + fields ===== */}
           <div className="panel">
             <div style={{ padding: '14px 17px', display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap' }}>
               <span className="lbl" style={{ marginRight: 2 }}>Next step</span>
@@ -208,9 +198,6 @@ export const FileDetail: FC = () => {
                 ><IconClock /></button>
               </span>
             </div>
-            {/* Text/number fields save on blur (each save is a full PUT); `key`
-                resets them when the server copy changes. Login and decision dates
-                are set by the backend on stage changes, so they're read-only. */}
             <div style={{ padding: '0 17px 15px', display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 9 }}>
               <label style={{ display: 'block' }}>
                 <div className="lbl">Stage</div>
@@ -284,7 +271,6 @@ export const FileDetail: FC = () => {
           </div>
 
           <div className="recGrid" style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: 13, alignItems: 'start' }}>
-            {/* ===== money released ===== */}
             <div className="panel">
               <h3 style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
                 Money released
@@ -304,7 +290,6 @@ export const FileDetail: FC = () => {
               </div>
             </div>
 
-            {/* ===== same deal, other lenders ===== */}
             <div className="panel">
               <h3>Same deal, other lenders · {sibs.length}</h3>
               {sibs.length ? sibs.map((x) => (

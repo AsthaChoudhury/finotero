@@ -6,7 +6,6 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
-// One tranche of money released against a file (V15).
 @Entity
 @Table(name = "disbursements")
 public class Disbursement {

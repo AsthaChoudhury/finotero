@@ -1,12 +1,8 @@
-// Ported verbatim from the HTML prototype's STAGES / PARKED / MANDATE_ST /
-// DOC_STATES / PRODUCTS constants. Do not reorder or re-color these — the
-// colors are used elsewhere (pipeline board, analytics) and must stay in sync.
-
 export interface Stage {
     id: string;
     name: string;
     short: string;
-    c: string; // hex color
+    c: string;
 }
 
 export const STAGES: Stage[] = [
@@ -40,8 +36,8 @@ export const isSettled = (id: string) => id === 'disbursed' || isParked(id);
 
 export interface MandateState {
     id: string;
-    n: string; // full label
-    s: string; // short label
+    n: string;
+    s: string;
     c: string;
     manual?: boolean;
 }
@@ -82,16 +78,12 @@ export const cadenceOf = (c: { cadence?: string }): { days: number; why: string;
 export const MAND_TRIG = ['disbursement', 'sanction'];
 export const MAND_EXCL = ['Non-exclusive', 'Exclusive'];
 
-// guessPhone() — many records carry the number inside the name or remarks.
 export const guessPhone = (c: { name?: string; remarks?: string }): string => {
     const hay = String(c.name || '') + ' ' + String(c.remarks || '');
     const hit = hay.match(/(?:^|[^0-9])((?:\+?91[- ]?)?[6-9]\d{9})(?![0-9])/);
     return hit ? hit[1].replace(/[^0-9]/g, '').slice(-10) : '';
 };
 
-// Trimmed to what's needed for the Customers screen's filter dropdown.
-// The full company-specific product list should come from the backend
-// (products table) rather than being hardcoded once real data exists.
 export const PRODUCTS = [
     'TL', 'WCDL', 'SID', 'PID', 'PID/SID', 'VFS', 'Treds', 'NF',
     'Equity', 'Leasing', 'Export Financing', 'Import Financing', 'Trade', 'LAP',
@@ -103,8 +95,6 @@ export const ENTITY_TYPE_LABELS: Record<string, string> = {
     partnership_firm_llp: 'Partnership Firm/LLP',
 };
 
-// fmtA — ported verbatim from the HTML. Amounts are stored in ₹ Cr already;
-// this only formats the number, it does not convert units.
 export const fmtA = (v: number | null | undefined): string => {
     const n = Number(v);
     if (v == null || (v as unknown as string) === '' || isNaN(n) || n === 0) return '—';

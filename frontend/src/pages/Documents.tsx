@@ -13,9 +13,6 @@ import {
 } from '../lib/queries';
 import { useSetCompanyDocumentStatus } from '../lib/mutations';
 
-// Every company still owing something. Checklist comes from the org's
-// doc_checklist_items (per entity type); records from one org-wide
-// GET /api/v1/company-documents.
 export const Documents: FC = () => {
   const navigate = useNavigate();
   const companiesQ = useCompanies();
@@ -27,8 +24,6 @@ export const Documents: FC = () => {
 
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [chase, setChase] = useState<{ companyId: string; channel: 'whatsapp' | 'email' } | null>(null);
-  // Drive/WhatsApp/email connectors don't exist on the backend yet, so this
-  // is always the static default list.
   const anySrc = defaultSources.some((s) => s.connected);
 
   const rows = useMemo(() => {
@@ -97,7 +92,6 @@ export const Documents: FC = () => {
       {chase && <CustomerComposer companyId={chase.companyId} kind="docs" channel={chase.channel} onClose={() => setChase(null)} />}
       {header}
       <div className="body">
-        {/* ===== head: stat strip + legend + actions ===== */}
         <div className="docSum">
           <div><div className="lbl">Files chasing documents</div><div className="n mono">{rows.length}</div></div>
           <div><div className="lbl">Outstanding</div><div className="n mono" style={{ color: 'var(--amber)' }}>{totOut}</div></div>
@@ -159,7 +153,6 @@ export const Documents: FC = () => {
                       <button className="btn gh" style={{ fontSize: 12, color: 'var(--teal)' }}><IconRefresh />Read new files</button>
                       <button className="btn gh" style={{ fontSize: 12, color: '#1E8E5A' }} onClick={() => setChase({ companyId: c.id, channel: 'whatsapp' })}><IconWhatsapp />Chase on WhatsApp</button>
                       <button className="btn gh" style={{ fontSize: 12 }} onClick={() => setChase({ companyId: c.id, channel: 'email' })}><IconMail />Chase by email</button>
-                      {/* One upsert per document — there's no bulk endpoint. */}
                       <button className="btn gh" style={{ fontSize: 12 }} onClick={() => names.forEach((n) => setStatus(c, n, 'received'))}><IconCheck />Mark all received</button>
                       <span style={{ fontSize: 11, color: 'var(--dim)', marginLeft: 'auto' }}>documents are read automatically · click one to view it or correct its status</span>
                     </div>

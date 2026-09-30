@@ -150,10 +150,8 @@ class DocumentServiceImplIntegrationTest {
                 org.getId(), admin.getId());
         assertThat(lenderItem.scope()).isEqualTo("LENDER");
         assertThat(lenderItem.entityType()).isNull();
-        // GST certificate is asked for before the first login; lender items never are.
         assertThat(customerItem.phase()).isEqualTo("pre");
         assertThat(lenderItem.phase()).isEqualTo("post");
-        // An admin can move it, and a later edit that doesn't mention phase keeps it.
         DocChecklistItemResponse moved = checklistItemService.updateChecklistItem(customerItem.id(),
                 new DocChecklistItemRequest("PRIVATE_LIMITED_COMPANY", "KYC", "GST Certificate", 1, true, true, null, "post"),
                 org.getId(), admin.getId());

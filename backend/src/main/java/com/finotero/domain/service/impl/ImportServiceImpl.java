@@ -144,9 +144,6 @@ public class ImportServiceImpl implements ImportService {
                 .orElseThrow(() -> new ResourceNotFoundException("ImportRow", "id", rowId));
 
         row.setResolutionJson(toJson(request));
-        // A human has now looked at this row and provided input (or an
-        // explicit skip) — treat it as no longer needing review. Commit()
-        // still re-derives the actual values from the resolution.
         if (hasAnyOverride(request)) {
             row.setRowStatus(ImportRowStatus.READY);
         }
@@ -209,7 +206,6 @@ public class ImportServiceImpl implements ImportService {
                 continue;
             }
 
-            // ---- Company ----
             Company company;
             if (companyFixedManually) {
                 company = companyRepository.findByIdAndOrganizationId(resolution.companyId(), orgId)
@@ -232,7 +228,6 @@ public class ImportServiceImpl implements ImportService {
                 }
             }
 
-            // ---- Deal (grouped by company + amount + FI-plan text) ----
             String dealKey = company.getId() + "|" + row.getDealGroupKey();
             Deal deal = dealsByKey.get(dealKey);
             if (deal == null) {
@@ -269,7 +264,6 @@ public class ImportServiceImpl implements ImportService {
                 dealsByKey.put(dealKey, deal);
             }
 
-            // ---- Lender ----
             Lender lender;
             if (resolution != null && resolution.lenderId() != null) {
                 lender = lenderRepository.findByIdAndOrganizationId(resolution.lenderId(), orgId)
@@ -306,7 +300,6 @@ public class ImportServiceImpl implements ImportService {
                 }
             }
 
-            // ---- Product ----
             Product product;
             if (resolution != null && resolution.productId() != null) {
                 product = productRepository.findByIdAndOrganizationId(resolution.productId(), orgId)
@@ -329,13 +322,11 @@ public class ImportServiceImpl implements ImportService {
                 product = null;
             }
 
-            // ---- Status ----
             String statusName = resolution != null && resolution.mappedStatus() != null
                     ? resolution.mappedStatus()
                     : row.getMappedStatus();
             ApplicationStatus status = statusName != null ? ApplicationStatus.valueOf(statusName) : DEFAULT_STATUS;
 
-            // ---- Application ----
             Application app = new Application();
             app.setOrganizationId(orgId);
             app.setDeal(deal);
@@ -379,8 +370,6 @@ public class ImportServiceImpl implements ImportService {
         batch.setStatus(ImportBatchStatus.DISCARDED);
         importBatchRepository.save(batch);
     }
-
-    // ------------------------------------------------------------------
 
     private RowResolver.Context loadContext(UUID orgId) {
         return new RowResolver.Context(

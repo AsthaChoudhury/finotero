@@ -11,7 +11,6 @@ export const Transactions: React.FC = () => {
 
     return (
         <div className="space-y-6">
-            {/* Controls Bar */}
             <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-3">
                     <button className="flex items-center space-x-2 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg shadow-sm hover:bg-slate-50 transition-colors">
@@ -30,7 +29,6 @@ export const Transactions: React.FC = () => {
                 </button>
             </div>
 
-            {/* Transactions Table */}
             <div className="bg-white rounded-xl border border-slate-200/80 shadow-sm overflow-hidden">
                 <table className="w-full text-left border-collapse">
                     <thead>

@@ -10,11 +10,6 @@ import {
   type ApiLender, type ApiMeeting,
 } from './queries';
 
-// The command palette, assistant and CSV export were written against the
-// in-memory model (types/company, types/deal, …) before the API existed.
-// These adapters feed them the live data in that shape, so they don't each
-// need rewriting.
-
 const s = (v: string | null | undefined) => v ?? '';
 
 export const toCompany = (c: ApiCompany): Company => ({
@@ -52,7 +47,6 @@ export const toDisbursement = (d: ApiDisbursement): Disbursement => ({
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-// meetingAt is an instant; the schedule works in the viewer's local day/time.
 export const toMeeting = (m: ApiMeeting): Meeting => {
   const at = new Date(m.meetingAt);
   return {
@@ -62,7 +56,6 @@ export const toMeeting = (m: ApiMeeting): Meeting => {
   };
 };
 
-// Local date + "HH:MM" → ISO instant for MeetingRequest.meetingAt.
 export const meetingAtIso = (date: string, time: string) => new Date(`${date}T${time || '10:00'}`).toISOString();
 
 export const docsByCompanyOf = (docs: ApiCompanyDocument[]) => {
@@ -73,8 +66,6 @@ export const docsByCompanyOf = (docs: ApiCompanyDocument[]) => {
   return out;
 };
 
-// Everything the palette/assistant/export read, live, in the legacy shape.
-// `ready` is false until every list has loaded at least once.
 export const useBook = () => {
   const companiesQ = useCompanies();
   const dealsQ = useDeals();

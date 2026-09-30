@@ -5,6 +5,6 @@ export interface User {
   name: string;
   username: string;
   role: Role;
-  pinHash: string | null; // never rendered — only whether it's set
+  pinHash: string | null;
   mustChange: boolean;
 }

@@ -26,8 +26,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-// Real sign-ins through the endpoint, not @Transactional: the failure count
-// is written in its own transaction, which must commit to be seen.
 @SpringBootTest
 @AutoConfigureMockMvc
 class LoginLockoutTest {
@@ -76,7 +74,6 @@ class LoginLockoutTest {
         }
         login("guess-4").andExpect(status().isUnauthorized());
 
-        // Locked now: the right password is refused without being checked.
         login("right-password").andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.message").value(containsString("Try again in 15 minutes")));
     }
@@ -89,7 +86,6 @@ class LoginLockoutTest {
         login("right-password").andExpect(status().isOk());
         assertThat(userRepository.findById(user.getId()).orElseThrow().getFailedLogins()).isZero();
 
-        // A lock that has run out lets the right password through.
         User u = userRepository.findById(user.getId()).orElseThrow();
         u.setFailedLogins(5);
         u.setLockedUntil(OffsetDateTime.now().minusMinutes(1));

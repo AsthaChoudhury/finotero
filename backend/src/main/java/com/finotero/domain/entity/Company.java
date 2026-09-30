@@ -8,9 +8,6 @@ import java.util.UUID;
 import org.hibernate.annotations.JdbcType;
 import org.hibernate.dialect.PostgreSQLEnumJdbcType;
 
-// The borrowing entity itself — stable across however many deals it raises.
-// e.g. Insolare is one Company with two concurrent Deals (PID mandated
-// through Tap, Leasing not mandated through ORIX).
 @Entity
 @Table(name = "companies")
 public class Company {
@@ -59,7 +56,6 @@ public class Company {
         this.updatedAt = OffsetDateTime.now();
     }
 
-    // Getters and Setters
     public UUID getId() {
         return id;
     }

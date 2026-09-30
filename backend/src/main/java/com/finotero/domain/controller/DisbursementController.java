@@ -15,8 +15,6 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.UUID;
 
-// Tranches of money released against a file. Same visibility as
-// applications: admins see the whole org, agents their assigned deals.
 @RestController
 @RequestMapping("/api/v1")
 public class DisbursementController {

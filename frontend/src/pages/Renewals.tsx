@@ -9,8 +9,6 @@ import { strOrNull, useUpdateDeal } from '../lib/mutations';
 
 const daysUntil = (iso: string) => Math.round((new Date(iso).getTime() - Date.now()) / 86400000);
 
-// Renewal date/status/requirement/remarks live on Deal, not Company — one
-// row per Deal, same grain as the Customers list. Edits are PUTs of the deal.
 export const Renewals: FC = () => {
   const navigate = useNavigate();
   const dealsQ = useDeals();
@@ -73,7 +71,6 @@ export const Renewals: FC = () => {
                           ? <button className="heroLink" style={{ color: 'var(--mut)', fontSize: 12 }} onClick={() => navigate(`/lenders/${encodeURIComponent(existingLenderName)}`)}>{existingLenderName}</button>
                           : <span style={{ color: 'var(--dim)', fontSize: 12 }}>none on file</span>}
                       </td>
-                      {/* Clearing the date removes the deal from this list. */}
                       <td><EditableCell value={d.renewalDate} type="date" onCommit={(v) => patch(d, { renewalDate: strOrNull(v) })} /></td>
                       <td className="mono" style={{ color: days < 0 ? 'var(--red)' : days <= 30 ? 'var(--gold)' : days <= 90 ? '#9C8420' : 'var(--dim)' }}>
                         {days < 0 ? `${-days}d overdue` : `${days}d`}

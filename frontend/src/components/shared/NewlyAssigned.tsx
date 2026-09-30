@@ -6,8 +6,6 @@ import { useAuth } from '../../context/AuthContext';
 const seenKey = (uid: string) => `finotero.seenAssign.${uid}`;
 const readSeen = (uid: string) => { try { return localStorage.getItem(seenKey(uid)) ?? ''; } catch { return ''; } };
 
-// For agents: deals someone else assigned to them since they last dismissed
-// this. "Seen" is per browser — fine for a nudge; nothing depends on it.
 export const NewlyAssigned: FC = () => {
   const navigate = useNavigate();
   const { currentUser } = useAuth();
@@ -23,7 +21,7 @@ export const NewlyAssigned: FC = () => {
 
   const dismiss = () => {
     const now = new Date().toISOString();
-    try { localStorage.setItem(seenKey(uid), now); } catch { /* shows again next load */ }
+    try { localStorage.setItem(seenKey(uid), now); } catch { }
     setSeen(now);
   };
   const n = new Set(fresh.map((d) => d.companyId)).size;

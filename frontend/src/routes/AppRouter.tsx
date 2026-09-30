@@ -22,9 +22,6 @@ import Login from '../pages/Login';
 import ForceChange from '../pages/ForceChange';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 
-// Gates the whole app behind sign-in. Matches the HTML's own three states:
-// no session -> renderLogin(), signed in but mustChange -> renderForceChange(),
-// otherwise the normal shell.
 const Gate: FC = () => {
     const { currentUser, mustChangePassword, isLoading } = useAuth();
     if (isLoading) return <div className="empty" style={{ padding: 40, textAlign: 'center' }}>Loading…</div>;
@@ -33,10 +30,6 @@ const Gate: FC = () => {
     return <AppLayout />;
 };
 
-// NOTE: /customers, /home, /analytics, /leads, /deals, /lenders are rebuilt
-// to match the real HTML. Transactions/Team/Settings (from the earlier
-// generic pass) are not — do not treat them as done. They're intentionally
-// left out of the router here rather than wired in looking finished.
 export const AppRouter: FC = () => {
     return (
         <AuthProvider>

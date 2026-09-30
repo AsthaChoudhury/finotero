@@ -1,11 +1,3 @@
-// Ported verbatim from lev()/fzScore()/searchEntities() — a compact,
-// typo-tolerant token-match scorer (0..1), not a full NLP library. Kept
-// exact rather than approximated since the thresholds elsewhere (0.34,
-// 0.4, 0.55) are tuned against this specific scoring curve.
-//
-// 'cust' entities are now Company-grained (id = companyId) — search text
-// is pooled across the company and all its deals, since referrer/product/
-// remarks live on Deal now, not the company itself.
 import type { Company } from '../types/company';
 import type { Deal, Application } from '../types/deal';
 import type { Lender } from '../types/lender';
@@ -30,8 +22,6 @@ export function lev(a: string, b: string): number {
   return prev[n];
 }
 
-// Score a free-text query against some text — token best-match, typo
-// tolerant, 0..1.
 export function fzScore(q: string, text: string): number {
   q = norm(q); text = norm(text);
   if (!q || !text) return 0;
@@ -64,13 +54,12 @@ const companyText = (c: Company, deals: Deal[]) => [
 
 export interface EntityHit {
   type: 'cust' | 'lender';
-  id: string; // company id, or lender name (lenders still route by name)
+  id: string;
   label: string;
   score: number;
-  n?: number; // lender: file count
+  n?: number;
 }
 
-// Ranks companies + lenders (that have at least one file) against a query.
 export function searchEntities(
   q: string,
   companies: Company[],

@@ -27,12 +27,10 @@ public interface DealRepository extends JpaRepository<Deal, UUID> {
     @Query("SELECT d FROM Deal d WHERE d.company.id = :companyId AND d.organization.id = :orgId AND d.deletedAt IS NULL")
     List<Deal> findAllByCompanyIdAndOrganizationId(@Param("companyId") UUID companyId, @Param("orgId") UUID orgId);
 
-    // Cascade for a deleted company.
     @Modifying
     @Query("UPDATE Deal d SET d.deletedAt = :at WHERE d.company.id = :companyId AND d.deletedAt IS NULL")
     int softDeleteByCompanyId(@Param("companyId") UUID companyId, @Param("at") OffsetDateTime at);
 
-    // An agent's view: deals assigned to them plus the unclaimed pool they can pick from.
     @Query("SELECT d FROM Deal d LEFT JOIN d.assignedTo u WHERE d.organization.id = :orgId AND d.deletedAt IS NULL "
             + "AND (u.id = :userId OR u IS NULL)")
     List<Deal> findAllMineOrUnassigned(@Param("orgId") UUID orgId, @Param("userId") UUID userId);

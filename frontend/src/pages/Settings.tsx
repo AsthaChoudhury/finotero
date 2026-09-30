@@ -47,7 +47,6 @@ export const Settings: FC = () => {
             <WorkspacePanel key={settingsQ.data.updatedAt ?? 'defaults'} settings={settingsQ.data} products={productsQ.data} />
           )}
 
-          {/* ===== your book ===== */}
           <div className="panel">
             <h3>Your book</h3>
             <div style={{ padding: '0 18px 16px' }}>
@@ -92,8 +91,6 @@ export const Settings: FC = () => {
   );
 };
 
-// ---------------------------------------------------------------------------
-
 const AccountPanel: FC<{
   name: string | undefined; isAdmin: boolean;
   changePassword: (current: string, next: string) => Promise<{ ok: true } | { ok: false; error: string }>;
@@ -129,8 +126,6 @@ const AccountPanel: FC<{
   );
 };
 
-// Reminder settings + default product. Keyed on updatedAt by the parent so
-// the form resets when the saved copy changes.
 const WorkspacePanel: FC<{ settings: ApiSettings; products: ApiProduct[] }> = ({ settings, products }) => {
   const [pushDays, setPushDays] = useState(String(settings.remPushDays));
   const [win, setWin] = useState(settings.remDefaultWin);
@@ -257,8 +252,6 @@ const LendersPanel: FC = () => {
   );
 };
 
-// The document checklists: one per customer entity type, plus the lender
-// empanelment list. Items are soft-deleted, so tracked documents keep history.
 const ChecklistPanel: FC = () => {
   const itemsQ = useChecklistItems();
   const [editing, setEditing] = useState(false);

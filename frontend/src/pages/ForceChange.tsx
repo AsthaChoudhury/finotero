@@ -1,9 +1,6 @@
 import { useState, type FC } from 'react';
 import { useAuth } from '../context/AuthContext';
 
-// Matches renderForceChange() — shown once, right after a first sign-in
-// with a temporary password the admin set. POST /api/auth/change-password
-// requires the current (temporary) password as well as the new one.
 export const ForceChange: FC = () => {
   const { changePassword, logout } = useAuth();
   const [current, setCurrent] = useState('');

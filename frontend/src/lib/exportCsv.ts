@@ -1,10 +1,3 @@
-// Ported from exportCsv() in the HTML — same columns, same CSV-with-BOM
-// approach (not a real .xlsx; Excel opens a BOM'd CSV fine, which is all
-// the original ever did despite the button saying "Export Excel").
-//
-// Grain is now one row per Application, with Company (identity) and Deal
-// (requirement/mandate) columns repeated per row — documents are company-
-// level (they don't repeat per deal), everything else is deal-level.
 import type { Company } from '../types/company';
 import type { Deal, Application, Disbursement } from '../types/deal';
 import type { Lender } from '../types/lender';
@@ -22,7 +15,6 @@ const HEAD = [
   'Documents received', 'Documents required', 'Documents queried', 'Drive folder',
 ];
 
-// Columns that get written as bare numbers, not quoted strings.
 const NUM_COLS = new Set([2, 11, 12, 13, 14, 18, 26, 28, 29, 30]);
 
 const ageOf = (a: Application, d?: Deal): number | '' => {
@@ -98,7 +90,6 @@ export function exportBookCsv(
     ]);
   });
 
-  // Deals with no lender file yet would otherwise vanish from the export.
   deals.filter((d) => !applications.some((a) => a.dealId === d.id) && (!q || !shownDeals.size || shownDeals.has(d.id))).forEach((d) => {
     const c = dealCompany(d);
     if (!c) return;

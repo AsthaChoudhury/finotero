@@ -60,7 +60,6 @@ public class CompanyController {
         return ResponseEntity.ok(ApiResponse.success(company, "Company updated successfully"));
     }
 
-    // Deletes the customer with all their deals and files — admin only.
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Void>> deleteCompany(

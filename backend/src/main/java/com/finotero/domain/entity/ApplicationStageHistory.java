@@ -44,7 +44,6 @@ public class ApplicationStageHistory {
         this.changedAt = OffsetDateTime.now();
     }
 
-    // Getters and Setters
     public UUID getId() {
         return id;
     }

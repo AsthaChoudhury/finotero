@@ -7,9 +7,6 @@ import org.springframework.context.annotation.Configuration;
 import java.time.Clock;
 import java.time.ZoneId;
 
-// "Today" for business dates (login date, outcome date) is the team's
-// calendar day, not the server's: on a UTC host, a file moved before 05:30
-// IST would otherwise be stamped with yesterday's date.
 @Configuration
 public class ClockConfig {
 

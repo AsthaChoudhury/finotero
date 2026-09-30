@@ -13,10 +13,6 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.UUID;
 
-// Same stance as CompanyDocumentController: collecting lender-side
-// paperwork is operational, not commission-affecting, so it's open to any
-// authenticated org user (unlike LenderController's agreement/payout
-// writes, which stay admin-only).
 @RestController
 @RequestMapping("/api/v1/lenders/{lenderId}/documents")
 public class LenderDocumentController {

@@ -1,14 +1,12 @@
 import type { FC, ReactNode } from 'react';
 
 interface PanelProps {
-    title?: ReactNode;   // right-aligned extras go in `headerExtra`
+    title?: ReactNode;
     headerExtra?: ReactNode;
-    className?: string;  // e.g. 'newPanel'
+    className?: string;
     children: ReactNode;
 }
 
-// Matches the '<div class="panel">...<h3>...' pattern repeated throughout
-// vHome/vLenders/vProd in the HTML.
 export const Panel: FC<PanelProps> = ({ title, headerExtra, className, children }) => (
     <div className={`panel${className ? ' ' + className : ''}`}>
         {title && (

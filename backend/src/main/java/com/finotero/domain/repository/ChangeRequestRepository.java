@@ -12,9 +12,6 @@ import org.springframework.stereotype.Repository;
 import com.finotero.domain.entity.LeadChangeRequest;
 import com.finotero.domain.enums.ChangeRequestStatus;
 
-// LeadChangeRequest has no organization_id of its own — every scoping
-// query here joins through lead.organization.id instead, same as
-// CompanyDocument/LenderDocument join through their parent.
 @Repository
 public interface ChangeRequestRepository extends JpaRepository<LeadChangeRequest, UUID> {
 

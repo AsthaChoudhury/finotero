@@ -15,7 +15,6 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.UUID;
 
-// Saved credit-report reads from the Analytics page.
 @RestController
 @RequestMapping("/api/v1/credit-analyses")
 public class CreditAnalysisController {

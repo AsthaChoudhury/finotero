@@ -40,7 +40,6 @@ public class WorkspaceSetting {
         this.updatedAt = OffsetDateTime.now();
     }
 
-    // Getters and Setters
     public UUID getOrganizationId() {
         return organizationId;
     }

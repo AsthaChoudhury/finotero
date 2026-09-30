@@ -24,7 +24,6 @@ public interface ApplicationRepository extends JpaRepository<Application, UUID>,
                         ApplicationStatus status,
                         Pageable pageable);
 
-        // Agent visibility: only applications on deals assigned to them.
         @Query("SELECT a FROM Application a WHERE a.organizationId = :orgId AND a.deal.assignedTo.id = :userId AND a.deletedAt IS NULL")
         Page<Application> findAllByOrganizationIdAndAssignedUserAndDeletedAtIsNull(@Param("orgId") UUID organizationId,
                         @Param("userId") UUID userId, Pageable pageable);
@@ -38,8 +37,6 @@ public interface ApplicationRepository extends JpaRepository<Application, UUID>,
         boolean existsActiveApplication(@Param("dealId") UUID dealId, @Param("lenderId") UUID lenderId,
                         @Param("productId") UUID productId, @Param("orgId") UUID organizationId);
 
-        // Cascades for a deleted deal / company. Tranches need no update:
-        // every disbursement query already excludes deleted applications.
         @Modifying
         @Query("UPDATE Application a SET a.deletedAt = :at WHERE a.deal.id = :dealId AND a.deletedAt IS NULL")
         int softDeleteByDealId(@Param("dealId") UUID dealId, @Param("at") OffsetDateTime at);

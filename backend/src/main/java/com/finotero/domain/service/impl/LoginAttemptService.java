@@ -10,11 +10,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 
-// Stops password guessing on an account: after MAX_FAILURES wrong passwords
-// in a row it is locked for LOCK_FOR. While locked the password isn't even
-// checked, so a guess can't be confirmed. Each further failure once the lock
-// ends locks it again straight away, until a correct sign-in (or an admin
-// password reset) clears the count.
 @Service
 public class LoginAttemptService {
 
@@ -41,8 +36,6 @@ public class LoginAttemptService {
         });
     }
 
-    // Its own transaction: the sign-in that called this is about to fail and
-    // roll back, and the count must survive that.
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void recordFailure(String email) {
         userRepository.findByEmail(email).ifPresent(u -> {

@@ -17,8 +17,6 @@ export const Products: FC = () => {
   const disbByApp = useMemo(() => disbursedByApp(disbQ.data), [disbQ.data]);
   const apps = appsQ.data ?? [];
 
-  // One row per product on the master list, aggregated from applications.
-  // Inactive products only show up if files were logged against them.
   const list = useMemo<ProductRow[]>(() => {
     const byProduct = new Map<string, ApiApplication[]>();
     (appsQ.data ?? []).forEach((a) => {

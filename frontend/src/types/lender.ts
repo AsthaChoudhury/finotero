@@ -1,6 +1,3 @@
-// Matches the Lender master record implied by vLenders()/vLRec(), plus the
-// LAGR_ST constant (empanelment-agreement status), ported verbatim.
-
 export interface AgreementStatus { id: string; n: string; s: string; c: string; manual?: boolean }
 
 export const LAGR_ST: AgreementStatus[] = [
@@ -19,18 +16,12 @@ export interface Lender {
   name: string;
   spoc: string;
   email: string;
-  agrStatus: string; // one of LAGR_ST ids — matches the backend's
-  // lenders.agreement_status exactly (V10__lender_agreement_status_vocab.sql
-  // moved it off its old DRAFT/SENT/APPROVED/LIVE/EXPIRED vocabulary onto
-  // these same ids). No LenderController exists yet, so nothing reads or
-  // writes this from a real API yet either way.
+  agrStatus: string;
   agrDate: string | null;
   agrValidityM: number | null;
   payoutPct: number | null;
 }
 
-// Computed leaderboard row — one per lender, derived from applications
-// (matches the aggregation vLenders() does over S.apps by lender name).
 export interface LenderStats {
   lender: string;
   n: number; logged: number; sanc: number; disb: number;

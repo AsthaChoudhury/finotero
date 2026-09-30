@@ -42,8 +42,6 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// V15 tables and columns, written for real against Postgres: disbursements,
-// optional deal/lender on meetings, reminder settings, JSONB analyses.
 @SpringBootTest
 @Transactional
 class ScheduleMoneySettingsIntegrationTest {
@@ -132,7 +130,6 @@ class ScheduleMoneySettingsIntegrationTest {
         assertThat(d.reference()).isEqualTo("UTR123");
         assertThat(disbursementService.getDisbursements(orgId, admin.getId(), true)).hasSize(1);
 
-        // The agent isn't assigned to this deal: sees nothing, can't add.
         assertThat(disbursementService.getDisbursements(orgId, agent.getId(), false)).isEmpty();
         assertThatThrownBy(() -> disbursementService.addDisbursement(app.id(),
                 new DisbursementRequest(LocalDate.now(), BigDecimal.ONE, null), orgId, agent.getId(), false))
@@ -203,13 +200,11 @@ class ScheduleMoneySettingsIntegrationTest {
         assertThat(read.insights().get(0).get("t").asText()).isEqualTo("bad");
         assertThat(read.companyId()).isEqualTo(deal.getCompany().getId());
 
-        // Another agent neither sees it nor can file one on a deal they don't hold; the admin sees everything.
         assertThat(analysisService.getAnalyses(orgId, other.getId(), false)).isEmpty();
         assertThat(analysisService.getAnalyses(orgId, admin.getId(), true)).hasSize(1);
         assertThatThrownBy(() -> analysisService.createAnalysis(req, orgId, other.getId(), false))
                 .isInstanceOf(AccessDeniedException.class);
 
-        // Whoever made it (or an admin) can revise it in place.
         CreditAnalysisResponse revised = analysisService.updateAnalysis(saved.id(), new CreditAnalysisRequest("Acme FY26",
                 deal.getId(), objectMapper.readTree("{\"revenue\": 50}"), null, null, 0, 0), orgId, agent.getId(), false);
         assertThat(revised.id()).isEqualTo(saved.id());
@@ -231,7 +226,7 @@ class ScheduleMoneySettingsIntegrationTest {
 
         companyService.softDeleteCompany(deal.getCompany().getId(), orgId, admin.getId());
         em.flush();
-        em.clear(); // bulk updates bypass the persistence context
+        em.clear();
 
         assertThat(dealService.getAllDeals(orgId, admin.getId(), true)).isEmpty();
         assertThat(applicationService.getApplications(orgId, null, org.springframework.data.domain.Pageable.unpaged(),

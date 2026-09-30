@@ -15,7 +15,6 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.UUID;
 
-// The log of messages drafted in the app and opened in WhatsApp / mail.
 @RestController
 @RequestMapping("/api/v1/communications")
 public class CommunicationController {

@@ -1,9 +1,5 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
 
-// Single axios instance for every backend call. Attaches the access token,
-// and on an auth failure tries one refresh (the backend rotates the refresh
-// token) before retrying the request once.
-
 const ACCESS_KEY = 'finotero_token';
 const REFRESH_KEY = 'finotero_refresh_token';
 
@@ -24,10 +20,9 @@ function safeGet(k: string): string | null {
   try { return localStorage.getItem(k); } catch { return null; }
 }
 function safeSet(k: string, v: string | null) {
-  try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* storage blocked */ }
+  try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { }
 }
 
-// AuthContext subscribes so a dead session (refresh failed) signs the user out.
 const authFailureListeners = new Set<() => void>();
 export const onAuthFailure = (cb: () => void) => {
   authFailureListeners.add(cb);
@@ -42,7 +37,6 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Most controllers wrap payloads in ApiResponse<T> { success, message, data }.
 export interface ApiEnvelope<T> { success: boolean; message: string; data: T; timestamp: string }
 export const unwrap = <T,>(body: ApiEnvelope<T>): T => body.data;
 
@@ -51,7 +45,6 @@ let refreshing: Promise<string> | null = null;
 const refreshAccessToken = async (): Promise<string> => {
   const rt = tokens.refresh();
   if (!rt) throw new Error('No refresh token');
-  // Bare axios, not `api`, so this call can't recurse into the interceptor.
   const res = await axios.post<ApiEnvelope<{ token: string; refreshToken: string | null }>>(
     '/api/auth/refresh', { refreshToken: rt },
   );
@@ -65,8 +58,6 @@ const NO_REFRESH = ['/api/auth/login', '/api/auth/refresh', '/api/auth/logout'];
 api.interceptors.response.use(undefined, async (error: AxiosError) => {
   const original = error.config as (InternalAxiosRequestConfig & { _retried?: boolean }) | undefined;
   const status = error.response?.status;
-  // The backend answers a missing/expired token with 401 (SecurityConfig's
-  // entry point); a 403 is a real permission refusal and isn't retried.
   if (!original || original._retried || status !== 401
       || NO_REFRESH.some((p) => original.url?.startsWith(p)) || !tokens.refresh()) {
     throw error;
@@ -84,7 +75,6 @@ api.interceptors.response.use(undefined, async (error: AxiosError) => {
   }
 });
 
-// Human-readable message from a backend error (ApiResponse.message) or a network failure.
 export const errorMessage = (err: unknown, fallback = 'Something went wrong.'): string => {
   if (axios.isAxiosError(err)) {
     const msg = (err.response?.data as { message?: string } | undefined)?.message;

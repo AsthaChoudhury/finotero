@@ -22,10 +22,6 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Real writes against live Postgres, not just schema validation — this is
-// exactly the class of bug (native-enum write paths, column shape
-// mismatches) that only surfaces on an actual INSERT, per this session's
-// earlier findings.
 @SpringBootTest
 @Transactional
 class LenderProductServiceImplIntegrationTest {

@@ -27,7 +27,6 @@ public class WorkspaceSettingsServiceImpl implements WorkspaceSettingsService {
         this.productRepository = productRepository;
     }
 
-    // No row yet means the defaults; it's only written on the first save.
     @Override
     @Transactional(readOnly = true)
     public WorkspaceSettingsResponse getSettings(UUID orgId) {
@@ -48,7 +47,6 @@ public class WorkspaceSettingsServiceImpl implements WorkspaceSettingsService {
             productRepository.findByIdAndOrganizationId(request.defaultProductId(), orgId)
                     .orElseThrow(() -> new ResourceNotFoundException("Product", "id", request.defaultProductId()));
         }
-        // default_product is a TEXT column (see V5); it holds the product id.
         s.setDefaultProduct(request.defaultProductId() == null ? null : request.defaultProductId().toString());
         s.setRemPushDays(request.remPushDays());
         s.setRemDefaultWin(request.remDefaultWin());
@@ -60,7 +58,6 @@ public class WorkspaceSettingsServiceImpl implements WorkspaceSettingsService {
         try {
             product = s.getDefaultProduct() == null ? null : UUID.fromString(s.getDefaultProduct());
         } catch (IllegalArgumentException legacyCode) {
-            // An old free-text product code — treat as unset.
         }
         return new WorkspaceSettingsResponse(product, s.getRemPushDays(), s.getRemDefaultWin(), s.getUpdatedAt());
     }

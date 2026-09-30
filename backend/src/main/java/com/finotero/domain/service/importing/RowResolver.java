@@ -13,12 +13,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
-// Matches one ParsedRow against the org's existing companies/lenders/
-// products/users. Doesn't touch the database or create anything — that's
-// ImportServiceImpl's job at preview (persist the staged row) and commit
-// (create real records) time. Kept separate so the matching heuristics can
-// be tuned without touching persistence code, which is the point of the
-// "run it, see what breaks, fix mapping, re-run" loop.
 public final class RowResolver {
 
     private RowResolver() {
@@ -68,8 +62,6 @@ public final class RowResolver {
                     .filter(p -> p.getName().equalsIgnoreCase(row.productRaw.trim())
                             || p.getCode().equalsIgnoreCase(row.productRaw.trim()))
                     .findFirst().orElse(null);
-            // Not found isn't flagged — a new product code is low-risk and
-            // gets auto-created at commit.
         }
 
         ApplicationStatus mappedStatus = null;
@@ -136,11 +128,6 @@ public final class RowResolver {
             return null;
         }
 
-        // No match at all — same treatment as a new company or product: not
-        // ambiguous, just new. Auto-created at commit without flagging the
-        // row, so a cold-start import (no lenders known yet) doesn't turn
-        // nearly every row into NEEDS_REVIEW. The real ambiguity this
-        // resolver flags is a *variant* of a lender we already know about.
         return null;
     }
 

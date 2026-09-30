@@ -10,7 +10,6 @@ public interface CompanyDocumentService {
 
     List<CompanyDocumentResponse> getDocumentsForCompany(UUID companyId, UUID orgId);
 
-    // Every company's document records in the org (companies not soft-deleted).
     List<CompanyDocumentResponse> getDocumentsForOrganization(UUID orgId);
 
     CompanyDocumentResponse upsertDocument(UUID companyId, UUID checklistItemId, CompanyDocumentRequest request,

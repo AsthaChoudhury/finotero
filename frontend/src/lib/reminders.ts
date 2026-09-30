@@ -6,9 +6,6 @@ import {
   type ApiLender,
 } from './queries';
 
-// Port of the original remList(): everything that needs doing, derived from
-// the book itself — nothing here is stored as a "reminder".
-
 const DAY = 86400000;
 const isoDay = (d: Date) => {
   const p = (n: number) => String(n).padStart(2, '0');
@@ -38,13 +35,11 @@ export const buildReminders = (input: {
   const awake = (a: ApiApplication) => !a.snoozeUntil || a.snoozeUntil <= today;
   const who = (a: ApiApplication) => `${a.companyName} × ${a.lenderName || 'no lender'}`;
 
-  // Follow-ups the team set on a file.
   live.filter((a) => a.nextActionDate && awake(a)).forEach((a) => push({
     kind: 'followup', id: `f${a.id}`, due: a.nextActionDate, cid: a.companyId, appId: a.id,
     title: a.nextAction || 'Follow up', sub: who(a),
   }));
 
-  // Status updates, only for deals given a cadence.
   deals.forEach((d) => {
     const cd = cadenceOf({ cadence: d.cadence ?? undefined }); if (!cd.days) return;
     const c = company.get(d.companyId); if (!c) return;
@@ -60,7 +55,6 @@ export const buildReminders = (input: {
     });
   });
 
-  // Customers with something live who still owe 3+ documents.
   companies.forEach((c) => {
     if (!live.some((a) => a.companyId === c.id)) return;
     const su = docProgress(c.entityType, checklist, companyDocs.filter((d) => d.companyId === c.id), apps.filter((a) => a.companyId === c.id));
@@ -77,7 +71,6 @@ export const buildReminders = (input: {
     title: m.title, sub: (m.note || '').slice(0, 80),
   }));
 
-  // Renewals within 90 days, mandates expiring within 30.
   deals.forEach((d) => {
     const c = company.get(d.companyId); if (!c) return;
     if (d.renewalDate && days(today, d.renewalDate) <= 90) {
@@ -98,7 +91,6 @@ export const buildReminders = (input: {
     }
   });
 
-  // Lender empanelment lapsing within 30 days.
   lenders.filter((l) => l.agrDate && l.agrValidityM).forEach((l) => {
     const ends = addMonths(l.agrDate!, l.agrValidityM!);
     if (days(today, ends) > 30) return;
@@ -108,8 +100,6 @@ export const buildReminders = (input: {
     });
   });
 
-  // Files gone quiet: no movement for a week and no next step set (the same
-  // "stuck" rule as Home).
   live.filter((a) => {
     const ref = a.stageAt || a.loginDate;
     return ref && days(ref, today) > 7 && !a.nextActionDate && awake(a);

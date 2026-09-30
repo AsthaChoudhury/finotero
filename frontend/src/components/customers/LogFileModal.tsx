@@ -4,26 +4,19 @@ import { showToast } from '../shared/Toast';
 import type { ApiApplication, ApiDeal, ApiLender, ApiProduct } from '../../lib/queries';
 import { numOrNull, useCreateLender, useLogFiles } from '../../lib/mutations';
 
-// ApplicationRepository.existsActiveApplication: every status except these
-// blocks a second file for the same lender + product. Hold still counts.
 const CLOSED = ['rejected', 'custrej', 'disbursed'];
 
 interface Props {
   deal: ApiDeal;
   companyName: string;
-  applications: ApiApplication[]; // this deal's files
+  applications: ApiApplication[];
   lenders: ApiLender[];
   products: ApiProduct[];
   isAdmin: boolean;
   onClose: () => void;
 }
 
-// Matches the original logHtml(): pick a product, an amount per file and one
-// or more lenders, and one file opens per lender. Lenders that already have a
-// live file for the chosen product are shown but can't be picked — the
-// backend would refuse the duplicate.
 export const LogFileModal: FC<Props> = ({ deal, companyName, applications, lenders: listed, products, isAdmin, onClose }) => {
-  // Lenders typed in here, until the lender list refetches with them.
   const [added, setAdded] = useState<ApiLender[]>([]);
   const lenders = useMemo(() => [...listed, ...added.filter((a) => !listed.some((l) => l.id === a.id))], [listed, added]);
   const activeProducts = products.filter((p) => p.isActive !== false);
@@ -47,7 +40,6 @@ export const LogFileModal: FC<Props> = ({ deal, companyName, applications, lende
 
   const typed = filter.trim();
   const typedIsNew = !!typed && !lenders.some((l) => l.name.toLowerCase() === typed.toLowerCase());
-  // A product change can make an already-picked lender a duplicate.
   const pickable = picked.filter((id) => !liveFor.has(id));
 
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));

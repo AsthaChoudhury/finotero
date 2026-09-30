@@ -37,14 +37,6 @@ interface AssistantPanelProps {
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
 
-// Matches assistHtml()/assistRun()/parseInstruction()/execIntent() — the
-// chat-style panel now runs the real instruction parser for everything,
-// not just scheduling. Genuinely actionable intents (status/pending/ask
-// answers, navigation, export) run for real; anything needing a write to
-// shared state that doesn't exist yet (stage, cadence, snooze, note,
-// mandate, log, newcust, message) gets an honest answer plus a link to
-// where it can be done by hand today — see runIntent() in
-// lib/assistantIntents.ts.
 export const AssistantPanel: FC<AssistantPanelProps> = ({
   open, onClose, companies, deals, applications, lenders, disbursements, meetings, docsByCompany, onAddMeeting, onDeleteMeeting, onEditMeeting,
 }) => {
@@ -84,7 +76,6 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
     const p = parseInstruction(t, companies, deals, applications, lenders);
 
     if (p.kind === 'schedule') {
-      // Missing who or when: open the form with what was understood.
       if (!p.who || p.who.type !== 'cust' || !p.when) {
         say('Opening the schedule form with what I understood — fill in the rest there.');
         const lenderId = p.who?.type === 'lender' ? lenders.find((l) => l.name === p.who!.id)?.id : undefined;
@@ -100,8 +91,6 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
       return;
     }
 
-    // Messages: the same composer as the customer page — WhatsApp or mail
-    // opens with the draft ready.
     if (p.kind === 'message') {
       if (p.who?.type !== 'cust') { say('Which customer? e.g. <b>whatsapp Acme Corp docs</b>.'); return; }
       const cid = p.who.id;
@@ -110,7 +99,6 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
       return;
     }
 
-    // "mark Acme HDFC sanctioned": moves the one live file it can pin down.
     if (p.kind === 'stage') {
       if (p.who?.type !== 'cust') { say(`Whose file goes to <b>${esc(p.stName)}</b>? e.g. <b>mark Acme Corp HDFC sanctioned</b>.`); return; }
       const cid = p.who.id;
@@ -132,7 +120,6 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
       return;
     }
 
-    // "documents pending for Acme": the workspace checklist, before/after Login aware.
     if (p.kind === 'pending') {
       const c = p.who?.type === 'cust' ? companiesQ.data?.find((x) => x.id === p.who!.id) : undefined;
       if (!c) { say('Which customer? e.g. <b>documents pending for Acme Corp</b>.'); return; }
@@ -145,7 +132,6 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
       return;
     }
 
-    // "note Acme: promoter travelling till Monday" — dated line in the deal's remarks.
     if (p.kind === 'note') {
       if (p.who?.type !== 'cust') { say('Note for which customer? e.g. <b>note Acme Corp: promoter travelling</b>.'); return; }
       if (!p.text.trim()) { say('What should the note say?'); return; }

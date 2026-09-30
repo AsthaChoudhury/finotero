@@ -14,15 +14,9 @@ public interface AuthService {
 
     UserProfileResponse getCurrentUserProfile(UserPrincipal currentUser);
 
-    // Validates the refresh token, rotates it (old session revoked, new one
-    // issued), and returns a fresh access token alongside it.
     AuthResponse refresh(RefreshTokenRequest request);
 
-    // Revokes the session backing this refresh token. Silently no-ops on an
-    // unknown/already-revoked token rather than reporting which is true.
     void logout(RefreshTokenRequest request);
 
-    // Verifies currentPassword, sets the new one, clears mustChangePassword,
-    // and revokes every other session for this user.
     void changePassword(UserPrincipal currentUser, ChangePasswordRequest request);
 }

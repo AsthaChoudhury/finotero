@@ -1,8 +1,5 @@
 import { useEffect, useState, type FC } from 'react';
 
-// Deliberately minimal: a module-level listener list rather than context,
-// so any page can call showToast() without being wrapped in a provider.
-// Matches the HTML's toast() — a single message, auto-dismisses.
 type Listener = (msg: string | null) => void;
 let listener: Listener | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;

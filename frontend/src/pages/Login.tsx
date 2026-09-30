@@ -1,9 +1,6 @@
 import { useState, type FC } from 'react';
 import { useAuth } from '../context/AuthContext';
 
-// Matches renderLogin() — a plain email + password form, now backed by
-// POST /api/auth/login. The old DEMO_LOGIN account picker is gone: it listed
-// every person in the office on an unauthenticated screen.
 export const Login: FC = () => {
   const { login } = useAuth();
   const [email, setEmail] = useState('');

@@ -22,13 +22,6 @@ interface CommandPaletteProps {
   lenders: Lender[];
 }
 
-// Matches cmdHtml()/updCmd() — real-time search over companies/lenders,
-// with a fuzzy fallback when nothing matches on exact words.
-// NOTE: the HTML's version also offers inline actions from the result list
-// itself (move a file's stage, "log to more lenders" picker). Those need
-// write access to shared application/company state that doesn't exist yet
-// (each page still holds its own local copy) — deferred until there's one
-// real data layer to write back to. This pass covers search-and-navigate.
 export const CommandPalette: FC<CommandPaletteProps> = ({ open, onClose, companies, deals, applications, lenders }) => {
   const navigate = useNavigate();
   const [q, setQ] = useState('');

@@ -13,11 +13,6 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-// Header-driven .xlsx parsing: find the header row (scanning the first few
-// rows, since sheets sometimes have a title/banner row first), map columns
-// to logical fields via HeaderSynonyms, then read every following row. Any
-// column we don't recognize is still kept in ParsedRow.rawByHeader so
-// nothing from the source sheet is silently dropped.
 public class ExcelWorkbookParser {
 
     private static final int MAX_HEADER_SCAN_ROWS = 5;
@@ -38,9 +33,6 @@ public class ExcelWorkbookParser {
                 }
                 results.add(parseSheet(sheet, requested));
             }
-            // None of the expected tabs (the original book's names): read every
-            // sheet that has a recognizable header row instead, so any
-            // workbook with the usual columns imports.
             if (results.stream().noneMatch(SheetResult::found)) {
                 results.clear();
                 for (int i = 0; i < workbook.getNumberOfSheets(); i++) {
@@ -84,9 +76,6 @@ public class ExcelWorkbookParser {
         return new SheetResult(sheetName, true, headerRowIndex, rows);
     }
 
-    // Scores each of the first few rows by how many logical fields it maps
-    // to, and picks the best one — handles a title/banner row above the
-    // real header without needing to hardcode a row index.
     private int findBestHeaderRow(Sheet sheet) {
         int bestRow = -1;
         int bestScore = 0;
@@ -102,7 +91,6 @@ public class ExcelWorkbookParser {
                 bestRow = r;
             }
         }
-        // Require at least a company-name column to trust this as a header row.
         if (bestRow >= 0 && !HeaderSynonyms.mapHeaders(sheet.getRow(bestRow)).containsKey(ImportField.COMPANY_NAME)) {
             return -1;
         }
@@ -122,7 +110,7 @@ public class ExcelWorkbookParser {
             String sheetName, int rowIndex) {
         ParsedRow parsed = new ParsedRow();
         parsed.sheetName = sheetName;
-        parsed.rowNumber = rowIndex + 1; // 1-based, matches what a human sees in Excel
+        parsed.rowNumber = rowIndex + 1;
 
         for (int col = headerRow.getFirstCellNum(); col < headerRow.getLastCellNum(); col++) {
             String header = text(headerRow.getCell(col));
@@ -188,9 +176,6 @@ public class ExcelWorkbookParser {
         return FORMATTER.formatCellValue(cell).trim();
     }
 
-    // Sheet AMT/Amount cells are assumed numeric but the source notes flag
-    // free-text values like "1-2cr" as a real possibility — falls back to
-    // the first number found in the cell text rather than failing the row.
     private BigDecimal parseAmount(Cell cell) {
         if (cell == null) {
             return null;

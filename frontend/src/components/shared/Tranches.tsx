@@ -5,18 +5,16 @@ import { showToast } from './Toast';
 import type { ApiApplication, ApiDisbursement } from '../../lib/queries';
 import { numOrNull, useAddDisbursement, useDeleteDisbursement } from '../../lib/mutations';
 
-// Must match DisbursementServiceImpl.DISBURSABLE.
 const DISBURSABLE = ['sanction', 'ts', 'disbpend', 'disbursed'];
 const today = () => new Date().toISOString().slice(0, 10);
 
 interface Props {
   app: Pick<ApiApplication, 'id' | 'status' | 'sanctionedAmount'>;
-  tranches: ApiDisbursement[]; // this file's, any order
-  compact?: boolean; // one-line rows for the CustomerDetail expander
-  emptyText?: string; // '' hides the empty line
+  tranches: ApiDisbursement[];
+  compact?: boolean;
+  emptyText?: string;
 }
 
-// The tranches released on one file: list, add, remove.
 export const Tranches: FC<Props> = ({ app, tranches, compact, emptyText = 'Nothing released yet on this file.' }) => {
   const [adding, setAdding] = useState(false);
   const [date, setDate] = useState(today());

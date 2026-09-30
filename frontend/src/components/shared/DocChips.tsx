@@ -4,17 +4,12 @@ import { type DocRecord, emptyDocRecord } from '../../types/documents';
 import { IconCheck, IconX, IconDownload, IconFile } from '../icons/icon';
 
 interface DocChipsProps {
-  need: string[]; // flat checklist for this scope (LENDER_DOCS for a lender)
-  records: Record<string, DocRecord>; // keyed by doc name
+  need: string[];
+  records: Record<string, DocRecord>;
   driveLink?: string;
   onSetStatus: (name: string, status: string) => void;
 }
 
-// Matches docChips() — one chip per required document, with tick/cross/
-// download actions. Categorized (entity-type) rendering isn't built yet —
-// this takes a flat `need` list, which already covers the lender side
-// (LENDER_DOCS) and will cover the customer side once entityChecklist()
-// is ported.
 export const DocChips: FC<DocChipsProps> = ({ need, records, driveLink, onSetStatus }) => {
   const inHandCount = need.filter((n) => ['received', 'sent'].includes((records[n] || emptyDocRecord()).st)).length;
 

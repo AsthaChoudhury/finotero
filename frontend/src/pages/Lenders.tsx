@@ -34,9 +34,6 @@ export const Lenders: FC = () => {
   const disbQ = useDisbursements();
   const updateLender = useUpdateLender();
 
-  // Matches vLenders()'s aggregation over applications, keyed by lender id
-  // now rather than name. Every lender on the master list gets a row, even
-  // with no files yet, sorted by value logged.
   const rows = useMemo<LenderRow[]>(() => {
     const disbByApp = disbursedByApp(disbQ.data);
     const byId = new Map<string, LenderRow>();
@@ -133,7 +130,6 @@ export const Lenders: FC = () => {
                         </button>
                       </td>
                       <td>
-                        {/* Editing a lender is admin-only on the backend. */}
                         {isAdmin
                           ? <StatusSelect status={rec.agrStatus || 'pending'} list={LAGR_ST} compact onChange={(v) => updateLender.mutate({ lender: rec, changes: { agrStatus: v } })} />
                           : <span style={{ fontSize: 12, color: (LAGR_ST.find((s) => s.id === (rec.agrStatus || 'pending')) || LAGR_ST[0]).c }}>{(LAGR_ST.find((s) => s.id === (rec.agrStatus || 'pending')) || LAGR_ST[0]).s}</span>}

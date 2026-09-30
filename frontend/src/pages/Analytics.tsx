@@ -20,7 +20,7 @@ interface Analysis {
   id: string;
   name: string;
   customerId: string | null;
-  at: string; // ISO
+  at: string;
   d: ParsedReport;
   c: Computed;
   ins: Insight[];
@@ -38,7 +38,6 @@ const num = (v: number | null | undefined, suf?: string) =>
   v === null || v === undefined || isNaN(Number(v)) ? '—' : fmtCr(Number(v)) + (suf || '');
 
 const CreditReads: FC = () => {
-  // Reads are parsed and scored here, then saved to /api/v1/credit-analyses.
   const analysesQ = useCreditAnalyses();
   const dealsQ = useDeals();
   const productsQ = useProducts();
@@ -50,7 +49,6 @@ const CreditReads: FC = () => {
   const [name, setName] = useState('');
   const [dealId, setDealId] = useState('');
 
-  // A read is filed against a deal; the picker shows its customer and product.
   const dealOptions = useMemo(() => (dealsQ.data ?? []).map((d) => ({
     id: d.id, label: [d.companyName, productsQ.data?.find((p) => p.id === d.productId)?.name].filter(Boolean).join(' · '),
   })).sort((a, b) => a.label.localeCompare(b.label)), [dealsQ.data, productsQ.data]);

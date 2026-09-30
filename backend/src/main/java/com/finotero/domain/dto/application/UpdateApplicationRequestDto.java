@@ -5,7 +5,6 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
 
-// lenderId / productId: null leaves the file's lender or product unchanged.
 public record UpdateApplicationRequestDto(
         String lenderRemarks,
         @DecimalMin("0.00") BigDecimal loggedAmount,

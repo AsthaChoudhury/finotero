@@ -9,8 +9,6 @@ export const defaultSources: Source[] = [
   { key: 'mail', label: 'Email', connected: false, detail: 'Not connected yet' },
 ];
 
-// Matches srcBar() — the connected-sources list, used by both Home and
-// Settings (the HTML renders it in both places too).
 export const SourcesBar: FC<{ sources: Source[] }> = ({ sources }) => (
   <div className="intbar">
     {sources.map((s) => (

@@ -18,13 +18,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-// Gives every organization the default document checklists, per scope:
-// customer (DOC_SETS in the frontend's types/documents.ts, per entity type)
-// and lender (LENDER_DOCS). Runs in every environment, after DataInitializer.
-//
-// Each scope is seeded only if the org has zero rows for it — including
-// inactive ones — so it never overwrites an admin's edits or brings back
-// items they deactivated.
 @Component
 @Order(2)
 public class DefaultDocChecklistSeeder implements CommandLineRunner {
@@ -122,8 +115,6 @@ public class DefaultDocChecklistSeeder implements CommandLineRunner {
         }
     }
 
-    // Public so org-creation code can call it directly once that exists
-    // outside DataInitializer.
     @Transactional
     public void seedIfEmpty(Organization org) {
         seedCustomerIfEmpty(org);
