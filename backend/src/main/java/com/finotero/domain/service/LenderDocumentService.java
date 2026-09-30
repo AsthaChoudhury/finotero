@@ -10,7 +10,6 @@ public interface LenderDocumentService {
 
     List<LenderDocumentResponse> getDocumentsForLender(UUID lenderId, UUID orgId);
 
-    // Every lender's document records in the org (lenders not soft-deleted).
     List<LenderDocumentResponse> getDocumentsForOrganization(UUID orgId);
 
     LenderDocumentResponse upsertDocument(UUID lenderId, UUID checklistItemId, LenderDocumentRequest request,

@@ -17,10 +17,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-// The one place a sent message is recorded, and where sending one changes
-// the book: a status update restarts the deal's cadence clock, emailing the
-// mandate marks it Sent, forwarding the signed mandate stamps the forward.
-// Delivery itself happens in the user's WhatsApp / mail client.
 @Service
 public class CommunicationServiceImpl implements CommunicationService {
 
@@ -89,7 +85,6 @@ public class CommunicationServiceImpl implements CommunicationService {
         switch (kind) {
             case "status" -> deal.setLastStatusAt(at);
             case "mandate" -> {
-                // Don't walk a signed mandate back to Sent.
                 if (Set.of("pending", "drafted").contains(deal.getMandateStatus())) {
                     deal.setMandateStatus("sent");
                 }
@@ -108,7 +103,6 @@ public class CommunicationServiceImpl implements CommunicationService {
     public List<CommunicationResponse> forCompany(UUID companyId, UUID orgId, UUID userId, boolean isAdmin) {
         List<Communication> rows = communicationRepository.findForCompany(orgId, companyId);
         if (!isAdmin) {
-            // An agent sees what they sent, plus anything on deals assigned to them.
             Set<UUID> myDeals = Set.copyOf(dealRepository.findAllMineOrUnassigned(orgId, userId).stream()
                     .filter(d -> d.getAssignedTo() != null).map(Deal::getId).toList());
             rows = rows.stream().filter(c -> userId.equals(c.getCreatedBy())

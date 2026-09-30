@@ -28,7 +28,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-// An agent may fill in who to deal with at a lender, but not its commercials.
 @SpringBootTest
 @AutoConfigureMockMvc
 class LenderContactAccessTest {

@@ -13,9 +13,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-// Org-wide reads of document records, so list views (Documents queue,
-// Customers table, Lenders table) don't need one request per row. Writes
-// stay on the per-company / per-lender /documents/{checklistItemId} PUTs.
 @RestController
 public class DocumentOverviewController {
 

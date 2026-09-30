@@ -2,8 +2,6 @@ import { useState, type FC } from 'react';
 import { LEAD_STAGES, lstg } from '../../types/lead';
 import { leadDate, useLeadChangeRequests, type ApiLead, type ApiLeadChangeRequest } from '../../lib/queries';
 
-// The drawer edits these, as plain strings. nextDate is a YYYY-MM-DD date;
-// the page converts it to the backend's OffsetDateTime.
 export interface LeadDraft {
   name: string; phone: string; email: string; companyName: string; source: string;
   stage: string; nextDate: string; note: string;
@@ -19,8 +17,6 @@ const LEAD_LABEL: Record<string, string> = {
   stage: 'Stage', note: 'Comment', nextAt: 'Follow up', nextDate: 'Follow up',
 };
 
-// Only these can be proposed by an agent (LeadChangeRequestCreateRequest);
-// everything else is admin-only via a direct edit.
 export const AGENT_FIELDS: (keyof LeadDraft)[] = ['stage', 'nextDate', 'note'];
 
 const showChange = (k: string, v: string | null) =>
@@ -29,22 +25,18 @@ const showChange = (k: string, v: string | null) =>
 interface LeadDrawerProps {
   lead: ApiLead;
   isAdmin: boolean;
-  canWork: boolean; // isAdmin || assigned to the current user
+  canWork: boolean;
   userName: (id: string | null) => string;
   saving: boolean;
   onClose: () => void;
-  // applies directly if admin, else proposes a change request
   onSave: (draft: LeadDraft, reason: string) => void;
   onDecide: (req: ApiLeadChangeRequest, approve: boolean) => void;
-  onConvert?: () => void; // admin-only; undefined hides the button
-  onDelete?: () => void; // admin-only; undefined hides the button
+  onConvert?: () => void;
+  onDelete?: () => void;
   converting: boolean;
-  onOpenCustomer?: () => void; // set once converted and the deal is known
+  onOpenCustomer?: () => void;
 }
 
-// Matches leadPanel() — a modal sheet, not a full page. Every change an
-// agent makes is proposed (queued as a LeadChangeRequest), not applied,
-// unless the current user is an admin.
 export const LeadDrawer: FC<LeadDrawerProps> = ({
   lead, isAdmin, canWork, userName, saving, onClose, onSave, onDecide, onConvert, onDelete, converting, onOpenCustomer,
 }) => {

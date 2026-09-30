@@ -51,9 +51,7 @@ export const Leads: FC = () => {
 
     const leadsQ = useLeads();
     const dealsQ = useDeals();
-    // Admin-only endpoint; agents see their own pending requests in the drawer.
     const pendingQ = usePendingLeadChangeRequests(isAdmin);
-    // Admin-only endpoint; agents fall back to generic labels (see useUsers).
     const usersQ = useUsers(isAdmin);
     const productsQ = useProducts();
 
@@ -105,7 +103,6 @@ export const Leads: FC = () => {
     const pendingFor = (leadId: string) => allPending.filter((r) => r.leadId === leadId);
     const openLead = leads.find((l) => l.id === openLeadId) || null;
 
-    // Agents may only propose on leads assigned to them.
     const canWork = (l: ApiLead) => isAdmin || (!!currentUser && l.assignedToId === currentUser.id);
 
     const handleSave = (draft: LeadDraft, reason: string) => {
@@ -129,8 +126,6 @@ export const Leads: FC = () => {
         }
 
         const proposable = diff.filter((k) => AGENT_FIELDS.includes(k));
-        // Null means "no change" on a change request, so an agent can't
-        // propose clearing the follow-up date.
         if (proposable.includes('nextDate') && !draft.nextDate) {
             showToast('Clearing the follow-up date needs an admin — pick a new date instead');
             return;
@@ -154,7 +149,6 @@ export const Leads: FC = () => {
         const targets = (selected.size ? leads.filter((l) => selected.has(l.id)) : filtered)
             .filter((l) => l.assignedToId !== assignedToId);
         if (!targets.length) return;
-        // One PUT per lead — there's no bulk endpoint.
         targets.forEach((lead) => updateLead.mutate({ lead, changes: { assignedToId } }));
         showToast(`${assignedToId ? 'Assigning' : 'Unassigning'} ${targets.length} lead${targets.length === 1 ? '' : 's'}`);
         setSelected(new Set());
@@ -218,8 +212,6 @@ export const Leads: FC = () => {
         return <>{header}<div className="body"><div className="empty">Loading leads…</div></div></>;
     }
 
-    // Per-agent breakdown. With the users list unavailable, group by whoever
-    // the leads are actually assigned to.
     const agentRows = usersQ.data
         ? agentUsers.map((u) => ({ id: u.id, name: u.name }))
         : [...new Set(leads.map((l) => l.assignedToId).filter((x): x is string => !!x))].map((id) => ({ id, name: userName(id) }));
@@ -228,7 +220,6 @@ export const Leads: FC = () => {
         <>
             {header}
             <div className="body">
-                {/* ===== overview KPI strip ===== */}
                 <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap', marginBottom: 12 }}>
                     {kpi('Total leads', stats.total, () => { setFilter('all'); setPage(0); })}
                     {kpi('Not touched yet', stats.by.new || 0, () => { setFilter('new'); setPage(0); })}
@@ -240,7 +231,6 @@ export const Leads: FC = () => {
                     {isAdmin && kpi('Unassigned', stats.unassigned, () => { setFilter('unassigned'); setPage(0); }, stats.unassigned ? 'var(--amb)' : undefined)}
                 </div>
 
-                {/* ===== approvals inbox — admin-only, only when something's pending ===== */}
                 {isAdmin && pendingQ.isError && (
                     <div className="empty" style={{ color: 'var(--red)', marginBottom: 12 }}>
                         Couldn't load pending approvals: {errorMessage(pendingQ.error)}
@@ -291,7 +281,6 @@ export const Leads: FC = () => {
                     </div>
                 )}
 
-                {/* ===== how the list is moving — admin-only, only when there's data ===== */}
                 {isAdmin && leads.length > 0 && (
                     <div className="panel" style={{ padding: 14, marginBottom: 12 }}>
                         <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 9 }}>How the list is moving</div>
@@ -314,8 +303,6 @@ export const Leads: FC = () => {
                                         return (
                                             <tr
                                                 key={u.id || 'unassigned'} className="clkRow" style={{ borderTop: '1px solid var(--line)', cursor: 'pointer' }}
-                                                // An agent opens their book on Team (same as clicking them there);
-                                                // Unassigned filters the lead list below.
                                                 title={u.id ? `Open ${u.name}'s book` : 'Show unassigned leads'}
                                                 onClick={() => (u.id ? navigate(`/team?agent=${u.id}`) : (setFilter('unassigned'), setPage(0)))}
                                             >
@@ -338,9 +325,6 @@ export const Leads: FC = () => {
                     </div>
                 )}
 
-                {/* ===== import panel — the backend's /api/v1/imports pipeline
-                     brings in customers (companies + deals), not leads, so
-                     there's nothing to post a lead list to yet. ===== */}
                 {isAdmin && importOpen && (
                     <div className="panel" style={{ padding: 16, marginBottom: 12 }}>
                         <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 2 }}>Import more leads</div>
@@ -352,7 +336,6 @@ export const Leads: FC = () => {
                     </div>
                 )}
 
-                {/* ===== search + filter chips + table ===== */}
                 <div className="panel" style={{ padding: 16 }}>
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
                         <input
@@ -487,7 +470,6 @@ export const Leads: FC = () => {
                     onClose={() => setOpenLeadId(null)}
                     onSave={handleSave}
                     onDecide={decideRequest}
-                    // Linking the lead to the new deal is an admin-only PUT.
                     onDelete={isAdmin ? () => {
                         if (window.confirm(`Delete the lead ${openLead.name}? This can't be undone from the app.`)) {
                             deleteLead.mutate(openLead.id, { onSuccess: () => setOpenLeadId(null) });

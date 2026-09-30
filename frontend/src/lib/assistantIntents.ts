@@ -1,15 +1,3 @@
-// parseInstruction() ported from the HTML — the one-line instruction
-// classifier. runIntent() is new: it executes what's genuinely actionable
-// against the props this app's pages already expose (reads, navigation,
-// export), and gives an honest "not wired up yet, here's where to do it"
-// answer for anything that would need a write to shared company/deal/
-// application state that doesn't exist (every page still holds its own
-// local copy — same limitation flagged since the Deals pass).
-//
-// 'who' is Company-grained (EntityHit.id = companyId) — a company can now
-// have several deals, so anywhere the old code assumed one product/amount
-// per customer, this degrades gracefully (shows it only when the company
-// has exactly one deal) rather than fabricating a value.
 import type { Company } from '../types/company';
 import type { Deal, Application, Disbursement } from '../types/deal';
 import type { Lender } from '../types/lender';
@@ -22,8 +10,6 @@ import { exportBookCsv } from './exportCsv';
 
 const isSettled = (status: string) => status === 'disbursed' || ['hold', 'rejected', 'custrej'].includes(status);
 const reEsc = (s: string) => String(s ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-// Replies are rendered as HTML; anything from the book or the user goes
-// through this first.
 export const escapeHtml = (s: string | number | null | undefined) => String(s ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const esc = escapeHtml;
@@ -50,7 +36,6 @@ export type Instruction =
   | { kind: 'schedule'; type: 'meeting' | 'call' | 'visit' | 'task'; when: WhenResult | null; who: EntityHit | null; text: string }
   | { kind: 'unsure'; text: string };
 
-// Stage words a desk actually uses, in priority order.
 const STW: [RegExp, string, string][] = [
   [/sanction(ed)?\b/, 'sanction', 'Sanction Awaited'],
   [/term ?sheet|\bts\b|ts accept/, 'ts', 'TS Acceptance Pending'],
@@ -90,7 +75,6 @@ export function parseInstruction(
   }
   const stHit = STW.find(([re]) => re.test(low));
   if (/^(mark|move|set)\b/.test(low) && stHit) {
-    // "mark Acme HDFC sanctioned" names both; the file is the customer's.
     const who = fuzzyFindBoth(low, companies, applications, lenders).cust ?? ff(low);
     const lender = lenderNames.filter((l) => low.includes(l.toLowerCase())).sort((a, b) => b.length - a.length)[0];
     return { kind: 'stage', who, lender, stId: stHit[1], stName: stHit[2] };
@@ -157,10 +141,6 @@ export function parseInstruction(
 
 export interface IntentResult { say: string; navigateTo?: string }
 
-// Reads, navigation and export. Scheduling, messages, stage moves, notes and
-// documents-pending are carried out by AssistantPanel itself (they need the
-// live cache and mutations); the other writes (cadence, snooze, mandate, log, newcust) get
-// an honest answer plus a link to where to do it by hand.
 export function runIntent(
   p: Instruction,
   companies: Company[],

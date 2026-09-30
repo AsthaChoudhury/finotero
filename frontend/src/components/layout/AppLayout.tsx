@@ -16,9 +16,6 @@ import { CustomerComposer } from '../shared/Composers';
 import { NewCustomerModal } from '../customers/NewCustomerModal';
 import { setNewCustomerOpener } from '../../lib/newCustomerBus';
 
-// Matches the HTML's <div class="shell"><nav class="rail">...<main class="main">
-//   ...</main></div>. No shared TopBar — each page owns its own ".top" block
-// (renderTop() rebuilds #top per-view in the HTML), see Home.tsx/Customer.tsx.
 export const AppLayout: FC = () => {
   const { currentUser, logout } = useAuth();
   const [cmdOpen, setCmdOpen] = useState(false);
@@ -39,13 +36,12 @@ export const AppLayout: FC = () => {
     return () => { setAssistantOpener(null); setMeetingOpener(null); setComposeOpener(null); setNewCustomerOpener(null); };
   }, []);
 
-  // Remembered per browser; storage can be blocked, so never rely on it.
   const [railMini, setRailMini] = useState(() => {
     try { return localStorage.getItem('finotero.railMini') === '1'; } catch { return false; }
   });
   const toggleRail = () => setRailMini((m) => !m);
   useEffect(() => {
-    try { localStorage.setItem('finotero.railMini', railMini ? '1' : '0'); } catch { /* not saved */ }
+    try { localStorage.setItem('finotero.railMini', railMini ? '1' : '0'); } catch { }
   }, [railMini]);
 
   useEffect(() => {
@@ -97,8 +93,6 @@ export const AppLayout: FC = () => {
         meetings={book.meetings}
         docsByCompany={book.docsByCompany}
         onAddMeeting={(m, who) => {
-          // A customer meeting hangs off their most recent deal; a lender
-          // one off the lender (the assistant routes lenders by name).
           const deal = who.type === 'cust'
             ? book.deals.filter((d) => d.companyId === who.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
             : undefined;

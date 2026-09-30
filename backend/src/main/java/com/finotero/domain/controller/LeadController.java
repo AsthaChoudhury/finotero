@@ -18,12 +18,6 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.UUID;
 
-// Direct edits (PUT/DELETE) are admin-only: an agent proposes a change via
-// LeadChangeRequestController instead of writing straight to the Lead, so
-// every edit an admin didn't make themselves goes through review. Reading
-// is per-assignment like Deal (agents see only their own leads, admins see
-// all); creating a lead has no such restriction — any agent can log a new
-// lead and assign it to themselves or leave it unassigned.
 @RestController
 @RequestMapping("/api/v1/leads")
 public class LeadController {
@@ -79,7 +73,6 @@ public class LeadController {
         return ResponseEntity.ok(ApiResponse.success(null, "Lead deleted successfully"));
     }
 
-    // Admin-only, like PUT: linking the lead to the new deal is an admin edit.
     @PostMapping("/{id}/convert")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<ConvertLeadResponse>> convertLead(

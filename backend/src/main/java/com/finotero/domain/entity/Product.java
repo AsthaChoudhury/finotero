@@ -36,7 +36,6 @@ public class Product {
         this.updatedAt = OffsetDateTime.now();
     }
 
-    // Getters and Setters
     public UUID getId() {
         return id;
     }

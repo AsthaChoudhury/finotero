@@ -15,7 +15,6 @@ public interface DisbursementRepository extends JpaRepository<Disbursement, UUID
             + "AND d.application.deletedAt IS NULL ORDER BY d.disbursedOn")
     List<Disbursement> findAllActive(@Param("orgId") UUID orgId);
 
-    // Agent visibility: same rule as applications — only deals assigned to them.
     @Query("SELECT d FROM Disbursement d WHERE d.organizationId = :orgId AND d.deletedAt IS NULL "
             + "AND d.application.deletedAt IS NULL AND d.application.deal.assignedTo.id = :userId ORDER BY d.disbursedOn")
     List<Disbursement> findAllActiveForAssignee(@Param("orgId") UUID orgId, @Param("userId") UUID userId);

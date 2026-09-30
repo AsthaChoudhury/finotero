@@ -6,9 +6,6 @@ import {
 } from './queries';
 import type { Meeting } from './assistantParsing';
 
-// Derives the Home overview from the live entity lists. There's no
-// /home-summary endpoint; the arithmetic runs client-side over the lists.
-
 export interface WaitingItem {
   appId: string; companyId: string; customerName: string; lender: string; status: string;
   outcomeDate: string | null; ageDays: number | null; value: number;
@@ -56,7 +53,6 @@ export const buildHomeSummary = (input: {
   const today = isoDay(now);
   const thisMonth = today.slice(0, 7);
   const lastMonth = isoDay(new Date(now.getFullYear(), now.getMonth() - 1, 15)).slice(0, 7);
-  // Indian FY starts 1 April.
   const fyStart = isoDay(new Date(now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1, 3, 1));
 
   const lenderName = (id: string | null) => lenders.find((l) => l.id === id)?.name ?? '';
@@ -74,9 +70,6 @@ export const buildHomeSummary = (input: {
   const closing: ClosingItem[] = apps.filter((a) => a.status === 'sanction' || a.status === 'ts')
     .map((a) => ({ ...row(a), value: appValue(a) }));
 
-  // Money released, by tranche date. A file at Disbursed with no tranche on
-  // record (imported, or marked before tranches existed) counts its
-  // sanctioned amount on the day it reached that stage, as before.
   const disbursed = apps.filter((a) => a.status === 'disbursed');
   const withTranches = disbursedByApp(disbursements);
   const liveAppIds = new Set(apps.map((a) => a.id));
@@ -147,7 +140,6 @@ export const buildHomeSummary = (input: {
       .map((m) => ({ id: m.id, date: m.date, time: m.time, title: m.title, note: m.note, daysUntil: daysBetween(today, m.date) })),
     customerCount: companies.length,
     openDeals: liveCompanyIds.size,
-    // Customers with something live who still owe at least one document.
     docPendingCount: companies.filter((c) => liveCompanyIds.has(c.id)
       && docProgress(c.entityType, checklist, companyDocs.filter((d) => d.companyId === c.id), apps.filter((a) => a.companyId === c.id))
         .pending.length > 0).length,

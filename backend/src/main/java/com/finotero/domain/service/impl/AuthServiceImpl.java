@@ -127,7 +127,6 @@ public class AuthServiceImpl implements AuthService {
                         throw new InvalidTokenException("This account is no longer active");
                 }
 
-                // Rotate: the old refresh token is single-use from here on.
                 session.setRevokedAt(OffsetDateTime.now());
                 userSessionRepository.save(session);
 
@@ -162,7 +161,6 @@ public class AuthServiceImpl implements AuthService {
                 user.setMustChangePassword(false);
                 userRepository.save(user);
 
-                // A password change invalidates every other session on this account.
                 userSessionRepository.findAllByUserIdAndRevokedAtIsNull(user.getId())
                                 .forEach(session -> session.setRevokedAt(OffsetDateTime.now()));
         }

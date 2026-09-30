@@ -18,9 +18,6 @@ const tomorrow = () => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 
-// Schedule or edit a meeting, call, visit or to-do. A customer is linked
-// through their latest deal (the backend hangs meetings off deals), so an
-// agent can only pick customers whose deals they hold.
 export const MeetingModal: FC<{ target: MeetingTarget; onClose: () => void }> = ({ target, onClose }) => {
   const meetingsQ = useMeetings();
   if (!('id' in target)) return <MeetingForm target={target} onClose={onClose} />;
@@ -54,7 +51,6 @@ const MeetingForm: FC<{ existing?: ApiMeeting; target: MeetingTarget; onClose: (
   const start = existing ? toMeeting(existing) : undefined;
   const canEdit = !existing || isAdmin || existing.createdById === currentUser?.id;
 
-  // Deals this person may link a meeting to, latest first.
   const deals = (dealsQ.data ?? [])
     .filter((d) => isAdmin || d.assignedToId === currentUser?.id)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -75,7 +71,6 @@ const MeetingForm: FC<{ existing?: ApiMeeting; target: MeetingTarget; onClose: (
     return who ? `${kindLabel(k)} — ${who}` : '';
   };
   const [title, setTitle] = useState(existing?.title ?? autoTitle(kind, companyId, lenderId));
-  // Keep the suggested title in step with kind/customer until it's typed over.
   const [titleTouched, setTitleTouched] = useState(!!existing);
   const retitle = (k: ApiMeeting['kind'], cid: string, lid: string) => { if (!titleTouched) setTitle(autoTitle(k, cid, lid)); };
 
@@ -83,7 +78,6 @@ const MeetingForm: FC<{ existing?: ApiMeeting; target: MeetingTarget; onClose: (
   const save = () => {
     if (!title.trim()) return showToast('Give it a title');
     if (!date) return showToast('Pick a date');
-    // Keep the deal it's on unless the customer changed.
     const dealId = !companyId ? null
       : companyId === existing?.companyId ? existing.dealId
         : deals.find((d) => d.companyId === companyId)?.id ?? null;

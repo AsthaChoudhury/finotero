@@ -1,10 +1,5 @@
 import type { ApiCreditAnalysis } from './queries';
 
-// The financing diagnostic, ported unchanged from the prototype's DGX engine:
-// from two years of audited figures (₹ crore) it works out the working
-// capital cycle, what the business needs, what a bank will lend (Tandon
-// Method II), the gap between them, and the signals a desk sells against.
-
 export interface DgFigures {
   rev: string; revPrior: string; cogs: string; cogsPrior: string; ebitda: string; finCost: string;
   ar: string; arPrior: string; inv: string; invPrior: string; ap: string; apPrior: string;
@@ -26,7 +21,6 @@ export const DEMO: DgFigures = {
   gstMonthly: '15.5', imports: true, exports: false,
 };
 
-// The form, in the prototype's order: [field, label, example].
 export const DG_FIELDS: { title: string; fields: [DgNumField, string, string][] }[] = [
   { title: 'Profit and loss', fields: [['rev', 'Revenue', '142'], ['revPrior', 'Revenue, prior year', '108'], ['cogs', 'Cost of materials / COGS', '104'],
     ['cogsPrior', 'COGS, prior year', '80'], ['ebitda', 'EBITDA', '13.2'], ['finCost', 'Finance cost', '4.1']] },
@@ -75,14 +69,12 @@ export function analyse(f: DgFigures): Diagnosis | null {
   const dsoP = revP > 0 ? (arP / revP) * 365 : null;
   const dioP = cogsP > 0 ? (invP / cogsP) * 365 : null;
   const dpoP = cogsP > 0 ? (apP / cogsP) * 365 : null;
-  // Forward revenue: the GST run-rate wins over audited growth.
   const gstAnnual = has(f.gstMonthly) ? n(f.gstMonthly) * 12 : null;
   const growthAudit = revP > 0 ? (rev / revP - 1) * 100 : null;
   const growthSinceAudit = gstAnnual ? (gstAnnual / rev - 1) * 100 : null;
   const fwdRev = gstAnnual ? gstAnnual : growthAudit !== null ? rev * (1 + Math.max(0, growthAudit) / 100) : rev;
   const wcNow = (rev / 365) * ccc;
   const wcFwd = (fwdRev / 365) * ccc;
-  // What a bank will actually sanction (Tandon Method II).
   const ca = ar + inv + n(f.cash);
   const ocl = ap;
   const mpbf = Math.max(0, 0.75 * ca - ocl);
@@ -203,7 +195,6 @@ export function analyse(f: DgFigures): Diagnosis | null {
   };
 }
 
-// One line for the board — the numbers a desk ranks by.
 export const summarise = (f: DgFigures) => {
   const r = analyse(f);
   if (!r) return null;
@@ -213,7 +204,6 @@ export const summarise = (f: DgFigures) => {
   };
 };
 
-// A saved diagnostic lives in credit_analyses with parsedData.kind === 'diag'.
 export interface DiagData { kind: 'diag'; f: DgFigures; src?: { kind: 'file' | 'read' | 'manual'; name?: string; at?: string } }
 export type StoredDiag = ApiCreditAnalysis<DiagData>;
 export const isDiag = (a: ApiCreditAnalysis): a is StoredDiag => (a.parsedData as { kind?: string } | null)?.kind === 'diag';

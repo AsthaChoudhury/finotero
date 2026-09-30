@@ -7,9 +7,6 @@ export interface StatStripItem {
   color?: string;
 }
 
-// Matches statStrip() — a row of .kpi tiles. Home, Analytics, LenderDetail
-// all hand-rolled this same markup before this existed; worth pulling out
-// once a third copy showed up.
 export const StatStrip: FC<{ items: StatStripItem[] }> = ({ items }) => (
   <div className="kpis">
     {items.map((it, i) => (

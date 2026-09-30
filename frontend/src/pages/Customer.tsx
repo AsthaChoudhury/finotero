@@ -35,10 +35,6 @@ const emptyFilters: CustomerFilters = {
     stageFilter: '', product: '', lender: '', minAmt: '', maxAmt: '', referredBy: '',
 };
 
-// A Deal is the grain of a row here (confirmed: one row per Deal, not per
-// Company — a company with two concurrent deals, e.g. Meridian Textiles'
-// TL + WCDL, shows as two separate row-groups with the company name
-// repeated, same as the Insolare case).
 interface DealRow {
     deal: ApiDeal;
     companyName: string;
@@ -55,11 +51,7 @@ export const Customers: FC = () => {
     const appsQ = useApplications();
     const lendersQ = useLenders();
     const productsQ = useProducts();
-    // Optional: /api/v1/users is admin-only; for agents rows show
-    // "Assigned" without a name rather than blocking the page.
     const usersQ = useUsers(currentUser?.role === 'ADMIN');
-    // Document progress per row: entity type from the company, checklist and
-    // records from one org-wide read each.
     const companiesQ = useCompanies();
     const checklistQ = useChecklistItems();
     const docsQ = useAllCompanyDocuments();
@@ -77,7 +69,6 @@ export const Customers: FC = () => {
     const createCustomer = useCreateCustomer();
     const claim = useClaimDeal();
     const isAdmin = currentUser?.role === 'ADMIN';
-    // Admins work every deal; an agent their own. Unassigned ones they claim first.
     const canWork = (d: ApiDeal) => isAdmin || (!!currentUser && d.assignedToId === currentUser.id);
     const [logDeal, setLogDeal] = useState<ApiDeal | null>(null);
     const [nudge, setNudge] = useState<{ companyId: string; dealId: string; channel: 'whatsapp' | 'email' } | null>(null);
@@ -93,7 +84,6 @@ export const Customers: FC = () => {
     const appProduct = (a: ApiApplication) => a.productName || productName(a.productId);
 
     const [search, setSearch] = useState('');
-    // ?scope= lets other pages (Home's tiles) open a specific view.
     const [params] = useSearchParams();
     const [scope, setScope] = useState<Scope>(
         (['live', 'stalled', 'all', 'pool'] as const).find((k) => k === params.get('scope')) ?? 'live',
@@ -109,9 +99,6 @@ export const Customers: FC = () => {
         applications: apps.filter((a) => a.dealId === deal.id),
     })), [deals, apps]);
 
-    // --- scope + search + filter panel, applied client-side ---
-    // "Stalled" is the HTML's definition: a live file with no stage change in
-    // 7+ days and no follow-up scheduled.
     const isStalled = (a: ApiApplication) => {
         const ref = a.stageAt || a.loginDate;
         return !isSettled(a.status) && !!ref && daysSince(ref) > 7 && !a.nextActionDate;
@@ -131,7 +118,6 @@ export const Customers: FC = () => {
             r = r.filter((row) => row.applications.some((a) => a.status === filters.stageFilter));
         }
         if (filters.product) {
-            // Filter bar offers product codes/names as plain strings.
             r = r.filter((row) => row.applications.some((a) => {
                 const p = productsQ.data?.find((x) => x.id === a.productId);
                 return p ? p.code === filters.product || p.name === filters.product : a.productName === filters.product;
@@ -179,7 +165,6 @@ export const Customers: FC = () => {
     const addCustomer = () => {
         const name = newName.trim();
         if (!name || createCustomer.isPending) return;
-        // Looks like one already on record: let the form say whose.
         if (findDuplicate({ name }, { companies: companiesQ.data ?? [], deals: dealsQ.data ?? [], meId: currentUser?.id, isAdmin })) {
             setNewName(''); openNewCustomer(name); return;
         }
@@ -209,7 +194,6 @@ export const Customers: FC = () => {
                     onClose={() => setLogDeal(null)}
                 />
             )}
-            {/* ===== top bar — matches renderTop() for view==='cust' ===== */}
             <div className="top">
                 <div>
                     <h1>Customers</h1>
@@ -255,7 +239,6 @@ export const Customers: FC = () => {
                     onClear={() => setFilters(emptyFilters)}
                 />
 
-                {/* ===== count bar + column toggle ===== */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: 9, margin: '9px 0' }}>
                     <span style={{ fontSize: 12, color: 'var(--mut)' }}>
                         {scoped.length} deals · {totalFiles} files
@@ -265,7 +248,6 @@ export const Customers: FC = () => {
                     </button>
                 </div>
 
-                {/* ===== table — matches vCust()'s desktop branch, one row-group per Deal ===== */}
                 <div className="tw">
                     <table className={`custT${wide ? ' wide' : ''}`}>
                         <thead>
@@ -309,7 +291,6 @@ export const Customers: FC = () => {
                                     <>
                                         <td className="nm cs hero" rowSpan={rowSpan}>
                                             <button className="heroName" title={companyName} onClick={() => navigate(`/customers/${d.companyId}`)}>{companyName}</button>
-                                            {/* Product and owner on their own line: the name column is narrow. */}
                                             <div style={{ marginTop: 3, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                                                 <PickCell
                                                     value={d.productId} options={productOpts} placeholder="add product" blankLabel="No product"
@@ -323,7 +304,6 @@ export const Customers: FC = () => {
                                             </div>
                                         </td>
                                         <td className="cs hero" rowSpan={rowSpan}>
-                                            {/* Who the customer banks with today (the deal's existing lender). */}
                                             <PickCell
                                                 value={d.existingLenderId} options={lenderOpts} placeholder={existingLenderName || 'add lender'} blankLabel="None"
                                                 disabled={!canWork(d)} title="Who they bank with today" onPick={(v) => patchDeal(d, { existingLenderId: v })}
@@ -414,7 +394,6 @@ export const Customers: FC = () => {
                                                         <StageSelect status={a.status} short onChange={(v) => changeStatus.mutate({ app: a, to: v })} />
                                                     </span>
                                                 </td>
-                                                {/* loginDate/outcomeDate have no write path on the backend (UpdateApplicationRequestDto). */}
                                                 <td style={{ fontSize: 12, color: 'var(--mut)' }}>{fmtD(a.loginDate)}</td>
                                                 <td className="mono" style={{ textAlign: 'right' }}>{fmtA(a.loggedAmount)}</td>
                                                 <td className="mono" style={{ textAlign: 'right' }}>{fmtA(a.sanctionedAmount)}</td>

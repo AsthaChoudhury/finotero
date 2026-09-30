@@ -43,8 +43,6 @@ public class CreditAnalysisServiceImpl implements CreditAnalysisService {
     @Override
     @Transactional(readOnly = true)
     public List<CreditAnalysisResponse> getAnalyses(UUID orgId, UUID userId, boolean isAdmin) {
-        // Financials are the most sensitive thing in the book: an agent sees what
-        // they ran and what sits on deals they hold, like the deals themselves.
         return analysisRepository.findAllActive(orgId).stream()
                 .filter(a -> isAdmin || a.getCreatedBy().getId().equals(userId) || holds(a.getDeal(), userId))
                 .map(this::toResponse).toList();
@@ -97,7 +95,6 @@ public class CreditAnalysisServiceImpl implements CreditAnalysisService {
         if (!isAdmin && !a.getCreatedBy().getId().equals(userId)) {
             throw new AccessDeniedException("Only whoever made this, or an admin, can change it");
         }
-        // Keeping the deal it's already on needs no fresh ownership check.
         Deal deal = a.getDeal() != null && a.getDeal().getId().equals(r.dealId()) ? a.getDeal()
                 : dealFor(r.dealId(), orgId, userId, isAdmin);
         apply(r, a, deal);

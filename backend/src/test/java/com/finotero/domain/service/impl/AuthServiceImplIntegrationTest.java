@@ -28,10 +28,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-// Exercises the real refresh/logout/change-password flow against live
-// Postgres, since this is exactly the kind of thing that "compiles and
-// passes tsc" doesn't catch — see the session's earlier enum/write-path
-// bugs. @Transactional rolls everything back.
 @SpringBootTest
 @Transactional
 class AuthServiceImplIntegrationTest {
@@ -74,7 +70,6 @@ class AuthServiceImplIntegrationTest {
         String originalPassword = "temp-password-123";
         User user = createUser(org, originalPassword);
 
-        // 1. Login issues both a JWT and a real, working refresh token.
         AuthResponse loginResponse = authService.login(new LoginRequest() {
             {
                 setEmail(user.getEmail());
@@ -89,7 +84,6 @@ class AuthServiceImplIntegrationTest {
 
         String firstRefreshToken = loginResponse.getRefreshToken();
 
-        // 2. Refresh rotates the token: old one dies, a new one works.
         AuthResponse refreshed = authService.refresh(new RefreshTokenRequest(firstRefreshToken));
         assertThat(refreshed.getToken()).isNotBlank();
         assertThat(refreshed.getRefreshToken()).isNotBlank().isNotEqualTo(firstRefreshToken);
@@ -97,13 +91,10 @@ class AuthServiceImplIntegrationTest {
         assertThatThrownBy(() -> authService.refresh(new RefreshTokenRequest(firstRefreshToken)))
                 .isInstanceOf(InvalidTokenException.class);
 
-        // 3. Change password: wrong current password is rejected...
         assertThatThrownBy(() -> authService.changePassword(
                 UserPrincipal.create(user), new ChangePasswordRequest("wrong-password", "new-password-456")))
                 .isInstanceOf(BadCredentialsException.class);
 
-        // ...the right one succeeds, clears mustChangePassword, and revokes
-        // every other session (including the one refresh() just issued).
         authService.changePassword(
                 UserPrincipal.create(user), new ChangePasswordRequest(originalPassword, "new-password-456"));
 
@@ -112,7 +103,6 @@ class AuthServiceImplIntegrationTest {
         assertThat(updated.getMustChangePassword()).isFalse();
         assertThat(userSessionRepository.findAllByUserIdAndRevokedAtIsNull(user.getId())).isEmpty();
 
-        // 4. Logout on an already-revoked token is a silent no-op, not an error.
         authService.logout(new RefreshTokenRequest(refreshed.getRefreshToken()));
     }
 }

@@ -56,7 +56,6 @@ public class LenderDocument {
         this.updatedAt = OffsetDateTime.now();
     }
 
-    // Getters and Setters
     public UUID getId() {
         return id;
     }

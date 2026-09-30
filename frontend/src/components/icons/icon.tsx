@@ -1,6 +1,3 @@
-// Ported verbatim (same viewBox, stroke-width, paths) from the HTML's `icon`
-// object, so screens look pixel-identical rather than swapped for a similar-
-// looking Lucide icon.
 import type { FC } from 'react';
 
 export const IconFilter: FC = () => (

@@ -4,13 +4,6 @@ import com.finotero.domain.enums.ApplicationStatus;
 
 import java.util.Map;
 
-// Maps the raw sheet's status text onto our ApplicationStatus/STAGES
-// vocabulary. CONFIDENT entries are direct equivalents and apply silently;
-// APPROXIMATE entries pick a reasonable default but the row is still
-// flagged NEEDS_REVIEW because the sheet's status concept doesn't exactly
-// match one of our pipeline stages. Anything absent from this map entirely
-// is UNKNOWN — no default is guessed, the row is flagged and mappedStatus
-// stays null until a human sets it.
 public final class StatusMapper {
 
     private StatusMapper() {
@@ -40,8 +33,6 @@ public final class StatusMapper {
             Map.entry("rejected", new Mapping(ApplicationStatus.REJECTED, Confidence.CONFIDENT)),
             Map.entry("customer rejected", new Mapping(ApplicationStatus.CUSTREJ, Confidence.CONFIDENT)),
 
-            // No exact equivalent in our 12-stage pipeline — picks the nearest
-            // stage but always needs a human look.
             Map.entry("yet to send", new Mapping(ApplicationStatus.MEETING, Confidence.APPROXIMATE)),
             Map.entry("credit committee", new Mapping(ApplicationStatus.LEGAL, Confidence.APPROXIMATE)),
             Map.entry("partial disbursement", new Mapping(ApplicationStatus.DISBPEND, Confidence.APPROXIMATE)),

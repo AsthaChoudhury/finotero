@@ -1,7 +1,5 @@
 package com.finotero.domain.service.importing;
 
-// Logical fields the parser looks for in a sheet's header row, independent
-// of which exact column names "Tech dump" vs "Aug26" happen to use.
 public enum ImportField {
     COMPANY_NAME,
     AMOUNT_REQUESTED,

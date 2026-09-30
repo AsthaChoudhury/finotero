@@ -8,8 +8,6 @@ interface MandateSelectProps {
     onChange: (next: string) => void;
 }
 
-// Thin wrapper around the generic StatusSelect, kept so existing call sites
-// (Customer.tsx) don't need to change. Matches mandSel() in the HTML.
 export const MandateSelect: FC<MandateSelectProps> = ({ status, compact, onChange }) => (
     <StatusSelect
         status={status} list={MANDATE_ST} compact={compact} onChange={onChange}

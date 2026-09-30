@@ -169,7 +169,6 @@ public class LeadChangeRequestServiceImpl implements LeadChangeRequestService {
                 changeRequest.getDecidedAt());
     }
 
-    // Same rule as LeadServiceImpl: an agent can only act on leads assigned to them.
     private void assertVisible(Lead lead, UUID userId, boolean isAdmin) {
         if (isAdmin) {
             return;

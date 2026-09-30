@@ -1,6 +1,3 @@
-// Matches the Lead shape implied by vLeads()/leadStats()/leadFiltered() and
-// the LEAD_STAGES constant, ported verbatim (id/label/color triples).
-
 export const LEAD_STAGES: [string, string, string][] = [
   ['new', 'New', 'var(--dim)'],
   ['contacted', 'Contacted', 'var(--acc)'],
@@ -28,17 +25,17 @@ export interface Lead {
   website?: string;
   linkedin?: string;
   source: string;
-  stage: string; // one of LEAD_STAGES ids
+  stage: string;
   assignedTo: string | null;
-  nextAt: string | null; // ISO date — follow-up due date
+  nextAt: string | null;
   note: string;
-  companyId: string | null; // set once converted — was customerId
+  companyId: string | null;
 }
 
 export interface LeadChangeRequest {
   id: string;
   leadId: string;
-  by: string; // user id who proposed it
+  by: string;
   status: 'pending' | 'approved' | 'rejected' | 'superseded';
   changes: Record<string, { from: unknown; to: unknown }>;
   reason?: string;

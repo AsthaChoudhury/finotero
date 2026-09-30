@@ -15,10 +15,6 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.UUID;
 
-// The checklist is the template ("what documents does a Private Limited
-// Company need") that CompanyDocument/LenderDocument rows get created
-// against. Reading it is open to any agent (they need it to know what's
-// still outstanding); only admins edit the template itself.
 @RestController
 @RequestMapping("/api/v1/doc-checklist-items")
 public class DocChecklistItemController {

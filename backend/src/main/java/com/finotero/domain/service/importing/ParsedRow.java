@@ -5,9 +5,6 @@ import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-// One spreadsheet row after header-driven extraction, before any DB
-// matching/resolution happens. Plain data carrier, not persisted directly —
-// ImportServiceImpl turns this into an ImportRow entity.
 public class ParsedRow {
     public String sheetName;
     public int rowNumber;

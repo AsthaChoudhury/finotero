@@ -15,7 +15,5 @@ public interface ProductService {
 
     ProductResponse updateProduct(UUID id, ProductRequest request, UUID orgId);
 
-    // Product has no deletedAt column — it's soft-removed via is_active,
-    // same convention the entity already uses.
     void deactivateProduct(UUID id, UUID orgId);
 }

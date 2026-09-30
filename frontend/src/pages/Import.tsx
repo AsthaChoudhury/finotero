@@ -17,8 +17,6 @@ const ROW_ST: Record<ApiImportRow['rowStatus'], [string, string]> = {
   READY: ['Ready', 'var(--teal)'], NEEDS_REVIEW: ['Check', 'var(--amb)'], ERROR: ['Can’t import', 'var(--red)'],
 };
 
-// Bring a workbook of customers and their lender files in: upload, check the
-// rows the parser wasn't sure about, then commit. Admin-only, like the API.
 export const Import: FC = () => {
   const { currentUser } = useAuth();
   const [params, setParams] = useSearchParams();
@@ -223,7 +221,6 @@ const matched = (raw: string | null, name: string | null, id: string | null) => 
   </span>
 );
 
-// A reviewer's choice, shown in place of the parser's guess.
 const Chosen: FC<{ name: string | undefined; raw: string | null }> = ({ name, raw }) => (
   <span>
     {name}<span style={{ marginLeft: 5, fontSize: 10, color: 'var(--gold)' }}>set</span>
@@ -281,7 +278,6 @@ const RowLines: FC<{
   );
 };
 
-// Override any of the parser's matches for one row, or skip it.
 const RowFixer: FC<{ row: ApiImportRow; batchId: string; onDone: () => void }> = ({ row: r, batchId, onDone }) => {
   const companiesQ = useCompanies();
   const lendersQ = useLenders();
@@ -296,7 +292,6 @@ const RowFixer: FC<{ row: ApiImportRow; batchId: string; onDone: () => void }> =
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((p) => ({ ...p, [k]: e.target.value }));
 
   const save = (skip: boolean) => {
-    // Only what differs from the parser's match counts as an override.
     const differs = (v: string, guess: string | null) => (v && v !== (guess ?? '') ? v : null);
     const res: ImportResolution = skip ? { skip: true } : {
       companyId: differs(f.companyId, r.matchedCompanyId), lenderId: differs(f.lenderId, r.matchedLenderId),

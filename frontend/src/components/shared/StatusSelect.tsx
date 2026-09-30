@@ -10,10 +10,6 @@ interface StatusSelectProps {
   onChange: (next: string) => void;
 }
 
-// Matches statusSel() — the generic status-dropdown pattern the HTML reuses
-// for both mandSel() (MANDATE_ST) and agrSel() (LAGR_ST): only the "manual"
-// states are selectable, plus whichever state is currently set (the
-// in-between states are reached via an action button, not the dropdown).
 export const StatusSelect: FC<StatusSelectProps> = ({ status, list, compact, title, onChange }) => {
   const cur = status || list[0]?.id;
   const m = list.find((x) => x.id === cur) || list[0];

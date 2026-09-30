@@ -30,8 +30,6 @@ public class Lender {
     @Column(name = "payout_percentage", precision = 6, scale = 3)
     private BigDecimal payoutPercentage;
 
-    // 'pending' | 'drafted' | 'sent' | 'signed' | 'live' — matches the
-    // frontend's LAGR_ST ids exactly.
     @Column(name = "agreement_status", nullable = false)
     private String agreementStatus = "pending";
 
@@ -75,7 +73,6 @@ public class Lender {
         this.updatedAt = OffsetDateTime.now();
     }
 
-    // Getters and Setters
     public UUID getId() {
         return id;
     }

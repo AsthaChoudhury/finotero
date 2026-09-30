@@ -16,12 +16,6 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.UUID;
 
-// Empanelment agreement status and payout terms directly affect commission
-// economics — reading the lender list/detail is fine for any agent (they
-// need to pick a lender for a deal), but editing those terms is admin-only.
-// The frontend doesn't restrict this yet (LenderDetail.tsx's fields are
-// all editable regardless of role) — same "decorative-only" gap flagged
-// for Customer/Deal visibility earlier, closed here server-side first.
 @RestController
 @RequestMapping("/api/v1/lenders")
 public class LenderController {
@@ -69,7 +63,6 @@ public class LenderController {
         return ResponseEntity.ok(ApiResponse.success(lender, "Lender updated successfully"));
     }
 
-    // Contact details only — open to agents (see LenderContactRequest).
     @PatchMapping("/{id}/contact")
     public ResponseEntity<ApiResponse<LenderResponse>> updateContact(
             @PathVariable UUID id,

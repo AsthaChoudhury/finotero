@@ -5,7 +5,7 @@ import java.util.UUID;
 public record DocChecklistItemResponse(
         UUID id,
         String scope,
-        String entityType, // null for LENDER items
+        String entityType,
         String category,
         String docName,
         Integer sortOrder,

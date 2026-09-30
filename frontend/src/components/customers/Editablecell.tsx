@@ -10,10 +10,6 @@ interface EditableCellProps {
     onCommit: (next: string) => void;
 }
 
-// Matches ecell() — a click-to-edit span that turns into a plain input.
-// The HTML commits on blur/Enter and re-renders; this does the same via
-// local state + onCommit, which the parent wires to a (stubbed, for now)
-// API call once the backend exists.
 export const EditableCell: FC<EditableCellProps> = ({
     value, type = 'text', placeholder = '—', muted, width, onCommit,
 }) => {

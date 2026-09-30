@@ -1,16 +1,9 @@
-// Reads audited financial statements for the financing diagnostic without AI:
-// the file is turned into lines of text (PDF via pdf.js, Excel, Word), then
-// Schedule III line items are found by their labels. It works on statements
-// that carry real text — exported PDFs, Excel, Word — not on scans or photos,
-// which need OCR. Every figure lands in an editable form to be checked.
 import type { DgFigures, DgNumField } from './diagnostic';
 
 export interface ReadResult {
   vals: Partial<Pick<DgFigures, DgNumField | 'imports' | 'exports'>>;
   meta: { unit: Unit; unitsAssumed: boolean; found: DgNumField[]; missing: string[]; lines: number };
 }
-
-// ---- file → lines ------------------------------------------------------------
 
 export async function fileToLines(file: File): Promise<string[]> {
   const ext = (file.name.split('.').pop() || '').toLowerCase();
@@ -31,7 +24,6 @@ async function pdfLines(file: File): Promise<string[]> {
   const lines: string[] = [];
   for (let p = 1; p <= pdf.numPages; p++) {
     const content = await (await pdf.getPage(p)).getTextContent();
-    // Group text runs into rows by their baseline, then order each row left to right.
     const rows: { y: number; parts: { x: number; s: string }[] }[] = [];
     content.items.forEach((it) => {
       if (!('str' in it) || !it.str.trim()) return;
@@ -70,16 +62,12 @@ async function docxLines(file: File): Promise<string[]> {
   return lines;
 }
 
-// ---- lines → figures -----------------------------------------------------------
-
-// Indian statements print in rupees, thousands, lakhs, millions or crores.
 const UNIT_RE = /(?:^|[^a-z])(?:rs\.?|₹|inr|rupees|amounts?|figures)[^\n]{0,30}?\bin\s+(?:₹|rs\.?|inr)?\s*(lakhs?|lacs?|crores?|thousands?|'000|000s|millions?|rupees)\b/i;
 export type Unit = 'rupees' | 'thousand' | 'lakh' | 'million' | 'crore';
 export const UNITS: Unit[] = ['rupees', 'thousand', 'lakh', 'million', 'crore'];
 const TO_CRORE: Record<Unit, number> = { rupees: 1e-7, thousand: 1e-4, lakh: 0.01, million: 0.1, crore: 1 };
 const unitKey = (u: string): Unit => (/lakh|lac/i.test(u) ? 'lakh' : /crore/i.test(u) ? 'crore' : /thousand|000/i.test(u) ? 'thousand' : /million/i.test(u) ? 'million' : 'rupees');
 
-// "1,23,456.78" | "(1,234)" (negative) | "-" (nil) → numbers, with a note-number column dropped.
 const NUM_TOKEN = /\(?-?[\d,]+(?:\.\d+)?\)?|(?<=\s)[-–—](?=\s|$)/g;
 function numbersIn(rest: string): number[] {
   const toks = rest.match(NUM_TOKEN) ?? [];
@@ -89,7 +77,6 @@ function numbersIn(rest: string): number[] {
     const v = parseFloat(t.replace(/[(),]/g, ''));
     return isNaN(v) ? NaN : neg ? -v : v;
   }).filter((v) => !isNaN(v));
-  // A leading small whole number with two amounts after it is the "Note" column.
   if (nums.length >= 3 && Number.isInteger(nums[0]) && nums[0] > 0 && nums[0] < 60 && !/[,.]/.test(toks[0] ?? '')) nums.shift();
   return nums;
 }
@@ -105,14 +92,12 @@ const SECTIONS: [RegExp, Section][] = [
 
 interface Hit { cur: number; prior?: number }
 
-// `unit` overrides what the statement says (or doesn't).
 export function extractFigures(lines: string[], unit?: Unit): ReadResult {
   const unitLine = lines.find((l) => UNIT_RE.test(l));
   const unitWord = unitLine ? (unitLine.match(UNIT_RE) as RegExpMatchArray)[1] : '';
   const k: Unit = unit ?? unitKey(unitWord);
   const scale = TO_CRORE[k];
 
-  // First line (in the right section, when given) whose label matches.
   let section: Section = '';
   const rows: { label: string; nums: number[]; section: Section }[] = [];
   lines.forEach((raw) => {
@@ -120,15 +105,12 @@ export function extractFigures(lines: string[], unit?: Unit): ReadResult {
     if (!line) return;
     const sec = SECTIONS.find(([re]) => re.test(line));
     if (sec) section = sec[1];
-    // A line of only numbers is a wrapped cell's figures; its label is on the lines around it.
     if (/^[(\d-–—]/.test(line)) { rows.push({ label: '', nums: numbersIn(' ' + line), section }); return; }
     const m = line.match(/^([^\d(₹-][^\d]*?)\s+(?=[(\d-–—])/);
     const label = (m ? m[1] : line).replace(/[:.]+$/, '').trim();
     const nums = m ? numbersIn(' ' + line.slice(m[0].length - 1)) : [];
     rows.push({ label, nums, section });
   });
-  // Long labels wrap in a PDF table: "Changes in inventories of … and" / "19 (300.00) (100.00)" /
-  // "stock-in-trade". Give each figures line the label text of the figure-less lines around it.
   rows.forEach((r, i) => {
     if (!r.nums.length) return;
     const before = rows[i - 1] && !rows[i - 1].nums.length && !SECTIONS.some(([re]) => re.test(rows[i - 1].label)) ? rows[i - 1].label : '';
@@ -191,7 +173,7 @@ export function extractFigures(lines: string[], unit?: Unit): ReadResult {
     ap: 'payables', stDebt: 'short-term borrowings', ltDebt: 'long-term borrowings', netWorth: 'net worth', cash: 'cash',
   };
   const missing = (Object.keys(names) as DgNumField[]).filter((f) => !found.includes(f)).map((f) => names[f] as string);
-  missing.push('gross block', 'promoter loans'); // in the notes; not read automatically
+  missing.push('gross block', 'promoter loans');
   return {
     vals,
     meta: {

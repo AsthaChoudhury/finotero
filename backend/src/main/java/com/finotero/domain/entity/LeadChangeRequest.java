@@ -47,7 +47,6 @@ public class LeadChangeRequest {
     @Column(name = "decided_at")
     private OffsetDateTime decidedAt;
 
-    // Getters and Setters
     public UUID getId() {
         return id;
     }

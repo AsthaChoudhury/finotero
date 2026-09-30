@@ -10,15 +10,12 @@ interface Props {
   deal: ApiDeal;
   company: Pick<ApiCompany, 'name'>;
   productName?: string;
-  mode: 'draft' | 'view'; // draft = start from the terms; view = the saved letter
+  mode: 'draft' | 'view';
   canEdit: boolean;
-  onEmail: (letter: string) => void; // hands the letter to the email composer
+  onEmail: (letter: string) => void;
   onClose: () => void;
 }
 
-// The mandate letter, generated from the deal's terms (fee, trigger,
-// validity, minimum, exclusivity — edited in the mandate grid), editable
-// before saving. Saving stores it on the deal and marks it Drafted.
 export const MandateModal: FC<Props> = ({ deal, company, productName, mode, canEdit, onEmail, onClose }) => {
   const fromTerms = () => mandateLetter({ company, deal, productName });
   const [text, setText] = useState(mode === 'view' && deal.mandateText ? deal.mandateText : fromTerms());
@@ -30,12 +27,10 @@ export const MandateModal: FC<Props> = ({ deal, company, productName, mode, canE
     changes: {
       mandateText: text,
       mandateApprovedAt: new Date().toISOString(),
-      // Don't walk a sent or signed mandate back to Drafted.
       ...(!deal.mandateStatus || deal.mandateStatus === 'pending' ? { mandateStatus: 'drafted' } : {}),
     },
   }, { onSuccess: () => { showToast('Mandate saved'); after?.(); } });
 
-  // Print from a plain page, so "Save as PDF" gives a clean letter.
   const print = () => {
     const w = window.open('', '_blank');
     if (!w) return showToast('Allow pop-ups to print the mandate');

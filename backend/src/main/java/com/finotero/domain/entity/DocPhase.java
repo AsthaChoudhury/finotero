@@ -5,9 +5,6 @@ import com.finotero.domain.enums.EntityType;
 
 import java.util.regex.Pattern;
 
-// Whether a checklist item is asked of a customer before their first lender
-// login ("pre") or only after ("post"). The defaults: what a lender needs to
-// look at a file at all. Kept in step with V18's UPDATE.
 public final class DocPhase {
     public static final String PRE = "pre";
     public static final String POST = "post";

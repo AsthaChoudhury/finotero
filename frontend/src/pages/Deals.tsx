@@ -7,11 +7,8 @@ import { canTransition, useChangeApplicationStatus } from '../lib/mutations';
 import { showToast } from '../components/shared/Toast';
 import { errorMessage } from '../lib/api';
 
-// Same list the Customers page reads — ApplicationResponseDto already
-// carries companyName/lenderName/productName, so no joins needed here.
 type DealApp = ApiApplication;
 
-// Indian FY starts 1 April.
 const fyStartISO = () => {
   const now = new Date();
   return new Date(now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1, 3, 1).toISOString().slice(0, 10);
@@ -23,8 +20,6 @@ const ageOf = (a: DealApp): number => {
   return Math.floor((Date.now() - new Date(ref).getTime()) / 86400000);
 };
 
-// Post-lender stages only — pre-lender stages (meeting/mandate/docs) have
-// no money conversation yet, and are covered on Customers instead.
 const cols = STAGES.slice(3);
 
 const MIN_VAL_TABS: [number, string][] = [[0, 'All'], [1, '≥ 1 Cr'], [5, '≥ 5 Cr'], [25, '≥ 25 Cr']];
@@ -35,13 +30,12 @@ export const Deals: FC = () => {
   const navigate = useNavigate();
   const appsQ = useApplications();
   const changeStatus = useChangeApplicationStatus();
-  // Zoom out to see every column at once; remembered per browser.
   const [zoom, setZoomState] = useState(() => {
     try { const v = Number(localStorage.getItem('finotero.dealZoom')); return ZOOMS.includes(v) ? v : 1; } catch { return 1; }
   });
   const setZoom = (z: number) => {
     setZoomState(z);
-    try { localStorage.setItem('finotero.dealZoom', String(z)); } catch { /* not saved */ }
+    try { localStorage.setItem('finotero.dealZoom', String(z)); } catch { }
   };
   const stepZoom = (dir: 1 | -1) => setZoom(ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(zoom) + dir))]);
   const [minVal, setMinVal] = useState(0);
@@ -52,9 +46,6 @@ export const Deals: FC = () => {
   const columns = useMemo(() => cols.map((s) => {
     const apps = appsQ.data ?? [];
     let list = apps.filter((a) => a.status === s.id && val(a) >= minVal);
-    // "Disbursed" only shows this-FY disbursements, matching the HTML. With
-    // no disbursements endpoint yet, the date is when the file reached
-    // Disbursed (stageAt).
     if (s.id === 'disbursed') {
       const fy = fyStartISO();
       list = list.filter((a) => (a.stageAt ?? a.outcomeDate ?? '').slice(0, 10) >= fy);
@@ -64,9 +55,6 @@ export const Deals: FC = () => {
     return { stage: s, list, tot };
   }), [appsQ.data, minVal]);
 
-  // PATCH /api/v1/applications/{id}/status. The backend only allows certain
-  // moves (e.g. Login → Feedback, not Login → Sanction); refuse others here
-  // with a readable message rather than letting the request 500.
   const handleDrop = (stageId: string) => {
     const a = appsQ.data?.find((x) => x.id === dragId);
     setDragId(null);

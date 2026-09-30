@@ -52,7 +52,6 @@ public class ImportBatch {
     @Column(name = "committed_at")
     private OffsetDateTime committedAt;
 
-    // Getters and Setters
     public UUID getId() {
         return id;
     }

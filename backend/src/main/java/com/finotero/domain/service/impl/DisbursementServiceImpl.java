@@ -24,7 +24,6 @@ import java.util.UUID;
 @Service
 public class DisbursementServiceImpl implements DisbursementService {
 
-    // Money only moves on a file the lender has sanctioned.
     private static final Set<ApplicationStatus> DISBURSABLE = EnumSet.of(
             ApplicationStatus.SANCTION, ApplicationStatus.TS, ApplicationStatus.DISBPEND, ApplicationStatus.DISBURSED);
 

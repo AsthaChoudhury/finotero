@@ -37,11 +37,6 @@ import { openMeeting } from '../lib/meetingBus';
 const DAY = 86400000;
 const plural = (n: number, noun: string) => (n ? `${n} ${noun}${n === 1 ? '' : 's'}` : '');
 
-// One row-group per Deal (confirmed grain — a company with two concurrent
-// deals, e.g. Meridian Textiles' TL + WCDL, shows as two DealSections,
-// same Insolare-shaped case the Company/Deal split exists for). KYC
-// documents are company-level (they don't repeat per deal); mandate,
-// lender files, assignment and everything else here is per-deal.
 export const CustomerDetail: FC = () => {
   const { id = '' } = useParams();
   const navigate = useNavigate();
@@ -56,7 +51,6 @@ export const CustomerDetail: FC = () => {
   const checklistQ = useChecklistItems();
   const docsQ = useCompanyDocuments(id);
   const disbQ = useDisbursements();
-  // Optional — see useUsers.
   const usersQ = useUsers(isAdmin);
   const settingsQ = useSettings();
   const [newDealOpen, setNewDealOpen] = useState(false);
@@ -75,7 +69,6 @@ export const CustomerDetail: FC = () => {
   }, [companyDeals, appsQ.data]);
   const allApps = useMemo(() => companyDeals.flatMap((d) => dealApps[d.id] || []), [companyDeals, dealApps]);
 
-  // Before any file reaches Login, only the pre-login items (plus anything already in).
   const docView = useMemo(
     () => (company ? docProgress(company.entityType, checklistQ.data ?? [], docsQ.data ?? [], allApps) : null),
     [company, checklistQ.data, docsQ.data, allApps],
@@ -165,7 +158,6 @@ export const CustomerDetail: FC = () => {
               onClick={() => {
                 const what = [plural(companyDeals.length, 'deal'), plural(allApps.length, 'lender file')].filter(Boolean).join(' and ');
                 if (window.confirm(`Delete ${company.name}${what ? ` along with ${what}` : ''}? This can't be undone from the app.`)) {
-                  // Leave first: this page would otherwise refetch the deleted customer.
                   navigate('/customers');
                   deleteCompany.mutate(company.id);
                 }
@@ -179,7 +171,6 @@ export const CustomerDetail: FC = () => {
       </div>
       <div className="body">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {/* ===== company snapshot ===== */}
           <div className="kpis">
             {kpis.map(([l, v, s, col], i) => (
               <div className="kpi" key={i}>
@@ -190,7 +181,6 @@ export const CustomerDetail: FC = () => {
             ))}
           </div>
 
-          {/* ===== contact actions ===== */}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button className="btn" onClick={() => openMeeting({ companyId: company.id })}><IconClock />Schedule</button>
             <button className="btn pri" onClick={() => setNewDealOpen(true)}><IconPlus />New deal</button>
@@ -207,7 +197,6 @@ export const CustomerDetail: FC = () => {
           </div>
 
           <div className="recGrid" style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: 13, alignItems: 'start' }}>
-            {/* ===== left column: one section per deal ===== */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
               {companyDeals.length === 0 && (
                 <div className="panel"><div className="empty">No deals yet for this company.</div></div>
@@ -230,9 +219,7 @@ export const CustomerDetail: FC = () => {
               ))}
             </div>
 
-            {/* ===== right column: company-level ===== */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
-              {/* ---- documents (KYC docs don't repeat per deal) ---- */}
               <div className="panel">
                 <h3 style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
                   Documents
@@ -263,7 +250,6 @@ export const CustomerDetail: FC = () => {
                 </div>
               </div>
 
-              {/* ---- company details ---- */}
               <div className="panel">
                 <h3 style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
                   Details
@@ -287,18 +273,15 @@ export const CustomerDetail: FC = () => {
   );
 };
 
-// ===== one deal's worth of the old single-customer page: lender files,
-// mandate, details, did-not-proceed, history — everything that varies per
-// requirement rather than per company. =====
 interface DealSectionProps {
   deal: ApiDeal;
   applications: ApiApplication[];
   lenders: ApiLender[];
   products: ApiProduct[];
-  tranches: ApiDisbursement[]; // this deal's
-  messages: ApiCommunication[]; // this deal's, newest first
+  tranches: ApiDisbursement[];
+  messages: ApiCommunication[];
   companyEmail: string | null;
-  users: ApiUser[] | undefined; // undefined while /api/v1/users is unavailable
+  users: ApiUser[] | undefined;
   isAdmin: boolean;
   currentUserId: string | undefined;
   navigate: (path: string) => void;
@@ -308,8 +291,6 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
   const [expandedApp, setExpandedApp] = useState<Record<string, boolean>>({});
   const [logOpen, setLogOpen] = useState(false);
   const disbByApp = disbursedByApp(tranches);
-  // Same rule as ApplicationServiceImpl.createApplication: agents can only
-  // log files on deals assigned to them.
   const canLog = isAdmin || (!!currentUserId && d.assignedToId === currentUserId);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [mandOpen, setMandOpen] = useState(false);
@@ -354,9 +335,6 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
     ['First login', firstLogin ? fmtD(firstLogin) : 'not logged'],
   ];
 
-  // Number/text fields in the mandate grid and remarks save on blur, not per
-  // keystroke — each save is a full PUT of the deal. `key` resets them when
-  // the server copy changes.
   const blurNum = (field: keyof ApiDeal) => (e: FocusEvent<HTMLInputElement>) => {
     const v = numOrNull(e.target.value);
     if (v !== d[field]) onPatchDeal({ [field]: v });
@@ -371,7 +349,6 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
           onClose={() => setLogOpen(false)}
         />
       )}
-      {/* ---- deal sub-header ---- */}
       <h3 style={{ display: 'flex', alignItems: 'center', gap: 9, flexWrap: 'wrap' }}>
         {productName(d.productId) || 'Deal'} <span className="mono" style={{ fontSize: 13, color: 'var(--mut)' }}>{fmtA(d.amountRequested)}</span>
         <span className="stpill" style={{ color: mand.c, background: mand.c + '1A', letterSpacing: 0, textTransform: 'none' }}>{mand.s} mandate</span>
@@ -440,7 +417,6 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
         </div>
       </div>
 
-      {/* ---- lender files ---- */}
       <div style={{ padding: '0 0 4px' }}>
         <h3 style={{ fontSize: 12 }}>Lender files · {list.length}</h3>
         {list.length ? (
@@ -492,7 +468,6 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
                       {open && (
                         <tr>
                           <td colSpan={8} style={{ background: 'var(--raise)', padding: '11px 8px', height: 'auto' }}>
-                            {/* login/outcome dates are server-owned — no write path on the backend yet */}
                             <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 12, marginBottom: 8 }}>
                               <span><span className="lbl">Login </span>{fmtD(a.loginDate)}</span>
                               <span><span className="lbl">{a.status === 'rejected' ? 'Rejected ' : 'Sanctioned '}</span>{fmtD(a.outcomeDate)}</span>
@@ -530,7 +505,6 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
         ) : <div className="empty">Not logged with any lender yet.</div>}
       </div>
 
-      {/* ---- did not proceed ---- */}
       {(rej.length + custRej.length > 0) && (
         <div style={{ padding: '10px 17px 4px', borderTop: '1px solid var(--line)' }}>
           <h3 style={{ fontSize: 12 }}>Did not proceed · {rej.length + custRej.length}</h3>
@@ -549,7 +523,6 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
         </div>
       )}
 
-      {/* ---- mandate ---- */}
       <div style={{ borderTop: '1px solid var(--line)' }}>
         <h3 style={{ display: 'flex', alignItems: 'center', gap: 9, cursor: 'pointer', fontSize: 12 }} onClick={() => setMandOpen((o) => !o)}>
           <span style={{ color: 'var(--dim)' }}>{mandOpen ? <IconChevD /> : <IconChevR />}</span>
@@ -645,7 +618,6 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
         )}
       </div>
 
-      {/* ---- deal details ---- */}
       <div style={{ borderTop: '1px solid var(--line)', padding: '10px 17px 4px' }}>
         <h3 style={{ fontSize: 12, marginBottom: 6 }}>Details</h3>
         <div className="dRow"><span className="dK">Requirement</span><span className="dV"><EditableCell value={d.amountRequested} type="num" placeholder="add amount" onCommit={(v) => onPatchDeal({ amountRequested: numOrNull(v) })} /></span></div>
@@ -681,7 +653,6 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
             {REN_ST.map((p) => <option key={p}>{p}</option>)}
           </select>
         </span></div>
-        {/* driveFolderUrl isn't part of DealRequest, so it can't be saved from here yet */}
         <div className="dRow"><span className="dK">Drive folder</span><span className="dV">
           {d.driveFolderUrl
             ? <a href={d.driveFolderUrl} target="_blank" rel="noopener noreferrer" style={{ fontSize: 12 }}>Open folder ↗</a>
@@ -697,7 +668,6 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
         </div>
       </div>
 
-      {/* ---- history timeline ---- */}
       {(() => {
         const ev: [string, string, string, string, string?][] = [];
         ev.push([d.createdAt, 'Deal opened', '', '#6B7684']);
@@ -715,8 +685,6 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
           const lender = m.lenderId ? lenders.find((l) => l.id === m.lenderId)?.name : null;
           ev.push([m.createdAt, `${KIND_LABEL[m.kind] ?? 'Message sent'}${lender ? ` to ${lender}` : ''}`, `${m.channel === 'whatsapp' ? 'WhatsApp' : 'Email'} · ${m.recipient ?? ''}`, '#3F6E8C', m.applicationId ?? undefined]);
         });
-        // Sent / forwarded show as message rows when there's a message for them;
-        // the deal's own dates cover older data from before messages were logged.
         const logged = new Set(messages.map((m) => m.kind));
         ([['mandateApprovedAt', 'Mandate drafted', ''], ['mandateSentAt', 'Mandate sent to customer', 'mandate'], ['mandateDate', 'Mandate signed', ''], ['mandateFwdAt', 'Mandate forwarded to lender', 'mandate_forward']] as const)
           .forEach(([k, l, kind]) => { if (d[k] && !(kind && logged.has(kind))) ev.push([d[k] as string, l, '', '#0E8A80']); });

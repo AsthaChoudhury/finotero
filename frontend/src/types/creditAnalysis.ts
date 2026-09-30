@@ -1,8 +1,3 @@
-// Ported verbatim from the HTML's grab() / anlNums() / parseCredMatrix() /
-// anlCompute() / anlInsights() / fmtCr(). This is real domain logic (Tandon
-// Method II MPBF, liquidity/coverage ratios, cash-cycle math), not UI — kept
-// client-side for now per the decision to move it to Spring Boot later.
-
 export const fmtCr = (v: number | null | undefined): string => {
   if (v === null || v === undefined || isNaN(v)) return '—';
   return Math.abs(v) >= 100
@@ -15,9 +10,6 @@ const anlNums = (line: string): number[] => {
   return m.map((x) => parseFloat(x.replace(/[,%]/g, ''))).filter((v) => !isNaN(v));
 };
 
-// grab() — finds a labeled figure in the pasted report text. Tries start-of-
-// line first, then anywhere in the line (the ratios report prints two
-// figures side by side and the second never starts a line).
 function grab(text: string, label: string, opts?: { all?: boolean }): number | number[] | undefined {
   const lines = String(text).split('\n');
   const esc2 = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -98,9 +90,6 @@ export interface Computed {
   wcToRev?: number; deCalc?: number;
 }
 
-// anlCompute() — the appraisal maths. Tandon Method II base is current
-// liabilities OTHER than bank borrowings; including the cash credit would
-// double-count the very thing being sized.
 export function anlCompute(d: ParsedReport): Computed {
   const n = (v: unknown) => (v === undefined || v === null || v === '' ? null : Number(v));
   const rev = n(d.revenue), ca = n(d.ca), cl = n(d.cl), st = n(d.stDebt), lt = n(d.ltDebt);
@@ -120,9 +109,6 @@ export function anlCompute(d: ParsedReport): Computed {
   }
   if (rev) o.turnoverLimit = 0.2 * rev;
 
-  // Quick ratio strips every current asset that won't become cash on
-  // demand, not just inventory — subtracting inventory alone reads far
-  // healthier than the filed quick ratio typically is.
   if (csh !== null && rec !== null && cl) { o.quick = (csh + rec) / cl; o.quickBasis = 'cash + receivables'; }
   else if (ca !== null && inv !== null && cl) { o.quick = (ca - inv) / cl; o.quickBasis = 'current assets less inventory'; }
 
@@ -148,8 +134,6 @@ export const SEV: Record<Severity, [string, string]> = {
   ok: ['In order', 'var(--grn)'],
 };
 
-// anlInsights() — rules off the computed thresholds, each with what to do
-// about it. Ordered by severity: bad, warn, note, ok.
 export function anlInsights(d: ParsedReport, c: Computed): Insight[] {
   const out: Insight[] = [];
   const n = (v: unknown) => (v === undefined || v === null || v === '' ? null : Number(v));

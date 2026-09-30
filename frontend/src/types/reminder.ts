@@ -1,5 +1,3 @@
-// Matches REM_WIN / REM_KINDS in the HTML, ported verbatim.
-
 export const REM_WIN: [string, string, number][] = [
   ['now', 'Now', 0],
   ['3d', '3 days', 3],
@@ -23,10 +21,10 @@ export interface Reminder {
   kind: keyof typeof REM_KINDS;
   title: string;
   sub: string;
-  due: string | null; // ISO date
+  due: string | null;
   time?: string;
-  late: number | null; // days: negative = overdue, 0 = today, positive = upcoming
-  cid: string | null; // customer id, if any (drives selectability)
+  late: number | null;
+  cid: string | null;
   appId?: string;
   lender?: string;
 }

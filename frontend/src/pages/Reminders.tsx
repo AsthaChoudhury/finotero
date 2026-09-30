@@ -13,11 +13,8 @@ import {
 } from '../lib/queries';
 import { useUpdateApplication } from '../lib/mutations';
 
-// Follow-ups move their next-action date; quiet files are snoozed. Other
-// kinds are dated by the thing itself (a renewal, a meeting) and don't move.
 const MOVABLE = ['followup', 'quiet'];
 
-// Which customer message a reminder turns into.
 type MsgKind = 'status' | 'docs' | 'nudge';
 const msgKindFor = (k: string): MsgKind => (k === 'status' ? 'status' : k === 'docs' ? 'docs' : 'nudge');
 interface QueueItem { companyId: string; dealId?: string; kind: MsgKind }
@@ -46,7 +43,6 @@ export const Reminders: FC = () => {
   const [kind, setKind] = useState('');
   const [sel, setSel] = useState<Record<string, boolean>>({});
   const pushDays = settingsQ.data?.remPushDays ?? 3;
-  // "Send today": one composer per selected customer, in turn.
   const [queue, setQueue] = useState<QueueItem[] | null>(null);
   const [qi, setQi] = useState(0);
   const [note, setNote] = useState<ReminderRow | null>(null);
@@ -58,7 +54,6 @@ export const Reminders: FC = () => {
     setQi(0); setQueue(items);
   };
   const next = () => { if (queue && qi + 1 < queue.length) setQi(qi + 1); else { setQueue(null); setSel({}); } };
-  // What a reminder is about, for kinds that aren't a customer message.
   const noteText = (r: ReminderRow) => {
     if ((r.kind === 'followup' || r.kind === 'quiet') && r.appId) {
       return appsQ.data?.find((a) => a.id === r.appId)?.lenderRemarks || 'No remarks on record for this file yet.';
@@ -144,7 +139,6 @@ export const Reminders: FC = () => {
           </div>
         ) : loading ? <div className="empty">Loading reminders…</div> : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
-          {/* ===== one control bar: window + send actions ===== */}
           <div className="fbar" style={{ gap: 9 }}>
             <div className="tabs">
               {REM_WIN.map(([k, l]) => (
@@ -166,7 +160,6 @@ export const Reminders: FC = () => {
             </button>
           </div>
 
-          {/* ===== selection row ===== */}
           {selectableIds.length > 0 && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 12, color: 'var(--mut)' }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
@@ -177,7 +170,6 @@ export const Reminders: FC = () => {
             </div>
           )}
 
-          {/* ===== kind filter chips, only for kinds actually present ===== */}
           {inWindow.length > 0 && (
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <button className={`fchip${kind ? '' : ' on'}`} onClick={() => setKind('')}>All</button>
@@ -189,7 +181,6 @@ export const Reminders: FC = () => {
             </div>
           )}
 
-          {/* ===== the list ===== */}
           <div className="panel">
             {list.length ? list.slice(0, 60).map((r) => {
               const [lab, col] = REM_KINDS[r.kind] || ['Reminder', '#6B7684'];
@@ -233,7 +224,6 @@ export const Reminders: FC = () => {
             )}
           </div>
 
-          {/* ===== how it works ===== */}
           <div style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.7, padding: '0 2px' }}>
             <b>Manual:</b> nothing is chased on its own — tick the box on any reminder (or Select all), then choose <b>Send today</b> to
             open a draft for each customer, or <b>Send after {pushDays} days</b> to push the whole selection out instead. Only customers

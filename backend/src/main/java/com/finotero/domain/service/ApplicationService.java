@@ -9,8 +9,6 @@ import java.util.List;
 import java.util.UUID;
 
 public interface ApplicationService {
-    // isAdmin sees every application in the org; an agent only sees applications
-    // on deals assigned to them.
     Page<ApplicationResponseDto> getApplications(UUID orgId, ApplicationStatus status, Pageable pageable,
             UUID currentUserId, boolean isAdmin);
 

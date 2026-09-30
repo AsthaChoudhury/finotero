@@ -4,7 +4,7 @@ import { IconClock } from '../icons/icon';
 
 export interface PipelineStep {
     label: string;
-    variant?: 'go' | 'no' | 'default'; // matches .step / .step.go / .step.no
+    variant?: 'go' | 'no' | 'default';
     onClick?: () => void;
 }
 
@@ -12,19 +12,16 @@ interface PipelineRowProps {
     customerName: string;
     lenderName: string;
     status: string;
-    subLine?: ReactNode;      // e.g. product · sanctioned date, or next action
-    steps?: PipelineStep[];   // NEXT_STEPS buttons for this application's status
-    rightBadge?: ReactNode;   // e.g. "12d" age pill, or due-in-Nd text
-    rightValue?: ReactNode;   // e.g. fmtA(appVal(a))
+    subLine?: ReactNode;
+    steps?: PipelineStep[];
+    rightBadge?: ReactNode;
+    rightValue?: ReactNode;
     onOpenCustomer?: () => void;
     onOpenLender?: () => void;
     onOpenFile?: () => void;
     onSnooze?: () => void;
 }
 
-// Matches the `.hrow` markup shared, near-verbatim, by vHome()'s `wrow()`
-// (waiting-on-money list) and `nrow()` (needs-you-today list) — the only
-// real differences between those two are what goes in subLine/rightBadge.
 export const PipelineRow: FC<PipelineRowProps> = ({
     customerName, lenderName, status, subLine, steps = [],
     rightBadge, rightValue, onOpenCustomer, onOpenLender, onOpenFile, onSnooze,

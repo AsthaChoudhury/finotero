@@ -12,7 +12,6 @@ export interface AuthUser {
   isActive?: boolean;
 }
 
-// POST /api/auth/login and /refresh -> ApiResponse<AuthResponse>
 interface AuthResponse {
   token: string;
   refreshToken: string | null;
@@ -24,7 +23,6 @@ interface AuthResponse {
   mustChangePassword: boolean;
 }
 
-// GET /api/auth/me -> ApiResponse<UserProfileResponse>
 interface UserProfileResponse {
   id: string;
   organizationId: string;
@@ -39,8 +37,6 @@ type Result = { ok: true } | { ok: false; error: string };
 
 interface AuthContextValue {
   currentUser: AuthUser | null;
-  // Set from the login response. /me doesn't expose it, so it's persisted
-  // locally to survive a reload until the password is actually changed.
   mustChangePassword: boolean;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<Result>;
@@ -50,7 +46,7 @@ interface AuthContextValue {
 
 const MUST_CHANGE_KEY = 'finotero_must_change';
 const readMustChange = () => { try { return localStorage.getItem(MUST_CHANGE_KEY) === '1'; } catch { return false; } };
-const writeMustChange = (v: boolean) => { try { if (v) localStorage.setItem(MUST_CHANGE_KEY, '1'); else localStorage.removeItem(MUST_CHANGE_KEY); } catch { /* storage blocked */ } };
+const writeMustChange = (v: boolean) => { try { if (v) localStorage.setItem(MUST_CHANGE_KEY, '1'); else localStorage.removeItem(MUST_CHANGE_KEY); } catch { } };
 
 const fetchMe = async (): Promise<AuthUser> => {
   const p = unwrap((await api.get<ApiEnvelope<UserProfileResponse>>('/api/auth/me')).data);
@@ -74,10 +70,8 @@ export const AuthProvider: FC<{ children: ReactNode }> = ({ children }) => {
     queryClient.clear();
   };
 
-  // Refresh token rejected by the backend -> session is dead, sign out.
   useEffect(() => onAuthFailure(clearSession), []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Token present but /me failed for a non-refreshable reason (e.g. user deactivated).
   useEffect(() => {
     if (me.isError) clearSession();
   }, [me.isError]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -101,7 +95,6 @@ export const AuthProvider: FC<{ children: ReactNode }> = ({ children }) => {
 
   const logout = () => {
     const rt = tokens.refresh();
-    // Fire-and-forget: revoke the server session, but sign out locally regardless.
     if (rt) api.post('/api/auth/logout', { refreshToken: rt }).catch(() => {});
     clearSession();
   };

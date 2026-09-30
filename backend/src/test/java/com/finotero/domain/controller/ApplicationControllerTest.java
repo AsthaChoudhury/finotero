@@ -62,10 +62,6 @@ class ApplicationControllerTest {
         orgId = UUID.randomUUID();
         userId = UUID.randomUUID();
         mockPrincipal = new UserPrincipal(userId, orgId, "test@finotero.com", "password", true);
-        // addFilters = false skips the security filter chain, so a request
-        // post-processor like .with(user(...)) never reaches
-        // @AuthenticationPrincipal. Put the principal on the context directly;
-        // MockMvc runs the request on this thread.
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(mockPrincipal, null, mockPrincipal.getAuthorities()));
     }

@@ -81,8 +81,6 @@ public class DealServiceImpl implements DealService {
         deal.setUpdatedBy(currentUser);
 
         mapRequestToEntity(request, deal, currentUser, orgId, company);
-        // An agent's new deal is theirs: they can't hand it to someone else,
-        // and an unassigned one would drop out of their view.
         if (!isAdmin) {
             assign(deal, currentUser, currentUser);
         }
@@ -143,8 +141,6 @@ public class DealServiceImpl implements DealService {
                 : companyRepository.findByIdAndOrganizationId(request.companyId(), orgId)
                         .orElseThrow(() -> new ResourceNotFoundException("Company", "id", request.companyId()));
 
-        // Only admins reassign. The UI resends the whole deal, so an unchanged
-        // assignee is fine; anything else from an agent is refused.
         UUID currentAssignee = deal.getAssignedTo() == null ? null : deal.getAssignedTo().getId();
         if (!isAdmin && !java.util.Objects.equals(currentAssignee, request.assignedToId())) {
             throw new AccessDeniedException("Only an admin can reassign a deal");
@@ -167,7 +163,6 @@ public class DealServiceImpl implements DealService {
         User currentUser = userRepository.findById(currentUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", currentUserId));
 
-        // The deal's files go with it.
         OffsetDateTime now = OffsetDateTime.now();
         applicationRepository.softDeleteByDealId(id, now);
         deal.setDeletedAt(now);

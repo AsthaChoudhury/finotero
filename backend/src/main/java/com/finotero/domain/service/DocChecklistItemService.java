@@ -8,7 +8,6 @@ import java.util.UUID;
 
 public interface DocChecklistItemService {
 
-    // Both filters optional. entityType implies CUSTOMER scope.
     List<DocChecklistItemResponse> getChecklistItems(UUID orgId, String entityType, String scope);
 
     DocChecklistItemResponse createChecklistItem(DocChecklistItemRequest request, UUID orgId, UUID userId);

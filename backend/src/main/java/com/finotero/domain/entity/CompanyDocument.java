@@ -9,8 +9,6 @@ import java.util.UUID;
 import org.hibernate.annotations.JdbcType;
 import org.hibernate.dialect.PostgreSQLEnumJdbcType;
 
-// KYC-style documents belong to the Company (its identity docs don't repeat
-// per Deal), unlike lender-facing documents which stay per-Application.
 @Entity
 @Table(name = "company_documents")
 public class CompanyDocument {
@@ -58,7 +56,6 @@ public class CompanyDocument {
         this.updatedAt = OffsetDateTime.now();
     }
 
-    // Getters and Setters
     public UUID getId() {
         return id;
     }

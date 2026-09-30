@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.UUID;
 
 @RestController
-@RequestMapping({ "/api/v1/applications", "/api/applications" }) // unversioned alias kept
+@RequestMapping({ "/api/v1/applications", "/api/applications" })
 public class ApplicationController {
 
     private final ApplicationService applicationService;
@@ -27,9 +27,6 @@ public class ApplicationController {
         this.applicationService = applicationService;
     }
 
-    // Every response uses the same ApiResponse { success, message, data }
-    // envelope as the rest of /api/v1. The list's data is a Spring Page
-    // (content, totalElements, totalPages, number, ...).
     @GetMapping
     public ResponseEntity<ApiResponse<Page<ApplicationResponseDto>>> getApplications(
             @RequestParam(required = false) ApplicationStatus status,

@@ -65,18 +65,12 @@ public class JwtUtils {
         return false;
     }
 
-    // High-entropy opaque refresh token — not a JWT. Only its hash is ever
-    // stored (see hashToken), so a leaked database dump doesn't hand out
-    // usable tokens.
     public String generateRefreshToken() {
         byte[] randomBytes = new byte[32];
         SECURE_RANDOM.nextBytes(randomBytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes);
     }
 
-    // SHA-256, not BCrypt: refresh tokens are already high-entropy random
-    // values (unlike passwords), and lookup needs a deterministic hash to
-    // query by — BCrypt's per-call salt makes that impossible.
     public String hashToken(String rawToken) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");

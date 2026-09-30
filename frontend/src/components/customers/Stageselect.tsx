@@ -7,8 +7,6 @@ interface StageSelectProps {
     onChange: (next: string) => void;
 }
 
-// Matches stageSel() — the colored dot + native <select> used for an
-// application's pipeline stage, grouped into "Pipeline" vs "Parked".
 export const StageSelect: FC<StageSelectProps> = ({ status, short, onChange }) => {
     const s = stg(status);
     return (

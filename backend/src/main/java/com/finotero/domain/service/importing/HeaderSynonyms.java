@@ -6,13 +6,6 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
-// Column names are only known from the schema notes ("Tech dump AMT",
-// "Aug26 Assigned", "Aug26 ... Next Follow-up date", etc.) — the two sheets
-// don't necessarily use identical headers for the same concept. This maps
-// every header variant we know about onto one logical ImportField, so the
-// parser doesn't care which sheet it's reading. When the real workbook
-// turns up a header we didn't anticipate, add it here rather than touching
-// parsing logic.
 public final class HeaderSynonyms {
 
     private HeaderSynonyms() {
@@ -45,17 +38,6 @@ public final class HeaderSynonyms {
         SYNONYMS.put(ImportField.REFERRED_BY, List.of("referred by", "referral", "referrer"));
     }
 
-    /**
-     * Maps each logical field to the column index it was found at in this
-     * header row, by normalized (lowercased, whitespace-collapsed) exact
-     * match against the synonym list. A field with no matching header is
-     * simply absent from the result — callers decide whether that's fatal.
-     * When a header string matches more than one field's synonyms (e.g.
-     * Aug26's "Amount" column matching both AMOUNT_REQUESTED and
-     * LOGGED_AMOUNT), the first field checked, in enum declaration order,
-     * claims it — AMOUNT_REQUESTED before LOGGED_AMOUNT, so a single
-     * "Amount" column is read as the deal's requested amount.
-     */
     public static Map<ImportField, Integer> mapHeaders(Row headerRow) {
         Map<ImportField, Integer> result = new EnumMap<>(ImportField.class);
         if (headerRow == null) {

@@ -35,7 +35,6 @@ public class ApplicationServiceImpl implements ApplicationService {
         private final ApplicationMapper applicationMapper;
         private final Clock clock;
 
-        // Transition Validation Map
         private static final Map<ApplicationStatus, Set<ApplicationStatus>> ALLOWED_TRANSITIONS = new EnumMap<>(
                         ApplicationStatus.class);
 
@@ -190,8 +189,6 @@ public class ApplicationServiceImpl implements ApplicationService {
                 app.setNextAction(dto.nextAction());
                 app.setNextActionDate(dto.nextActionDate());
                 app.setSnoozeUntil(dto.snoozeUntil());
-                // Correcting who a file is with, or under which product (logged
-                // against the wrong one). Same duplicate rule as creating.
                 Lender lender = app.getLender();
                 Product product = app.getProduct();
                 if (dto.lenderId() != null && (lender == null || !dto.lenderId().equals(lender.getId()))) {
@@ -243,11 +240,6 @@ public class ApplicationServiceImpl implements ApplicationService {
                 return applicationMapper.toDto(applicationRepository.save(app));
         }
 
-        // Same rule as the original setStage(): the first move to Login records
-        // the login date, and the lender's first decision (Sanction, Term
-        // Sheet or Rejected) records the outcome date. Existing dates are kept,
-        // so a file that bounces through Hold, or came in via the Excel import
-        // with its real dates, isn't overwritten. These two dates drive TAT.
         private void stampMilestoneDates(Application app, ApplicationStatus newStatus) {
                 LocalDate today = LocalDate.now(clock);
                 if (newStatus == ApplicationStatus.LOGIN && app.getLoginDate() == null) {
@@ -276,7 +268,6 @@ public class ApplicationServiceImpl implements ApplicationService {
         @Transactional(readOnly = true)
         public List<StageHistoryResponseDto> getStageHistory(UUID id, UUID orgId, UUID currentUserId,
                         boolean isAdmin) {
-                // Ensure org ownership and assignment visibility
                 getApplicationById(id, orgId, currentUserId, isAdmin);
                 return historyRepository.findByApplicationIdOrderByChangedAtDesc(id)
                                 .stream()

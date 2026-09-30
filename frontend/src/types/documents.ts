@@ -1,9 +1,3 @@
-// Matches the HTML's unified document engine (docStore/docRec/docSum),
-// scoped here to the 'lender' side (a flat, fixed checklist — LENDER_DOCS).
-// The 'cust' side needs the entity-type-dependent checklist (entityCats/
-// entityChecklist) which isn't built yet; DocChips below only takes a flat
-// `need` list for now, so it already works for both once that exists.
-
 export const LENDER_DOCS = [
   'DSA / Channel Partner Agreement',
   'Payout & Commission Grid',
@@ -15,7 +9,7 @@ export const LENDER_DOCS = [
 ];
 
 export interface DocRecord {
-  st: string; // one of DOC_STATES ids ('pending' default)
+  st: string;
   src: string;
   link: string;
   at: string;
@@ -23,10 +17,6 @@ export interface DocRecord {
 
 export const emptyDocRecord = (): DocRecord => ({ st: 'pending', src: '', link: '', at: '' });
 
-// Ported verbatim from DOC_SETS/ENTITY_TYPES/DEFAULT_ENTITY_TYPE — the
-// shipped default customer document checklist, per entity type. Admin-
-// editable (Settings clones this into an override, same as S.docSets in
-// the HTML) — see types/settings.ts for the override shape.
 export const ENTITY_TYPES = ['Sole Proprietorship', 'Private Limited Company', 'Partnership Firm/LLP'] as const;
 export type EntityType = typeof ENTITY_TYPES[number];
 export const DEFAULT_ENTITY_TYPE: EntityType = 'Private Limited Company';

@@ -7,10 +7,6 @@ import { useAuth } from '../../context/AuthContext';
 import { duplicateText, findDuplicate } from '../../lib/customerMatch';
 import { DEFAULT_ENTITY_TYPE, ENTITY_TYPE_LABELS, type EntityType } from '../../types/company';
 
-// New customer: name, entity type, contact. Warns while typing when the
-// name (ignoring Pvt Ltd / LLP and the like) or the mobile number is already
-// on record, and whose it is. Adding anyway is allowed — two firms can share
-// a trading name.
 export const NewCustomerModal: FC<{ initialName?: string; onClose: () => void }> = ({ initialName = '', onClose }) => {
   const navigate = useNavigate();
   const { currentUser } = useAuth();

@@ -30,8 +30,6 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Who a deal belongs to (create, claim, release, reassign) and correcting a
-// file's lender/product, against live Postgres.
 @SpringBootTest
 @Transactional
 class DealOwnershipIntegrationTest {
@@ -91,7 +89,6 @@ class DealOwnershipIntegrationTest {
 
         DealResponse claimed = dealService.claimDeal(pool.id(), orgId, riya.getId(), false);
         assertThat(claimed.assignedToId()).isEqualTo(riya.getId());
-        // Someone else's deal can't be claimed out from under them.
         assertThatThrownBy(() -> dealService.claimDeal(arjuns.id(), orgId, riya.getId(), false))
                 .isInstanceOf(ConflictException.class);
 
@@ -106,9 +103,7 @@ class DealOwnershipIntegrationTest {
 
         assertThatThrownBy(() -> dealService.updateDeal(d.id(), deal(companyId, null, arjun.getId()), orgId,
                 riya.getId(), false)).isInstanceOf(AccessDeniedException.class);
-        // Resending the same assignee (every inline edit does) is fine.
         dealService.updateDeal(d.id(), deal(companyId, null, riya.getId()), orgId, riya.getId(), false);
-        // Admins reassign freely.
         assertThat(dealService.updateDeal(d.id(), deal(companyId, null, arjun.getId()), orgId, admin.getId(), true)
                 .assignedToId()).isEqualTo(arjun.getId());
     }
@@ -129,7 +124,6 @@ class DealOwnershipIntegrationTest {
         assertThat(moved.lenderId()).isEqualTo(axis);
         assertThat(moved.productId()).isEqualTo(tl);
 
-        // Axis already has a live Cash Credit file on this deal.
         assertThatThrownBy(() -> applicationService.updateApplication(a.id(),
                 new UpdateApplicationRequestDto(null, null, null, null, null, null, null, cc), orgId, admin.getId(),
                 true)).isInstanceOf(IllegalArgumentException.class);
@@ -164,12 +158,10 @@ class DealOwnershipIntegrationTest {
         assertThat(after.mandateSentAt()).isNotNull();
         assertThat(after.mandateFwdAt()).isNotNull();
 
-        // Logged against the deal's company, visible to its owner and admins, not other agents.
         assertThat(communicationService.forCompany(companyId, orgId, riya.getId(), false)).hasSize(3);
         assertThat(communicationService.forCompany(companyId, orgId, admin.getId(), true)).hasSize(3);
         assertThat(communicationService.forCompany(companyId, orgId, arjun.getId(), false)).isEmpty();
 
-        // Someone else's deal can't be written to.
         assertThatThrownBy(() -> communicationService.log(msg("status", d.id()), orgId, arjun.getId(), false))
                 .isInstanceOf(AccessDeniedException.class);
     }

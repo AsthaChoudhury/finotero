@@ -8,7 +8,6 @@ on:
 jobs:
   backend:
     runs-on: ubuntu-latest
-    # The integration tests write to a real Postgres (Flyway migrates it on start).
     services:
       postgres:
         image: postgres:16

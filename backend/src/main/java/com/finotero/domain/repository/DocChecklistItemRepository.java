@@ -30,8 +30,6 @@ public interface DocChecklistItemRepository extends JpaRepository<DocChecklistIt
     List<DocChecklistItem> findAllByOrganizationIdAndScope(@Param("orgId") UUID orgId,
             @Param("scope") ChecklistScope scope);
 
-    // All rows of a scope, active or not — used to decide whether an org's
-    // checklist for that scope was ever seeded.
     @Query("SELECT COUNT(d) FROM DocChecklistItem d WHERE d.organization.id = :orgId AND d.scope = :scope")
     long countByOrganizationIdAndScope(@Param("orgId") UUID orgId, @Param("scope") ChecklistScope scope);
 }

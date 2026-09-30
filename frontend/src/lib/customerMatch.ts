@@ -1,7 +1,5 @@
 import type { ApiCompany, ApiDeal, ApiUser } from './queries';
 
-// "Zenith Foods LLP", "zenith foods pvt. ltd." and "Zenith Foods" are one
-// customer: drop the legal suffix, punctuation and case.
 const LEGAL_TAIL = /[\s,.]+(private limited|pvt\.? ?ltd\.?|pvt|limited|ltd\.?|llp|inc\.?|& co\.?|and co\.?)\s*$/i;
 export const coreName = (n: string) => { let s = n.trim(); for (let i = 0; i < 2; i++) s = s.replace(LEGAL_TAIL, ''); return s; };
 export const normName = (n: string | null | undefined) =>
@@ -11,14 +9,10 @@ const mobile = (p: string | null | undefined) => String(p ?? '').replace(/\D/g, 
 export interface Duplicate {
   company: ApiCompany;
   by: 'name' | 'phone';
-  // yours | unclaimed (open for anyone to claim) | other (someone else's) | none (no deal on it)
   holder: 'you' | 'unclaimed' | 'other' | 'none';
-  holderName?: string; // admins only — agents can't see who else holds what
+  holderName?: string;
 }
 
-// An existing customer that the one being added would duplicate. Every user
-// sees every customer; deals are what's restricted, so an agent's missing
-// deals mean "someone else's".
 export function findDuplicate(
   input: { name: string; phone?: string },
   p: { companies: ApiCompany[]; deals: ApiDeal[]; meId?: string; isAdmin: boolean; users?: ApiUser[] },
@@ -42,7 +36,6 @@ export function findDuplicate(
   };
 }
 
-// What to say about a customer that's already on record.
 export const duplicateText = (d: Duplicate) => {
   const same = d.by === 'phone' ? ' (same phone number)' : '';
   switch (d.holder) {

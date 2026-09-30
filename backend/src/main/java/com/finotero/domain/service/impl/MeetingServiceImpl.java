@@ -70,7 +70,6 @@ public class MeetingServiceImpl implements MeetingService {
         meetingRepository.save(m);
     }
 
-    // Admins can change anything; an agent only what they scheduled.
     private Meeting findEditable(UUID id, UUID orgId, UUID userId, boolean isAdmin) {
         Meeting m = meetingRepository.findActive(id, orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("Meeting", "id", id));

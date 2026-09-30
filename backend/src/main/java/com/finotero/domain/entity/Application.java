@@ -26,8 +26,6 @@ public class Application {
     @JoinColumn(name = "deal_id", nullable = false)
     private Deal deal;
 
-    // Nullable: the source sheet's own convention is NULL/'-' = "Unassigned"
-    // lender, and the applications table has never enforced NOT NULL here.
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "lender_id")
     private Lender lender;
@@ -99,7 +97,6 @@ public class Application {
         this.updatedAt = OffsetDateTime.now();
     }
 
-    // Getters and Setters
     public UUID getId() {
         return id;
     }

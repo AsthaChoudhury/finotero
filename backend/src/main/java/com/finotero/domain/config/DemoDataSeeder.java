@@ -30,20 +30,14 @@ import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
 
-// Sample data for trying the app locally: run with the "demo" profile
-// (./mvnw spring-boot:run -Dspring-boot.run.profiles=demo). Only touches an
-// organisation with no customers yet, so it never mixes into real data, and
-// running it again does nothing. Everything is dated relative to today so
-// Home, Reminders and TAT have something to show.
 @Component
 @Profile("demo")
-@Order(3) // after DataInitializer (org + admin) and DefaultDocChecklistSeeder
+@Order(3)
 public class DemoDataSeeder implements CommandLineRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DemoDataSeeder.class);
     private static final String DEMO_PASSWORD = "demo1234";
 
-    // The main line a file walks to reach a stage (same order as the pipeline).
     private static final List<ApplicationStatus> MAIN_LINE = List.of(
             ApplicationStatus.MANDATE, ApplicationStatus.DOCS, ApplicationStatus.LOGIN, ApplicationStatus.FEEDBACK,
             ApplicationStatus.PD, ApplicationStatus.SANCTION, ApplicationStatus.TS, ApplicationStatus.DISBPEND,
@@ -98,7 +92,6 @@ public class DemoDataSeeder implements CommandLineRunner {
         this.clock = clock;
     }
 
-    // One lender file on a deal: where it is and how it got there.
     private record FileSpec(String lender, ApplicationStatus stage, long logged, Long sanctioned,
             Integer loginDaysAgo, Integer outcomeDaysAgo, int stageDaysAgo, String nextAction, Integer nextInDays,
             long[] tranches) {
@@ -116,7 +109,7 @@ public class DemoDataSeeder implements CommandLineRunner {
                 nextInDays, tranches);
     }
 
-    private static final long L = 100_000; // one lakh
+    private static final long L = 100_000;
 
     private static final List<CustomerSpec> CUSTOMERS = List.of(
             new CustomerSpec("Meridian Textiles Pvt Ltd", EntityType.PRIVATE_LIMITED_COMPANY, "accounts@meridiantex.in",
@@ -231,8 +224,6 @@ public class DemoDataSeeder implements CommandLineRunner {
             }
             deal = dealRepository.save(deal);
             dealByCompany.put(c.name(), deal.getId());
-            // created_at isn't updatable through the entities; back-date it so
-            // "new this week" and days-in-book look like a real book.
             em.flush();
             OffsetDateTime created = now.minusDays(c.createdDaysAgo());
             em.createNativeQuery("UPDATE companies SET created_at = ?1 WHERE id = ?2")
@@ -244,7 +235,6 @@ public class DemoDataSeeder implements CommandLineRunner {
                 seedFile(deal, f, products.get(c.product()), lenders.get(f.lender()), orgId, admin, today, now);
             }
 
-            // Documents in hand: the first N items of this entity type's checklist.
             checklist.stream()
                     .filter(i -> i.getEntityType() == c.type() && !Boolean.FALSE.equals(i.getIsActive()))
                     .limit(c.docsInHand())
@@ -266,12 +256,10 @@ public class DemoDataSeeder implements CommandLineRunner {
         ApplicationResponseDto app = applicationService.createApplication(new CreateApplicationRequestDto(
                 deal.getId(), lenderId, productId, BigDecimal.valueOf(f.logged()), null, null, null),
                 orgId, admin.getId(), true);
-        // Walk the pipeline to the target so the stage history is real.
         for (ApplicationStatus s : pathTo(f.stage())) {
             applicationService.changeStatus(app.id(), new ChangeApplicationStatusRequestDto(s, "Demo data"), orgId,
                     admin.getId(), true);
         }
-        // Tranches need the sanctioned amount on the file first.
         Application a = applicationRepository.findById(app.id()).orElseThrow();
         if (f.sanctioned() != null) {
             a.setSanctionedAmount(BigDecimal.valueOf(f.sanctioned()));
@@ -285,7 +273,6 @@ public class DemoDataSeeder implements CommandLineRunner {
                     orgId, admin.getId(), true);
             daysAgo = Math.max(0, daysAgo - 7);
         }
-        // Back-date to a realistic history (the walk above stamped today).
         a = applicationRepository.findById(app.id()).orElseThrow();
         a.setLoginDate(f.loginDaysAgo() == null ? null : today.minusDays(f.loginDaysAgo()));
         a.setOutcomeDate(f.outcomeDaysAgo() == null ? null : today.minusDays(f.outcomeDaysAgo()));

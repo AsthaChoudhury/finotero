@@ -15,8 +15,6 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.UUID;
 
-// Same authorization stance as LenderController: reading the product list
-// is fine for any agent, editing the master list is admin-only.
 @RestController
 @RequestMapping("/api/v1/products")
 public class ProductController {

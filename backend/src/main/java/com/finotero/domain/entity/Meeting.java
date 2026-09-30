@@ -16,7 +16,6 @@ public class Meeting {
     @JoinColumn(name = "organization_id", nullable = false)
     private Organization organization;
 
-    // Optional since V15: a call or to-do needn't be about a deal or lender.
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "deal_id")
     private Deal deal;
@@ -51,7 +50,6 @@ public class Meeting {
         this.updatedAt = OffsetDateTime.now();
     }
 
-    // Getters and Setters
     public UUID getId() {
         return id;
     }

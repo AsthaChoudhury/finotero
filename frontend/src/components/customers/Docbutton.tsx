@@ -4,12 +4,10 @@ interface DocButtonProps {
     need: number;
     inHand: number;
     queryCount: number;
-    hasOutstanding: boolean; // pending + query > 0
+    hasOutstanding: boolean;
     onClick: () => void;
 }
 
-// Matches docBtn() — a small progress bar + "received/needed" count that
-// opens the full document checklist for a customer or lender.
 export const DocButton: FC<DocButtonProps> = ({ need, inHand, queryCount, hasOutstanding, onClick }) => {
     const pct = need ? Math.round((inHand / need) * 100) : 0;
     return (

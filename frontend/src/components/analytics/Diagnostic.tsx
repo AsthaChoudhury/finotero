@@ -13,11 +13,8 @@ import { useDeleteCreditAnalysis, useSaveCreditAnalysis, useUpdateCreditAnalysis
 import { useAuth } from '../../context/AuthContext';
 import type { ParsedReport } from '../../types/creditAnalysis';
 
-
 const SEV_COL: Record<number, string> = { 3: 'var(--red)', 2: 'var(--amber)', 1: 'var(--teal)' };
 const SEV_LBL: Record<number, string> = { 3: 'Act', 2: 'Watch', 1: 'Opening' };
-
-// ---- the board: every customer with a diagnostic, ranked by what we can fund ----
 
 export const DiagnosticBoard: FC<{ onOpen: (t: { id?: string; companyId?: string; demo?: boolean }) => void }> = ({ onOpen }) => {
   const navigate = useNavigate();
@@ -30,7 +27,6 @@ export const DiagnosticBoard: FC<{ onOpen: (t: { id?: string; companyId?: string
 
   const rows = useMemo(() => (analysesQ.data ?? []).filter(isDiag).map((a) => ({ a, s: summarise(a.parsedData.f) }))
     .filter((r): r is { a: StoredDiag; s: NonNullable<ReturnType<typeof summarise>> } => !!r.s)
-    // What sits beyond a bank's reach first (it has to be structured — our work), then the plain gap.
     .sort((x, y) => (y.s.wedge - x.s.wedge) || (y.s.gap - x.s.gap)), [analysesQ.data]);
   const workable = useMemo(() => {
     const ids = new Set((dealsQ.data ?? []).filter((d) => isAdmin || d.assignedToId === currentUser?.id).map((d) => d.companyId));
@@ -116,8 +112,6 @@ export const DiagnosticBoard: FC<{ onOpen: (t: { id?: string; companyId?: string
   );
 };
 
-// ---- one diagnostic: the figures on the left, what they mean on the right ----
-
 export const DiagnosticEditor: FC<{ id?: string; companyId?: string; demo?: boolean; onBack: () => void }> = ({ id, companyId, demo, onBack }) => {
   const navigate = useNavigate();
   const { currentUser } = useAuth();
@@ -148,7 +142,6 @@ export const DiagnosticEditor: FC<{ id?: string; companyId?: string; demo?: bool
   const companies = (companiesQ.data ?? []).filter((c) => workableDeals.some((d) => d.companyId === c.id) || c.id === cid)
     .sort((a, b) => a.name.localeCompare(b.name));
   const company = companiesQ.data?.find((c) => c.id === cid);
-  // Limits already sanctioned on this customer's files, in crore, as a hint for "sanctioned today".
   const bookSanc = (appsQ.data ?? []).filter((a) => a.companyId === cid && a.sanctionedAmount)
     .reduce((s, a) => s + Number(a.sanctionedAmount) / 1e7, 0);
   const priorRead = (analysesQ.data ?? []).filter((a) => a.companyId === cid && !isDiag(a))
@@ -196,7 +189,6 @@ export const DiagnosticEditor: FC<{ id?: string; companyId?: string; demo?: bool
     const deal = workableDeals.filter((d) => d.companyId === company.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
       ?? (saved?.dealId ? { id: saved.dealId } : undefined);
     if (!deal) return showToast('You don’t hold a deal on this customer');
-    // One diagnostic per customer: a new one for a customer who already has one replaces it.
     const other = !recId ? (analysesQ.data ?? []).filter(isDiag).find((a) => a.companyId === company.id) : undefined;
     if (other && !window.confirm(`Replace the saved diagnostic for ${company.name} with these figures?`)) return;
     const body = {

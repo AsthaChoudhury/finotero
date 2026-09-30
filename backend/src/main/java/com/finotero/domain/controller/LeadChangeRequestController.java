@@ -17,10 +17,6 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.UUID;
 
-// Lead edits an agent can't make directly (see LeadController) go through
-// this queue instead: propose here, an admin decides here. Deciding
-// (approve/reject) is admin-only; proposing and viewing history is open to
-// any authenticated org user.
 @RestController
 public class LeadChangeRequestController {
 

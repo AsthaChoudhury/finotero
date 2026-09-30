@@ -41,9 +41,6 @@ public class AuthController {
         return ResponseEntity.ok(ApiResponse.success(response, "User profile fetched successfully"));
     }
 
-    // No @AuthenticationPrincipal here on purpose — the access token backing
-    // this request may well be the expired one the client is trying to
-    // recover from. Authenticates via the refresh token in the body instead.
     @PostMapping("/refresh")
     public ResponseEntity<ApiResponse<AuthResponse>> refresh(
             @Valid @RequestBody RefreshTokenRequest request) {

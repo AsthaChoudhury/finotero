@@ -16,8 +16,6 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.UUID;
 
-// Org-wide defaults. Everyone reads them (Reminders uses the push window);
-// only admins change them.
 @RestController
 @RequestMapping("/api/v1/settings")
 public class WorkspaceSettingsController {

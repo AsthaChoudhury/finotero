@@ -25,7 +25,6 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(ApiResponse.error(ex.getMessage()), HttpStatus.NOT_FOUND);
     }
 
-    // ApplicationServiceImpl throws the JPA one rather than ResourceNotFoundException.
     @ExceptionHandler(EntityNotFoundException.class)
     public ResponseEntity<ApiResponse<Void>> handleEntityNotFoundException(EntityNotFoundException ex) {
         return new ResponseEntity<>(ApiResponse.error(ex.getMessage()), HttpStatus.NOT_FOUND);
@@ -43,14 +42,11 @@ public class GlobalExceptionHandler {
                 HttpStatus.FORBIDDEN);
     }
 
-    // Too many failed sign-ins (LoginAttemptService). 429 rather than 401 so
-    // the client doesn't treat it as an expired session.
     @ExceptionHandler(LockedException.class)
     public ResponseEntity<ApiResponse<Void>> handleLockedException(LockedException ex) {
         return new ResponseEntity<>(ApiResponse.error(ex.getMessage()), HttpStatus.TOO_MANY_REQUESTS);
     }
 
-    // Login for a deactivated account (UserPrincipal ties enabled/non-locked to isActive).
     @ExceptionHandler(AccountStatusException.class)
     public ResponseEntity<ApiResponse<Void>> handleAccountStatusException(AccountStatusException ex) {
         return new ResponseEntity<>(ApiResponse.error("This account has been deactivated. Ask your admin."),
@@ -62,12 +58,9 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(ApiResponse.error(ex.getMessage()), HttpStatus.BAD_REQUEST);
     }
 
-    // Services throw this for rejected client input (invalid stage transition,
-    // empty change request, unknown enum value via valueOf).
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ApiResponse<Void>> handleIllegalArgumentException(IllegalArgumentException ex) {
         String message = ex.getMessage();
-        // Enum.valueOf's message names internal classes — don't echo it.
         if (message == null || message.startsWith("No enum constant")) {
             message = "Invalid value in request";
         }
@@ -79,8 +72,6 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(ApiResponse.error(ex.getMessage()), HttpStatus.CONFLICT);
     }
 
-    // @Valid failures: 400 with the first field message (the ones written
-    // for users, e.g. "Use at least 8 characters"), not a generic 500.
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiResponse<Void>> handleValidationException(MethodArgumentNotValidException ex) {
         String message = ex.getBindingResult().getFieldErrors().stream()
@@ -97,10 +88,8 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleGlobalException(Exception ex) {
-        // Log the actual internal error server-side
         log.error("Unhandled exception occurred: ", ex);
 
-        // Sanitize API response sent to the client
         return ResponseEntity
                 .status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(ApiResponse.error("An unexpected internal server error occurred. Please try again later."));

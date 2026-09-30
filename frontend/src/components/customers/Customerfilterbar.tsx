@@ -2,7 +2,7 @@ import type { FC } from 'react';
 import { PRODUCTS, STAGES } from '../../types/pipeline';
 
 export interface CustomerFilters {
-    stageFilter: string; // '' = All
+    stageFilter: string;
     product: string;
     lender: string;
     minAmt: string;
@@ -19,9 +19,6 @@ interface CustomerFilterBarProps {
     onClear: () => void;
 }
 
-// Matches custFilterBar() — a row of status chips (with live counts) plus
-// a second row of dropdown/number/text filters. Only rendered when the
-// "Filter" button in the top bar is toggled on.
 export const CustomerFilterBar: FC<CustomerFilterBarProps> = ({
     open, filters, lendersInUse, stageCounts, onChange, onClear,
 }) => {

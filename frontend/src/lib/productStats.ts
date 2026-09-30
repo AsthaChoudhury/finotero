@@ -9,8 +9,6 @@ export interface FileStats {
   custCount: number; lendCount: number;
 }
 
-// Matches prodStats() — the numbers Products and ProductDetail show for a
-// set of applications.
 export const fileStats = (apps: ApiApplication[], disbByApp: Map<string, number>): FileStats => {
   let n = 0, live = 0, logged = 0, sanc = 0, disb = 0, won = 0, lost = 0;
   const cust = new Set<string>(); const lend = new Set<string>(); const tat: number[] = [];

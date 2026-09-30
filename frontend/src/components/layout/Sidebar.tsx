@@ -15,8 +15,6 @@ const I = {
     dl: <svg aria-hidden="true" width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16" /></svg>,
 };
 
-// Matches renderNav() exactly — same items, same order, same icons
-// (including its reuse of icon.gear for Log out, and icon.dl for Export).
 const ITEMS: { to: string; label: string; icon: ReactElement }[] = [
     { to: '/analytics', label: 'Analytics', icon: I.cols },
     { to: '/leads', label: 'Leads', icon: I.rows },
@@ -34,7 +32,6 @@ interface SidebarProps {
     collapsed?: boolean; onToggle?: () => void;
 }
 
-// Collapsed, it's an icon-only rail; the title shows the label on hover.
 export const Sidebar: FC<SidebarProps> = ({ isAdmin = true, userName, onExport, onLogout, collapsed, onToggle }) => {
     const link = (to: string, label: string, icon: ReactElement) => (
         <NavLink key={to} to={to} title={collapsed ? label : undefined} className={({ isActive }) => `rb${isActive ? ' on' : ''}`}>

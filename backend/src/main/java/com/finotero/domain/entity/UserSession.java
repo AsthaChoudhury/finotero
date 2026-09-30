@@ -38,7 +38,6 @@ public class UserSession {
     @Column(name = "user_agent")
     private String userAgent;
 
-    // Getters and Setters
     public UUID getId() {
         return id;
     }

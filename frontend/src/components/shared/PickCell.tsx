@@ -1,17 +1,15 @@
 import { useState, type FC } from 'react';
 
 interface Props {
-  value: string | null; // selected option id
+  value: string | null;
   options: { id: string; name: string }[];
-  placeholder: string; // shown when nothing is picked
-  blankLabel?: string; // offered as the "none" option; omit to require a pick
+  placeholder: string;
+  blankLabel?: string;
   disabled?: boolean;
   title?: string;
   onPick: (id: string | null) => void;
 }
 
-// Click-to-pick counterpart of EditableCell: shows the current choice as
-// text, turns into a select on click, commits on change.
 export const PickCell: FC<Props> = ({ value, options, placeholder, blankLabel, disabled, title, onPick }) => {
   const [open, setOpen] = useState(false);
   const current = options.find((o) => o.id === value)?.name;

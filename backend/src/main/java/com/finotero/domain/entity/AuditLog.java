@@ -44,7 +44,6 @@ public class AuditLog {
     @Column(name = "user_agent")
     private String userAgent;
 
-    // Getters and Setters
     public Long getId() {
         return id;
     }

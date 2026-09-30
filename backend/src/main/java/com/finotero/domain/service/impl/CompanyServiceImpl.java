@@ -98,8 +98,6 @@ public class CompanyServiceImpl implements CompanyService {
         User currentUser = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
 
-        // Take the company's deals and their files with it, so nothing of a
-        // deleted customer keeps counting on Home, Lenders or Products.
         OffsetDateTime now = OffsetDateTime.now();
         applicationRepository.softDeleteByCompanyId(id, now);
         dealRepository.softDeleteByCompanyId(id, now);

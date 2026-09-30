@@ -11,13 +11,6 @@ import { showToast } from '../components/shared/Toast';
 
 interface AgentStats { custN: number; liveN: number; pipeVal: number; overdue: number; disb: number }
 
-// Assignment lives on Deal now, not Company (confirmed grain — a company
-// with two concurrent deals can have each one owned by a different agent).
-// "Customers" below means distinct companies among an agent's deals.
-//
-// Users are never deleted (deals, leads and history reference them) —
-// "Remove" deactivates, which also signs them out everywhere.
-
 export const Team: FC = () => {
   const navigate = useNavigate();
   const { currentUser } = useAuth();
@@ -33,7 +26,6 @@ export const Team: FC = () => {
   const resetPassword = useResetUserPassword();
 
   const [teamQ, setTeamQ] = useState('');
-  // ?agent=<id> (from Leads' "How the list is moving") opens straight on that agent's book.
   const [params] = useSearchParams();
   const [teamFilt, setTeamFilt] = useState(params.get('agent') || 'all');
   const bookRef = useRef<HTMLDivElement>(null);
@@ -44,7 +36,6 @@ export const Team: FC = () => {
       bookRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   });
-  // Bulk assign: tick several deals, hand them to one agent.
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [bulkTo, setBulkTo] = useState('');
   const [newName, setNewName] = useState('');
@@ -133,7 +124,6 @@ export const Team: FC = () => {
       </div></div>
   );
 
-  // /api/v1/users is admin-only, and so is assigning work.
   if (!isAdmin) {
     return <>{header}<div className="body"><div className="empty">Only admins can manage the team.</div></div></>;
   }
@@ -162,7 +152,6 @@ export const Team: FC = () => {
       {header}
       <div className="body">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {/* ===== per-agent book cards ===== */}
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
             {agentUsers.map((u) => {
               const s = statsFor(u.id);
@@ -191,7 +180,6 @@ export const Team: FC = () => {
             </div>
           </div>
 
-          {/* ===== agents table ===== */}
           <div className="panel" style={{ padding: 16 }}>
             <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 10 }}>Agents</div>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -277,7 +265,6 @@ export const Team: FC = () => {
             <div style={{ fontSize: 11, color: 'var(--dim)', marginTop: 6 }}>They'll be asked to choose their own password the first time they sign in.</div>
           </div>
 
-          {/* ===== assign work ===== */}
           <div className="panel" style={{ padding: 16 }} ref={bookRef}>
             <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 4 }}>Assign work</div>
             <div style={{ fontSize: 11, color: 'var(--dim)', marginBottom: 10 }}>
@@ -337,7 +324,6 @@ export const Team: FC = () => {
                           >
                             <option value="">Unassigned</option>
                             {agentUsers.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-                            {/* still held by someone deactivated, or by an admin */}
                             {d.assignedToId && !agentUsers.some((u) => u.id === d.assignedToId) && (
                               <option value={d.assignedToId}>
                                 {(() => { const h = users.find((u) => u.id === d.assignedToId); return h ? `${h.name}${h.isActive === false ? ' (deactivated)' : ''}` : 'Someone else'; })()}

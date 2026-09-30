@@ -47,8 +47,6 @@ class ApplicationServiceImplTest {
         @Mock
         private ApplicationMapper applicationMapper;
 
-        // 2026-09-28T20:00Z is already 29 Sep in India — the service must use
-        // the business zone's date, not UTC's.
         private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-09-28T20:00:00Z"), ZoneId.of("Asia/Kolkata"));
         private static final LocalDate TODAY = LocalDate.of(2026, 9, 29);
 
@@ -74,7 +72,7 @@ class ApplicationServiceImplTest {
         @Test
         @DisplayName("Create Application - Success")
         void createApplication_Success() {
-                UUID appId = UUID.randomUUID(); // Define the UUID here
+                UUID appId = UUID.randomUUID();
 
                 CreateApplicationRequestDto dto = new CreateApplicationRequestDto(
                                 dealId, lenderId, productId, new BigDecimal("50000.00"), "Remarks", "Call client",
@@ -109,7 +107,7 @@ class ApplicationServiceImplTest {
                 ApplicationResponseDto result = applicationService.createApplication(dto, orgId, userId, true);
 
                 assertThat(result).isNotNull();
-                assertThat(result.id()).isEqualTo(appId); // FIX: changed 1L to appId
+                assertThat(result.id()).isEqualTo(appId);
                 assertThat(result.status()).isEqualTo(ApplicationStatus.MEETING);
                 verify(historyRepository, times(1)).save(any());
         }
@@ -149,7 +147,6 @@ class ApplicationServiceImplTest {
                 app.setStatus(ApplicationStatus.MEETING);
                 app.setDeal(adminAssignedDeal());
 
-                // Transition MEETING directly to DISBURSED is invalid
                 ChangeApplicationStatusRequestDto dto = new ChangeApplicationStatusRequestDto(
                                 ApplicationStatus.DISBURSED,
                                 "Invalid step");
@@ -227,8 +224,6 @@ class ApplicationServiceImplTest {
         }
 
         private Deal adminAssignedDeal() {
-                // Only used with isAdmin=true in these tests, so assignment doesn't matter,
-                // but Application.getDeal() must not be null when assertVisible() runs.
                 return new Deal();
         }
 }

@@ -20,8 +20,5 @@ public interface LeadService {
 
     void softDeleteLead(UUID id, UUID orgId, UUID userId);
 
-    // Creates a Company and its first Deal from the lead and links the lead
-    // to that deal — all in one transaction, so a failure leaves nothing
-    // half-created.
     ConvertLeadResponse convertLead(UUID id, ConvertLeadRequest request, UUID orgId, UUID userId);
 }

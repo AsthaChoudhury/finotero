@@ -7,7 +7,7 @@ import { strOrNull, useCreateLead } from '../../lib/mutations';
 interface Props {
   isAdmin: boolean;
   currentUserId: string;
-  agents: ApiUser[]; // admins pick an owner from these
+  agents: ApiUser[];
   products: ApiProduct[];
   onClose: () => void;
   onCreated: (lead: ApiLead) => void;
@@ -29,7 +29,6 @@ export const NewLeadModal: FC<Props> = ({ isAdmin, currentUserId, agents, produc
     createLead.mutate({
       name: f.name.trim(), companyName: strOrNull(f.companyName), phone: strOrNull(f.phone), email: strOrNull(f.email),
       source: strOrNull(f.source), productId: f.productId || null, stage: f.stage,
-      // Agents only see their own leads — one left unassigned would vanish.
       assignedToId: isAdmin ? (f.assignedToId || null) : currentUserId,
       note: strOrNull(f.note), nextAt: toNextAt(f.nextDate),
     }, {

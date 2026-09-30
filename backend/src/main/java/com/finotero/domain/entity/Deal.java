@@ -6,9 +6,6 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
-// One customer requirement / mandate. A Company can have several Deals open
-// at once (e.g. Insolare: PID mandated through Tap, Leasing not mandated
-// through ORIX) — mandate, amount, assignment and product all vary per Deal.
 @Entity
 @Table(name = "deals")
 public class Deal {
@@ -63,20 +60,15 @@ public class Deal {
     @Column(name = "mandate_date")
     private LocalDate mandateDate;
 
-    // one of REN_ST (types/pipeline.ts) — 'Due' | 'Under discussion' | 'Applied' | 'Renewed' | 'Dropped'
     @Column(name = "renewal_status")
     private String renewalStatus;
 
-    // one of CADENCE ids (types/pipeline.ts) — '3day' | 'weekly' | 'fortnight' | 'monthly' | 'off'
     @Column(name = "cadence", nullable = false)
     private String cadence = "off";
 
     @Column(name = "last_status_at")
     private OffsetDateTime lastStatusAt;
 
-    // Mirrors the lender-side agreement workflow (Lender.agreementStatus/
-    // agreementText/agreementDate/agreementValidUntil/approvedAt/sentAt/
-    // liveAt) — same shape of thing, other side of the relationship.
     @Column(name = "mandate_status", nullable = false)
     private String mandateStatus = "pending";
 
@@ -89,11 +81,9 @@ public class Deal {
     @Column(name = "mandate_min_fee", precision = 18, scale = 2)
     private BigDecimal mandateMinFee;
 
-    // 'disbursement' or 'sanction'
     @Column(name = "mandate_trigger")
     private String mandateTrigger;
 
-    // 'Non-exclusive' or 'Exclusive'
     @Column(name = "mandate_exclusive")
     private String mandateExclusive;
 
@@ -135,7 +125,6 @@ public class Deal {
         this.updatedAt = OffsetDateTime.now();
     }
 
-    // Getters and Setters
     public UUID getId() {
         return id;
     }

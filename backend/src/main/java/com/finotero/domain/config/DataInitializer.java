@@ -18,9 +18,7 @@ import java.security.SecureRandom;
 import java.util.Base64;
 
 @Component
-// Runs everywhere, prod included: a fresh database gets its first org and
-// admin. Only seeds when that admin doesn't exist yet.
-@Order(1) // before DefaultDocChecklistSeeder, so a fresh org gets its checklist
+@Order(1)
 public class DataInitializer implements CommandLineRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DataInitializer.class);
@@ -53,17 +51,13 @@ public class DataInitializer implements CommandLineRunner {
 
         log.info("Seeding initial Organization and Admin User...");
 
-        // 1. Create Default Organization
         Organization org = new Organization();
         org.setName("Finotero");
         org = organizationRepository.save(org);
 
-        // 2. Create Admin User with Encoded Password
         User admin = new User();
         admin.setName("Finotero Admin");
         admin.setEmail(adminEmail);
-        // No password configured (prod): generate one and log it once, so a
-        // guessable default never reaches a real deployment.
         String password = adminPassword;
         if (password == null || password.isBlank()) {
             byte[] bytes = new byte[18];
