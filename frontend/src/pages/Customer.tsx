@@ -4,6 +4,7 @@ import type { FC } from 'react';
 import { fmtA, fmtD, isSettled } from '../types/pipeline';
 import { IconFilter, IconPlus, IconArrow, IconWhatsapp, IconMail, IconPencil } from '../components/icons/icon';
 import { CommonActions } from '../components/shared/CommonActions';
+import { NewlyAssigned } from '../components/shared/NewlyAssigned';
 import { CustomerComposer } from '../components/shared/Composers';
 import { EditableCell } from '../components/customers/Editablecell';
 import { StageSelect } from '../components/customers/Stageselect';
@@ -236,6 +237,7 @@ export const Customers: FC = () => {
             </div>
 
             <div className="body">
+                <NewlyAssigned />
                 {failed ? (
                     <div className="empty" style={{ color: 'var(--red)' }}>
                         Couldn't load customers: {errorMessage(failed.error)}{' '}

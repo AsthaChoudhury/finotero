@@ -44,12 +44,24 @@ export const Team: FC = () => {
       bookRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   });
+  // Bulk assign: tick several deals, hand them to one agent.
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [bulkTo, setBulkTo] = useState('');
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPin, setNewPin] = useState('');
   const [newRole, setNewRole] = useState<'AGENT' | 'ADMIN'>('AGENT');
   const [resetFor, setResetFor] = useState<string | null>(null);
   const [resetPin, setResetPin] = useState('');
+
+  const bulkAssign = async () => {
+    const picked = (dealsQ.data ?? []).filter((d) => sel.has(d.id) && (d.assignedToId || '') !== bulkTo);
+    const results = await Promise.allSettled(picked.map((deal) => updateDeal.mutateAsync({ deal, changes: { assignedToId: bulkTo || null } })));
+    const ok = results.filter((r) => r.status === 'fulfilled').length;
+    const who = bulkTo ? agentUsers.find((u) => u.id === bulkTo)?.name : 'nobody';
+    if (ok) showToast(`${ok} deal${ok === 1 ? '' : 's'} assigned to ${who}`);
+    setSel(new Set());
+  };
 
   const addAgent = () => {
     if (!newName.trim() || !newEmail.trim()) { showToast('Enter a name and an email'); return; }
@@ -279,11 +291,30 @@ export const Team: FC = () => {
               ))}
               <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--dim)' }}>{dealRows.length} shown</span>
             </div>
+            {sel.size > 0 && (
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10, padding: '7px 10px', background: 'var(--raise)', borderRadius: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 12, fontWeight: 600 }}>{sel.size} selected</span>
+                <span style={{ fontSize: 12, color: 'var(--mut)' }}>assign to</span>
+                <select style={{ fontSize: 12, padding: '3px 6px' }} value={bulkTo} onChange={(e) => setBulkTo(e.target.value)}>
+                  <option value="">Unassigned</option>
+                  {agentUsers.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                </select>
+                <button className="btn pri" style={{ fontSize: 11 }} disabled={updateDeal.isPending} onClick={bulkAssign}>Assign</button>
+                <button className="btn gh" style={{ fontSize: 11 }} onClick={() => setSel(new Set())}>Clear</button>
+              </div>
+            )}
             {dealRows.length ? (
               <div style={{ overflowX: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead>
                     <tr style={{ textAlign: 'left', fontSize: 11, color: 'var(--dim)' }}>
+                      <th style={{ padding: '6px 4px 6px 10px', width: 24 }}>
+                        <input
+                          type="checkbox" aria-label="Select all shown"
+                          checked={dealRows.length > 0 && dealRows.every(({ d }) => sel.has(d.id))}
+                          onChange={(e) => setSel(e.target.checked ? new Set(dealRows.map(({ d }) => d.id)) : new Set())}
+                        />
+                      </th>
                       <th style={{ padding: '6px 10px' }}>Customer</th><th style={{ padding: '6px 10px' }}>Assigned to</th>
                       <th style={{ padding: '6px 10px' }}>Product</th><th style={{ padding: '6px 10px' }}>Live files</th>
                       <th style={{ padding: '6px 10px' }}>Lenders</th>
@@ -292,6 +323,12 @@ export const Team: FC = () => {
                   <tbody>
                     {dealRows.map(({ d, live }) => (
                       <tr key={d.id} style={{ borderTop: '1px solid var(--line)' }}>
+                        <td style={{ padding: '8px 4px 8px 10px' }}>
+                          <input
+                            type="checkbox" aria-label={`Select ${d.companyName}`} checked={sel.has(d.id)}
+                            onChange={(e) => setSel((prev) => { const next = new Set(prev); if (e.target.checked) next.add(d.id); else next.delete(d.id); return next; })}
+                          />
+                        </td>
                         <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}><button className="lnk" onClick={() => navigate(`/customers/${d.companyId}`)}>{d.companyName}</button></td>
                         <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}>
                           <select

@@ -9,6 +9,7 @@ import { fmtA, fmtD } from '../types/pipeline';
 import { IconSpark } from '../components/icons/icon';
 import { SourcesBar } from '../components/shared/SourcesBar';
 import { CommonActions } from '../components/shared/CommonActions';
+import { NewlyAssigned } from '../components/shared/NewlyAssigned';
 import {
   useAllCompanyDocuments, useApplications, useChecklistItems, useCompanies, useDeals, useDisbursements, useLenders, useMeetings, useProducts,
 } from '../lib/queries';
@@ -143,6 +144,7 @@ export const Home: FC = () => {
 
       <div className="body">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 15 }}>
+          <NewlyAssigned />
           {/* ===== hero KPI band ===== */}
           <div className="heroBand">
             <HeroCard

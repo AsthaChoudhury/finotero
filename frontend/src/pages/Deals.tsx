@@ -29,10 +29,21 @@ const cols = STAGES.slice(3);
 
 const MIN_VAL_TABS: [number, string][] = [[0, 'All'], [1, '≥ 1 Cr'], [5, '≥ 5 Cr'], [25, '≥ 25 Cr']];
 
+const ZOOMS = [0.5, 0.65, 0.8, 1];
+
 export const Deals: FC = () => {
   const navigate = useNavigate();
   const appsQ = useApplications();
   const changeStatus = useChangeApplicationStatus();
+  // Zoom out to see every column at once; remembered per browser.
+  const [zoom, setZoomState] = useState(() => {
+    try { const v = Number(localStorage.getItem('finotero.dealZoom')); return ZOOMS.includes(v) ? v : 1; } catch { return 1; }
+  });
+  const setZoom = (z: number) => {
+    setZoomState(z);
+    try { localStorage.setItem('finotero.dealZoom', String(z)); } catch { /* not saved */ }
+  };
+  const stepZoom = (dir: 1 | -1) => setZoom(ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(zoom) + dir))]);
   const [minVal, setMinVal] = useState(0);
   const [dragId, setDragId] = useState<string | null>(null);
 
@@ -93,8 +104,15 @@ export const Deals: FC = () => {
         ) : appsQ.isPending ? (
           <div className="empty">Loading deals…</div>
         ) : <>
-        <div style={{ fontSize: 11, color: 'var(--dim)', marginBottom: 9 }}>Drag any card to another column to move its stage</div>
-        <div style={{ display: 'flex', gap: 12, overflowX: 'auto', paddingBottom: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 9 }}>
+          <span style={{ fontSize: 11, color: 'var(--dim)' }}>Drag any card to another column to move its stage</span>
+          <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4 }}>
+            <button className="btn gh" style={{ fontSize: 12, padding: '2px 9px' }} aria-label="Zoom out" disabled={zoom <= ZOOMS[0]} onClick={() => stepZoom(-1)}>−</button>
+            <button className="btn gh mono" style={{ fontSize: 11, padding: '2px 7px', minWidth: 46 }} title="Back to 100%" onClick={() => setZoom(1)}>{Math.round(zoom * 100)}%</button>
+            <button className="btn gh" style={{ fontSize: 12, padding: '2px 9px' }} aria-label="Zoom in" disabled={zoom >= 1} onClick={() => stepZoom(1)}>+</button>
+          </span>
+        </div>
+        <div style={{ display: 'flex', gap: 12, overflowX: 'auto', paddingBottom: 12, zoom }}>
           {columns.map(({ stage: s, list, tot }) => (
             <div
               key={s.id} className="dcol"
