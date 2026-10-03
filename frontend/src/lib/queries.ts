@@ -53,6 +53,8 @@ export interface ApiApplication {
   loggedAmount: number | null; sanctionedAmount: number | null; outcomeDate: string | null;
   lenderRemarks: string | null; nextAction: string | null; nextActionDate: string | null;
   snoozeUntil: string | null; createdAt: string; updatedAt: string;
+  // While on hold: the stage it was paused at, the only one it can resume to.
+  holdFromStatus: string | null;
 }
 
 export interface ApiLender {
@@ -143,7 +145,9 @@ export const fetchApplications = async () => {
   return unwrap(res.data).content.map(normalizeApp);
 };
 
-const normalizeApp = (a: ApiApplication): ApiApplication => ({ ...a, status: String(a.status).toLowerCase() });
+const normalizeApp = (a: ApiApplication): ApiApplication => ({
+  ...a, status: String(a.status).toLowerCase(), holdFromStatus: a.holdFromStatus ? a.holdFromStatus.toLowerCase() : null,
+});
 
 export const fetchApplication = async (id: string) =>
   normalizeApp(unwrap((await api.get<ApiEnvelope<ApiApplication>>(`/api/v1/applications/${id}`)).data));

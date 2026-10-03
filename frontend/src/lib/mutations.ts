@@ -24,7 +24,13 @@ const ALLOWED_TRANSITIONS: Record<string, string[]> = {
   disbpend: ['disbursed', ...PARK],
   hold: ['meeting', 'mandate', 'docs', 'login', 'feedback', 'queries', 'pd', 'legal', 'sanction', 'ts', 'disbpend', 'rejected', 'custrej'],
 };
-export const canTransition = (from: string, to: string) => (ALLOWED_TRANSITIONS[from] || []).includes(to);
+// A file on hold resumes only at the stage it was paused from (holdFrom),
+// or is dropped. Without a recorded stage (put on hold before it was kept)
+// the old any-stage rule applies, as on the backend.
+export const canTransition = (from: string, to: string, holdFrom?: string | null) =>
+  from === 'hold' && holdFrom
+    ? [holdFrom, 'rejected', 'custrej'].includes(to)
+    : (ALLOWED_TRANSITIONS[from] || []).includes(to);
 
 export const numOrNull = (v: string | number | null | undefined): number | null => {
   if (v == null || String(v).trim() === '') return null;
@@ -151,14 +157,14 @@ export const useChangeApplicationStatus = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({ app, to, reason }: { app: ApiApplication; to: string; reason?: string }) => {
-      if (!canTransition(app.status, to)) {
+      if (!canTransition(app.status, to, app.holdFromStatus)) {
         throw new Error(`Can't move from ${stg(app.status).name} to ${stg(to).name}`);
       }
       return unwrap((await api.patch<ApiEnvelope<ApiApplication>>(`/api/v1/applications/${app.id}/status`, {
         newStatus: to.toUpperCase(), reason: reason ?? null,
       })).data);
     },
-    onMutate: ({ app, to }) => (canTransition(app.status, to)
+    onMutate: ({ app, to }) => (canTransition(app.status, to, app.holdFromStatus)
       ? patchApp(qc, app.id, { status: to, stageAt: new Date().toISOString() })
       : undefined),
     onError: (err, _v, rollback) => { rollback?.(); onFail('Could not change stage')(err); },

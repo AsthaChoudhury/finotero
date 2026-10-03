@@ -57,7 +57,7 @@ public class DataInitializer implements CommandLineRunner {
 
         User admin = new User();
         admin.setName("Finotero Admin");
-        admin.setEmail(adminEmail);
+        admin.setEmail(adminEmail.trim().toLowerCase(java.util.Locale.ROOT));
         String password = adminPassword;
         if (password == null || password.isBlank()) {
             byte[] bytes = new byte[18];

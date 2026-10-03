@@ -64,6 +64,7 @@ public class CompanyDocumentServiceImpl implements CompanyDocumentService {
         User currentUser = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
 
+        companyDocumentRepository.ensureRow(companyId, checklistItemId);
         CompanyDocument document = companyDocumentRepository
                 .findByCompanyIdAndChecklistItemId(companyId, checklistItemId)
                 .orElseGet(() -> {

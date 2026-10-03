@@ -14,7 +14,9 @@ public interface LeadService {
 
     LeadResponse getLeadById(UUID id, UUID orgId, UUID currentUserId, boolean isAdmin);
 
-    LeadResponse createLead(LeadRequest request, UUID orgId, UUID userId);
+    // An agent's new lead is theirs: they can't assign it to someone else or
+    // link it to a deal (that's the admin's convert step).
+    LeadResponse createLead(LeadRequest request, UUID orgId, UUID userId, boolean isAdmin);
 
     LeadResponse updateLead(UUID id, LeadRequest request, UUID orgId, UUID userId);
 

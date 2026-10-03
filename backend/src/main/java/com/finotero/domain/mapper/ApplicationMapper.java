@@ -30,7 +30,8 @@ public class ApplicationMapper {
                 app.getNextActionDate(),
                 app.getSnoozeUntil(),
                 app.getCreatedAt(),
-                app.getUpdatedAt());
+                app.getUpdatedAt(),
+                app.getHoldFromStatus());
     }
 
     public StageHistoryResponseDto toHistoryDto(ApplicationStageHistory history) {

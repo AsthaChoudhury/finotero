@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -23,4 +24,12 @@ public interface CompanyDocumentRepository extends JpaRepository<CompanyDocument
     @Query("SELECT d FROM CompanyDocument d JOIN FETCH d.checklistItem JOIN FETCH d.company c "
             + "WHERE c.organization.id = :orgId AND c.deletedAt IS NULL")
     List<CompanyDocument> findAllByOrganizationId(@Param("orgId") UUID orgId);
+
+    // Creates the (still PENDING) row if it doesn't exist yet. Two first
+    // writes at once both pass: the second waits on the first's insert,
+    // then does nothing, and both go on to update the one row.
+    @Modifying
+    @Query(value = "INSERT INTO company_documents (company_id, checklist_item_id) VALUES (:companyId, :checklistItemId) "
+            + "ON CONFLICT (company_id, checklist_item_id) DO NOTHING", nativeQuery = true)
+    void ensureRow(@Param("companyId") UUID companyId, @Param("checklistItemId") UUID checklistItemId);
 }

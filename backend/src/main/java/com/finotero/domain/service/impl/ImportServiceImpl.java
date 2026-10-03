@@ -9,6 +9,7 @@ import com.finotero.domain.enums.ApplicationStatus;
 import com.finotero.domain.enums.EntityType;
 import com.finotero.domain.enums.ImportBatchStatus;
 import com.finotero.domain.enums.ImportRowStatus;
+import com.finotero.domain.exception.ConflictException;
 import com.finotero.domain.exception.ResourceNotFoundException;
 import com.finotero.domain.repository.*;
 import com.finotero.domain.service.ImportService;
@@ -155,8 +156,11 @@ public class ImportServiceImpl implements ImportService {
     @Transactional
     public ImportCommitResponse commit(UUID batchId, UUID orgId, UUID userId) {
         ImportBatch batch = getBatchOrThrow(batchId, orgId);
-        if (batch.getStatus() != ImportBatchStatus.PENDING_REVIEW) {
-            throw new IllegalStateException("Import batch is not pending review: " + batch.getStatus());
+        // Claim the batch before writing anything, so a double-clicked Commit
+        // (two requests at once) imports once and the other gets a 409.
+        if (importBatchRepository.moveStatus(batchId, orgId, ImportBatchStatus.PENDING_REVIEW,
+                ImportBatchStatus.COMMITTED) == 0) {
+            throw new ConflictException("This import has already been committed or discarded");
         }
         Organization org = organizationRepository.findById(orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("Organization", "id", orgId));
@@ -363,12 +367,11 @@ public class ImportServiceImpl implements ImportService {
     @Override
     @Transactional
     public void discard(UUID batchId, UUID orgId) {
-        ImportBatch batch = getBatchOrThrow(batchId, orgId);
-        if (batch.getStatus() == ImportBatchStatus.COMMITTED) {
-            throw new IllegalStateException("Cannot discard a batch that has already been committed");
+        getBatchOrThrow(batchId, orgId);
+        if (importBatchRepository.moveStatus(batchId, orgId, ImportBatchStatus.PENDING_REVIEW,
+                ImportBatchStatus.DISCARDED) == 0) {
+            throw new ConflictException("This import has already been committed or discarded");
         }
-        batch.setStatus(ImportBatchStatus.DISCARDED);
-        importBatchRepository.save(batch);
     }
 
     private RowResolver.Context loadContext(UUID orgId) {

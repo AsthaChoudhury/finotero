@@ -98,7 +98,7 @@ export const FileDetail: FC = () => {
   const disbursed = disbursedOf(a, disbursedByApp(tranches));
   const mand = MANDATE_ST.find((m) => m.id === deal.mandateStatus) || MANDATE_ST[0];
   const agr = LAGR_ST.find((m) => m.id === (l?.agrStatus || 'pending')) || LAGR_ST[0];
-  const steps = (NEXT_STEPS[a.status] || []).filter((s) => canTransition(a.status, s.to));
+  const steps = (NEXT_STEPS[a.status] || []).filter((s) => canTransition(a.status, s.to, a.holdFromStatus));
   const snoozed = a.snoozeUntil && a.snoozeUntil >= new Date().toISOString().slice(0, 10);
 
   const patch = (changes: Parameters<typeof updateApp.mutate>[0]['changes']) => updateApp.mutate({ app: a, changes });

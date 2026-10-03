@@ -72,6 +72,7 @@ public class LenderDocumentServiceImpl implements LenderDocumentService {
         User currentUser = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
 
+        lenderDocumentRepository.ensureRow(lenderId, checklistItemId);
         LenderDocument document = lenderDocumentRepository
                 .findByLenderIdAndChecklistItemId(lenderId, checklistItemId)
                 .orElseGet(() -> {

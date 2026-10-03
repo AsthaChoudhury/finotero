@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 @Service
@@ -56,7 +57,8 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public UserResponse createUser(CreateUserRequest request, UUID orgId, UUID currentUserId) {
-        String email = request.email().trim();
+        // Emails are the login identifier: unique across all orgs, regardless of case.
+        String email = request.email().trim().toLowerCase(Locale.ROOT);
         if (userRepository.existsByEmail(email)) {
             throw new ConflictException("A user with that email already exists");
         }

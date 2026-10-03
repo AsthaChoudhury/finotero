@@ -4,8 +4,16 @@ import com.finotero.domain.dto.ApiResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import jakarta.persistence.EntityNotFoundException;
+import com.fasterxml.jackson.databind.JsonMappingException;
+import org.springframework.beans.TypeMismatchException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AccountStatusException;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -13,10 +21,18 @@ import org.springframework.security.authentication.LockedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
+import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
-public class GlobalExceptionHandler {
+public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
@@ -72,18 +88,82 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(ApiResponse.error(ex.getMessage()), HttpStatus.CONFLICT);
     }
 
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ApiResponse<Void>> handleValidationException(MethodArgumentNotValidException ex) {
+    // Two people saved the same record at once (@Version on Deal,
+    // Application, Lead), or a concurrent insert hit a unique index. The data
+    // is safe; the loser should reload and retry, not see a server error.
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    public ResponseEntity<ApiResponse<Void>> handleOptimisticLock(OptimisticLockingFailureException ex) {
+        return new ResponseEntity<>(
+                ApiResponse.error("Someone else changed this at the same time. Reload and try again."),
+                HttpStatus.CONFLICT);
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
+        log.warn("Constraint violation: {}", ex.getMostSpecificCause().getMessage());
+        return new ResponseEntity<>(
+                ApiResponse.error("That clashes with a record saved at the same time. Reload and try again."),
+                HttpStatus.CONFLICT);
+    }
+
+    // Everything Spring MVC itself rejects (malformed or missing body, a bad
+    // id or enum in the path/query, a missing parameter or file, an unknown
+    // route, the wrong content type or method, an oversized upload) comes
+    // through here with its proper 4xx. Wrap it in the same envelope as
+    // everything else, with a message that never echoes internal classes.
+    @Override
+    protected ResponseEntity<Object> handleExceptionInternal(Exception ex, Object body, HttpHeaders headers,
+            HttpStatusCode statusCode, WebRequest request) {
+        return ResponseEntity.status(statusCode).headers(headers).body(ApiResponse.error(messageFor(ex, statusCode)));
+    }
+
+    // @Valid failures: the first field message (the ones written for users,
+    // e.g. "Use at least 8 characters").
+    @Override
+    protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,
+            HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         String message = ex.getBindingResult().getFieldErrors().stream()
                 .findFirst()
                 .map(e -> e.getDefaultMessage() != null ? e.getDefaultMessage() : e.getField() + " is invalid")
                 .orElse("Invalid request");
-        return new ResponseEntity<>(ApiResponse.error(message), HttpStatus.BAD_REQUEST);
+        return ResponseEntity.status(status).headers(headers).body(ApiResponse.error(message));
     }
 
-    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
-    public ResponseEntity<ApiResponse<Void>> handleMethodNotSupported(HttpRequestMethodNotSupportedException ex) {
-        return new ResponseEntity<>(ApiResponse.error(ex.getMessage()), HttpStatus.METHOD_NOT_ALLOWED);
+    private static String messageFor(Exception ex, HttpStatusCode status) {
+        if (ex instanceof HttpMessageNotReadableException notReadable) {
+            if (notReadable.getCause() instanceof JsonMappingException mapping && !mapping.getPath().isEmpty()) {
+                String field = mapping.getPath().get(mapping.getPath().size() - 1).getFieldName();
+                if (field != null) {
+                    return "Invalid value for " + field;
+                }
+            }
+            return "The request body is missing or isn't valid JSON";
+        }
+        if (ex instanceof TypeMismatchException mismatch) {
+            String name = mismatch instanceof MethodArgumentTypeMismatchException m ? m.getName()
+                    : mismatch.getPropertyName();
+            return "Invalid value for " + (name != null ? name : "a parameter");
+        }
+        if (ex instanceof MissingServletRequestParameterException missing) {
+            return missing.getParameterName() + " is required";
+        }
+        if (ex instanceof MissingServletRequestPartException missing) {
+            return missing.getRequestPartName() + " is required";
+        }
+        if (ex instanceof MaxUploadSizeExceededException) {
+            return "That file is too large";
+        }
+        if (ex instanceof HttpRequestMethodNotSupportedException) {
+            return ex.getMessage();
+        }
+        if (ex instanceof NoResourceFoundException || ex instanceof NoHandlerFoundException) {
+            return "Not found";
+        }
+        if (ex instanceof HttpMediaTypeNotSupportedException) {
+            return "Unsupported content type";
+        }
+        HttpStatus known = HttpStatus.resolve(status.value());
+        return known != null ? known.getReasonPhrase() : "Request failed";
     }
 
     @ExceptionHandler(Exception.class)

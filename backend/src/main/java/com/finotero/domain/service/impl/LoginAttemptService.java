@@ -3,7 +3,6 @@ package com.finotero.domain.service.impl;
 import com.finotero.domain.repository.UserRepository;
 import org.springframework.security.authentication.LockedException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
@@ -36,14 +35,13 @@ public class LoginAttemptService {
         });
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    // Joins the caller's transaction, which commits despite the failed
+    // sign-in (AuthServiceImpl.login: noRollbackFor). A REQUIRES_NEW here
+    // made each failed sign-in hold two pooled connections at once, so enough
+    // parallel wrong passwords deadlocked the pool. One UPDATE, so parallel
+    // failures all count.
+    @Transactional
     public void recordFailure(String email) {
-        userRepository.findByEmail(email).ifPresent(u -> {
-            u.setFailedLogins(u.getFailedLogins() + 1);
-            if (u.getFailedLogins() >= MAX_FAILURES) {
-                u.setLockedUntil(OffsetDateTime.now(clock).plus(LOCK_FOR));
-            }
-            userRepository.save(u);
-        });
+        userRepository.recordFailedLogin(email, MAX_FAILURES, OffsetDateTime.now(clock).plus(LOCK_FOR));
     }
 }

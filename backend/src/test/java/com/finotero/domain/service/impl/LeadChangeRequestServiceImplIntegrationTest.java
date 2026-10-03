@@ -6,6 +6,7 @@ import com.finotero.domain.dto.lead.LeadRequest;
 import com.finotero.domain.dto.lead.LeadResponse;
 import com.finotero.domain.entity.Organization;
 import com.finotero.domain.entity.User;
+import com.finotero.domain.exception.ConflictException;
 import com.finotero.domain.enums.UserRole;
 import com.finotero.domain.repository.OrganizationRepository;
 import com.finotero.domain.repository.UserRepository;
@@ -55,7 +56,7 @@ class LeadChangeRequestServiceImplIntegrationTest {
         lead = leadService.createLead(
                 new LeadRequest("Meera Shah", "Shah Textiles", null, null, null, null, "CONTACTED", agent.getId(),
                         "initial note", null, null),
-                org.getId(), admin.getId());
+                org.getId(), admin.getId(), true);
     }
 
     private User newUser(UserRole role) {
@@ -117,7 +118,7 @@ class LeadChangeRequestServiceImplIntegrationTest {
 
         assertThatThrownBy(() -> changeRequestService.decideChangeRequest(created.id(), true, org.getId(),
                 admin.getId()))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(ConflictException.class);
     }
 
     @Test

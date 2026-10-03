@@ -7,6 +7,7 @@ import com.finotero.domain.dto.auth.RefreshTokenRequest;
 import com.finotero.domain.entity.Organization;
 import com.finotero.domain.entity.User;
 import com.finotero.domain.enums.UserRole;
+import com.finotero.domain.exception.BadRequestException;
 import com.finotero.domain.exception.InvalidTokenException;
 import com.finotero.domain.repository.OrganizationRepository;
 import com.finotero.domain.repository.UserRepository;
@@ -17,7 +18,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -93,7 +93,7 @@ class AuthServiceImplIntegrationTest {
 
         assertThatThrownBy(() -> authService.changePassword(
                 UserPrincipal.create(user), new ChangePasswordRequest("wrong-password", "new-password-456")))
-                .isInstanceOf(BadCredentialsException.class);
+                .isInstanceOf(BadRequestException.class);
 
         authService.changePassword(
                 UserPrincipal.create(user), new ChangePasswordRequest(originalPassword, "new-password-456"));

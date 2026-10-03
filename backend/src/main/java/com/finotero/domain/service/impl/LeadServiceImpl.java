@@ -116,7 +116,19 @@ public class LeadServiceImpl implements LeadService {
 
     @Override
     @Transactional
-    public LeadResponse createLead(LeadRequest request, UUID orgId, UUID userId) {
+    public LeadResponse createLead(LeadRequest request, UUID orgId, UUID userId, boolean isAdmin) {
+        if (!isAdmin) {
+            if (request.assignedToId() != null && !request.assignedToId().equals(userId)) {
+                throw new AccessDeniedException("Only an admin can assign a lead to someone else");
+            }
+            if (request.convertedDealId() != null || LeadStage.CONVERTED.name().equals(request.stage())) {
+                throw new AccessDeniedException("Only an admin can convert a lead");
+            }
+            // Agents only see leads assigned to them; an unassigned one would vanish.
+            request = new LeadRequest(request.name(), request.companyName(), request.phone(), request.email(),
+                    request.source(), request.productId(), request.stage(), userId, request.note(), request.nextAt(),
+                    null);
+        }
         Organization organization = organizationRepository.findById(orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("Organization", "id", orgId));
         User currentUser = userRepository.findById(userId)

@@ -45,12 +45,21 @@ let refreshing: Promise<string> | null = null;
 const refreshAccessToken = async (): Promise<string> => {
   const rt = tokens.refresh();
   if (!rt) throw new Error('No refresh token');
-  const res = await axios.post<ApiEnvelope<{ token: string; refreshToken: string | null }>>(
-    '/api/auth/refresh', { refreshToken: rt },
-  );
-  const { token, refreshToken } = res.data.data;
-  tokens.set(token, refreshToken);
-  return token;
+  try {
+    const res = await axios.post<ApiEnvelope<{ token: string; refreshToken: string | null }>>(
+      '/api/auth/refresh', { refreshToken: rt },
+    );
+    const { token, refreshToken } = res.data.data;
+    tokens.set(token, refreshToken);
+    return token;
+  } catch (err) {
+    // Refresh tokens are single-use and every tab shares storage: if another
+    // tab refreshed with the same token a moment ago, ours is refused but its
+    // new tokens are already stored. Use them rather than signing out.
+    const access = tokens.access();
+    if (tokens.refresh() !== rt && access) return access;
+    throw err;
+  }
 };
 
 const NO_REFRESH = ['/api/auth/login', '/api/auth/refresh', '/api/auth/logout'];

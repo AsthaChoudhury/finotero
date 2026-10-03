@@ -14,6 +14,7 @@ import com.finotero.domain.service.ApplicationService;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -169,7 +170,15 @@ public class ApplicationServiceImpl implements ApplicationService {
                 app.setNextActionDate(dto.nextActionDate());
                 app.setCreatedBy(userId);
 
-                Application savedApp = applicationRepository.save(app);
+                // The check above can't see a file being logged at the same
+                // moment (a double-click); the unique index catches that one.
+                Application savedApp;
+                try {
+                        savedApp = applicationRepository.saveAndFlush(app);
+                } catch (DataIntegrityViolationException e) {
+                        throw new IllegalArgumentException(
+                                        "An active application already exists for this deal, lender, and product.");
+                }
 
                 recordHistory(savedApp.getId(), null, ApplicationStatus.MEETING, "Initial creation", userId);
 
@@ -223,13 +232,13 @@ public class ApplicationServiceImpl implements ApplicationService {
                 ApplicationStatus currentStatus = app.getStatus();
                 ApplicationStatus newStatus = dto.newStatus();
 
-                Set<ApplicationStatus> allowed = ALLOWED_TRANSITIONS.getOrDefault(currentStatus,
-                                Collections.emptySet());
+                Set<ApplicationStatus> allowed = allowedFrom(app);
                 if (!allowed.contains(newStatus)) {
                         throw new IllegalArgumentException(
                                         "Invalid status transition from " + currentStatus + " to " + newStatus);
                 }
 
+                app.setHoldFromStatus(newStatus == ApplicationStatus.HOLD ? currentStatus : null);
                 app.setStatus(newStatus);
                 app.setStageAt(OffsetDateTime.now());
                 app.setUpdatedBy(userId);
@@ -238,6 +247,21 @@ public class ApplicationServiceImpl implements ApplicationService {
                 recordHistory(app.getId(), currentStatus, newStatus, dto.reason(), userId);
 
                 return applicationMapper.toDto(applicationRepository.save(app));
+        }
+
+        // A file on hold resumes where it was paused, or is dropped: Hold can't
+        // be used to jump past Login or Sanction. Files put on hold before the
+        // pre-hold stage was recorded keep the old any-stage rule.
+        private static final Set<ApplicationStatus> DROPPED = EnumSet.of(
+                        ApplicationStatus.REJECTED, ApplicationStatus.CUSTREJ);
+
+        private static Set<ApplicationStatus> allowedFrom(Application app) {
+                if (app.getStatus() == ApplicationStatus.HOLD && app.getHoldFromStatus() != null) {
+                        Set<ApplicationStatus> resume = EnumSet.copyOf(DROPPED);
+                        resume.add(app.getHoldFromStatus());
+                        return resume;
+                }
+                return ALLOWED_TRANSITIONS.getOrDefault(app.getStatus(), Collections.emptySet());
         }
 
         private void stampMilestoneDates(Application app, ApplicationStatus newStatus) {

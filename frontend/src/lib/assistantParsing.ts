@@ -6,7 +6,11 @@ import { coreName } from './customerMatch';
 
 const WD = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-const d2s = (d: Date) => d.toISOString().slice(0, 10);
+// Local calendar date. Not toISOString(): that's UTC, which in India is the
+// previous day until 05:30, so every date came out a day early.
+const d2s = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+// new Date(2026, 1, 31) quietly rolls over to 3 March; refuse such dates.
+const isReal = (d: Date, day: number, monthIndex: number) => d.getDate() === day && d.getMonth() === monthIndex;
 
 const lenderNamesFor = (applications: Application[], lenders: Lender[]): string[] => {
   const byId = new Map(lenders.map((l) => [l.id, l.name]));
@@ -20,7 +24,8 @@ export function parseWhen(txt: string): WhenResult | null {
   const now = new Date();
   let date: string | null = null, time: string | null = null;
 
-  const hm = t.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/) || t.match(/\b(\d{1,2}):(\d{2})\b/);
+  // "4:30pm" or "4.30pm" (how most people here write it)
+  const hm = t.match(/\b(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)\b/) || t.match(/\b(\d{1,2}):(\d{2})\b/);
   if (hm) {
     let hh = +hm[1];
     const mm = hm[2] ? +hm[2] : 0;
@@ -39,12 +44,14 @@ export function parseWhen(txt: string): WhenResult | null {
   if (iso) date = iso[0];
   else if (dmon) {
     const d = new Date(now.getFullYear(), MON.indexOf(dmon[2]), +dmon[1]);
-    if (d < now && Math.round((now.getTime() - d.getTime()) / 86400000) > 2) d.setFullYear(d.getFullYear() + 1);
-    date = d2s(d);
+    if (isReal(d, +dmon[1], MON.indexOf(dmon[2]))) {
+      if (d < now && Math.round((now.getTime() - d.getTime()) / 86400000) > 2) d.setFullYear(d.getFullYear() + 1);
+      date = d2s(d);
+    }
   } else if (dmy) {
     const y = dmy[3] ? (+dmy[3] < 100 ? 2000 + +dmy[3] : +dmy[3]) : now.getFullYear();
     const d = new Date(y, +dmy[2] - 1, +dmy[1]);
-    if (!isNaN(d.getTime())) date = d2s(d);
+    if (isReal(d, +dmy[1], +dmy[2] - 1)) date = d2s(d);
   } else if (/\btoday\b|\btonight\b/.test(t)) date = d2s(now);
   else if (/\btomorrow\b|\btmrw\b/.test(t)) { const d = new Date(now); d.setDate(d.getDate() + 1); date = d2s(d); }
   else if (/\bday after\b/.test(t)) { const d = new Date(now); d.setDate(d.getDate() + 2); date = d2s(d); }

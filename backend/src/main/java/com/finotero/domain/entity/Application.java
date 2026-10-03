@@ -39,6 +39,12 @@ public class Application {
     @Column(name = "status", nullable = false, columnDefinition = "application_status")
     private ApplicationStatus status;
 
+    // Where the file was when it went on hold; null unless status is HOLD.
+    @Enumerated(EnumType.STRING)
+    @JdbcType(PostgreSQLEnumJdbcType.class)
+    @Column(name = "hold_from_status", columnDefinition = "application_status")
+    private ApplicationStatus holdFromStatus;
+
     @Column(name = "stage_at")
     private OffsetDateTime stageAt;
 
@@ -263,5 +269,13 @@ public class Application {
 
     public void setDeletedAt(OffsetDateTime deletedAt) {
         this.deletedAt = deletedAt;
+    }
+
+    public ApplicationStatus getHoldFromStatus() {
+        return holdFromStatus;
+    }
+
+    public void setHoldFromStatus(ApplicationStatus holdFromStatus) {
+        this.holdFromStatus = holdFromStatus;
     }
 }

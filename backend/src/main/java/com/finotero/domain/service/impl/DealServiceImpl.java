@@ -102,9 +102,11 @@ public class DealServiceImpl implements DealService {
             }
             throw new ConflictException("Already claimed by " + deal.getAssignedTo().getName());
         }
-        assign(deal, me, me);
-        deal.setUpdatedBy(me);
-        return mapToResponse(dealRepository.save(deal));
+        if (dealRepository.claimIfUnassigned(id, orgId, userId, OffsetDateTime.now()) == 0) {
+            throw new ConflictException("Someone else has just claimed this deal");
+        }
+        return mapToResponse(dealRepository.findByIdAndOrganizationId(id, orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("Deal", "id", id)));
     }
 
     @Override

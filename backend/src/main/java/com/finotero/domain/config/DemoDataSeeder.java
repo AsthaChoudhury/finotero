@@ -324,7 +324,7 @@ public class DemoDataSeeder implements CommandLineRunner {
                     l[5] == null ? null : products.get((String) l[5]), (String) l[3],
                     owner == null ? null : owner.getId(), (String) l[7],
                     l[6] == null ? null : today.plusDays((Integer) l[6]).atTime(12, 0).atOffset(ZoneOffset.UTC), null),
-                    orgId, admin.getId());
+                    orgId, admin.getId(), true);
         }
     }
 

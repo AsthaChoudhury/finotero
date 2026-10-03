@@ -3,6 +3,7 @@ package com.finotero.domain.controller;
 import com.finotero.domain.dto.ApiResponse;
 import com.finotero.domain.dto.company.CompanyRequest;
 import com.finotero.domain.dto.company.CompanyResponse;
+import com.finotero.domain.enums.UserRole;
 import com.finotero.domain.security.UserPrincipal;
 import com.finotero.domain.service.CompanyService;
 import jakarta.validation.Valid;
@@ -56,7 +57,7 @@ public class CompanyController {
             @Valid @RequestBody CompanyRequest request,
             @AuthenticationPrincipal UserPrincipal currentUser) {
         CompanyResponse company = companyService.updateCompany(id, request, currentUser.getOrganizationId(),
-                currentUser.getId());
+                currentUser.getId(), currentUser.getRole() == UserRole.ADMIN);
         return ResponseEntity.ok(ApiResponse.success(company, "Company updated successfully"));
     }
 

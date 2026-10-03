@@ -94,14 +94,14 @@ class ApplicationServiceImplTest {
                 ApplicationResponseDto expectedResponse = new ApplicationResponseDto(
                                 appId, dealId, UUID.randomUUID(), "Acme Corp", lenderId, "Bank A", productId, "Home Loan",
                                 ApplicationStatus.MEETING, null, null, new BigDecimal("50000.00"), null, null,
-                                "Remarks", "Call client", LocalDate.now().plusDays(2), null, null, null);
+                                "Remarks", "Call client", LocalDate.now().plusDays(2), null, null, null, null);
 
                 when(dealRepository.findByIdAndOrganizationId(dealId, orgId)).thenReturn(Optional.of(deal));
                 when(lenderRepository.findByIdAndOrganizationId(lenderId, orgId)).thenReturn(Optional.of(lender));
                 when(productRepository.findByIdAndOrganizationId(productId, orgId)).thenReturn(Optional.of(product));
                 when(applicationRepository.existsActiveApplication(dealId, lenderId, productId, orgId))
                                 .thenReturn(false);
-                when(applicationRepository.save(any(Application.class))).thenReturn(savedApp);
+                when(applicationRepository.saveAndFlush(any(Application.class))).thenReturn(savedApp);
                 when(applicationMapper.toDto(savedApp)).thenReturn(expectedResponse);
 
                 ApplicationResponseDto result = applicationService.createApplication(dto, orgId, userId, true);
@@ -126,7 +126,7 @@ class ApplicationServiceImplTest {
                 ApplicationResponseDto expectedResponse = new ApplicationResponseDto(
                                 UUID.randomUUID(), dealId, UUID.randomUUID(), "Acme Corp", lenderId, "Bank A", productId,
                                 "Home Loan", ApplicationStatus.MANDATE, null, null, null, null, null, null, null, null,
-                                null, null, null);
+                                null, null, null, null);
 
                 when(applicationRepository.findByIdAndOrganizationIdAndDeletedAtIsNull(app.getId(), orgId))
                                 .thenReturn(Optional.of(app));

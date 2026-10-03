@@ -7,6 +7,7 @@ import com.finotero.domain.dto.auth.RefreshTokenRequest;
 import com.finotero.domain.dto.auth.UserProfileResponse;
 import com.finotero.domain.entity.User;
 import com.finotero.domain.entity.UserSession;
+import com.finotero.domain.exception.BadRequestException;
 import com.finotero.domain.exception.InvalidTokenException;
 import com.finotero.domain.exception.ResourceNotFoundException;
 import com.finotero.domain.repository.UserRepository;
@@ -57,8 +58,10 @@ public class AuthServiceImpl implements AuthService {
                 this.loginAttempts = loginAttempts;
         }
 
+        // A wrong password still commits: that's what records the failure
+        // (LoginAttemptService.recordFailure) in this same transaction.
         @Override
-        @Transactional
+        @Transactional(noRollbackFor = BadCredentialsException.class)
         public AuthResponse login(LoginRequest loginRequest, HttpServletRequest request) {
                 loginAttempts.checkNotLocked(loginRequest.getEmail());
                 Authentication authentication;
@@ -83,10 +86,7 @@ public class AuthServiceImpl implements AuthService {
                 user.setLockedUntil(null);
                 userRepository.save(user);
 
-                String jwt = jwtUtils.generateJwtToken(userPrincipal);
-                String rawRefreshToken = issueSession(user, request);
-
-                return buildAuthResponse(user, jwt, rawRefreshToken);
+                return issueTokens(user, request);
         }
 
         @Override
@@ -127,13 +127,14 @@ public class AuthServiceImpl implements AuthService {
                         throw new InvalidTokenException("This account is no longer active");
                 }
 
-                session.setRevokedAt(OffsetDateTime.now());
-                userSessionRepository.save(session);
+                // Rotate: the old refresh token is single-use from here on. A
+                // conditional UPDATE, so of two refreshes racing with the same
+                // token exactly one wins.
+                if (userSessionRepository.revokeIfLive(session.getId(), OffsetDateTime.now()) == 0) {
+                        throw new InvalidTokenException("Refresh token is invalid or has been revoked");
+                }
 
-                String jwt = jwtUtils.generateJwtToken(UserPrincipal.create(user));
-                String rawRefreshToken = issueSession(user, null);
-
-                return buildAuthResponse(user, jwt, rawRefreshToken);
+                return issueTokens(user, null);
         }
 
         @Override
@@ -153,19 +154,26 @@ public class AuthServiceImpl implements AuthService {
                 User user = userRepository.findById(currentUser.getId())
                                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", currentUser.getId()));
 
+                // A 400, not BadCredentialsException's 401: the session is fine,
+                // and the client treats a 401 as an expired session.
                 if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
-                        throw new BadCredentialsException("Current password is incorrect");
+                        throw new BadRequestException("Current password is incorrect");
                 }
 
                 user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
                 user.setMustChangePassword(false);
                 userRepository.save(user);
 
-                userSessionRepository.findAllByUserIdAndRevokedAtIsNull(user.getId())
+                // A password change ends every other session on this account;
+                // the one making the change stays signed in.
+                UUID keep = currentUser.getSessionId();
+                userSessionRepository.findAllByUserIdAndRevokedAtIsNull(user.getId()).stream()
+                                .filter(session -> !session.getId().equals(keep))
                                 .forEach(session -> session.setRevokedAt(OffsetDateTime.now()));
         }
 
-        private String issueSession(User user, HttpServletRequest request) {
+        // A new sign-in session (refresh token) and an access token tied to it.
+        private AuthResponse issueTokens(User user, HttpServletRequest request) {
                 String rawRefreshToken = jwtUtils.generateRefreshToken();
 
                 UserSession session = new UserSession();
@@ -176,9 +184,10 @@ public class AuthServiceImpl implements AuthService {
                         session.setIpAddress(request.getRemoteAddr());
                         session.setUserAgent(request.getHeader("User-Agent"));
                 }
-                userSessionRepository.save(session);
+                session = userSessionRepository.save(session);
 
-                return rawRefreshToken;
+                String jwt = jwtUtils.generateJwtToken(UserPrincipal.create(user), session.getId());
+                return buildAuthResponse(user, jwt, rawRefreshToken);
         }
 
         private AuthResponse buildAuthResponse(User user, String jwt, String rawRefreshToken) {

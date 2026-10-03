@@ -16,6 +16,7 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Date;
+import java.util.UUID;
 
 @Component
 public class JwtUtils {
@@ -34,12 +35,19 @@ public class JwtUtils {
     }
 
     public String generateJwtToken(UserPrincipal userPrincipal) {
+        return generateJwtToken(userPrincipal, null);
+    }
+
+    // sessionId: the refresh-token session this access token was issued with,
+    // so a request can tell which session it belongs to (see changePassword).
+    public String generateJwtToken(UserPrincipal userPrincipal, UUID sessionId) {
         return Jwts.builder()
                 .subject(userPrincipal.getUsername())
                 .claim("userId", userPrincipal.getId().toString())
                 .claim("orgId",
                         userPrincipal.getOrganizationId() != null ? userPrincipal.getOrganizationId().toString() : null)
                 .claim("role", userPrincipal.getRole().name())
+                .claim("sid", sessionId != null ? sessionId.toString() : null)
                 .issuedAt(new Date())
                 .expiration(new Date((new Date()).getTime() + jwtExpirationMs))
                 .signWith(getSigningKey())
@@ -53,6 +61,13 @@ public class JwtUtils {
                 .parseSignedClaims(token)
                 .getPayload()
                 .getSubject();
+    }
+
+    // Null for tokens issued without a session.
+    public UUID getSessionIdFromJwtToken(String token) {
+        String sid = Jwts.parser().verifyWith(getSigningKey()).build().parseSignedClaims(token).getPayload()
+                .get("sid", String.class);
+        return sid != null ? UUID.fromString(sid) : null;
     }
 
     public boolean validateJwtToken(String authToken) {

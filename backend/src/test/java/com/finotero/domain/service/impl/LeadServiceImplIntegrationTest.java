@@ -78,7 +78,7 @@ class LeadServiceImplIntegrationTest {
         LeadRequest request = new LeadRequest("Ravi Kumar", "Ravi Traders", "9990001111", null, "referral",
                 null, null, null, null, null, null);
 
-        LeadResponse created = leadService.createLead(request, org.getId(), agent.getId());
+        LeadResponse created = leadService.createLead(request, org.getId(), admin.getId(), true);
         assertThat(created.id()).isNotNull();
         assertThat(created.stage()).isEqualTo("NEW");
         assertThat(created.assignedToId()).isNull();
@@ -90,7 +90,7 @@ class LeadServiceImplIntegrationTest {
         LeadRequest request = new LeadRequest("Sunita Rao", "Rao Exports", null, "sunita@rao.com", "walk-in",
                 null, "CONTACTED", agent.getId(), "Called once", null, null);
 
-        LeadResponse created = leadService.createLead(request, org.getId(), admin.getId());
+        LeadResponse created = leadService.createLead(request, org.getId(), admin.getId(), true);
         assertThat(created.assignedToId()).isEqualTo(agent.getId());
         assertThat(created.assignedById()).isEqualTo(admin.getId());
         assertThat(created.assignedAt()).isNotNull();
@@ -102,10 +102,10 @@ class LeadServiceImplIntegrationTest {
         seed();
         LeadResponse assignedToAgent = leadService.createLead(
                 new LeadRequest("Lead A", null, null, null, null, null, null, agent.getId(), null, null, null),
-                org.getId(), admin.getId());
+                org.getId(), admin.getId(), true);
         leadService.createLead(
                 new LeadRequest("Lead B", null, null, null, null, null, null, otherAgent.getId(), null, null, null),
-                org.getId(), admin.getId());
+                org.getId(), admin.getId(), true);
 
         List<LeadResponse> agentView = leadService.getAllLeads(org.getId(), agent.getId(), false);
         assertThat(agentView).extracting(LeadResponse::id).containsExactly(assignedToAgent.id());
@@ -119,7 +119,7 @@ class LeadServiceImplIntegrationTest {
         seed();
         LeadResponse lead = leadService.createLead(
                 new LeadRequest("Lead C", null, null, null, null, null, null, otherAgent.getId(), null, null, null),
-                org.getId(), admin.getId());
+                org.getId(), admin.getId(), true);
 
         assertThatThrownBy(() -> leadService.getLeadById(lead.id(), org.getId(), agent.getId(), false))
                 .isInstanceOf(AccessDeniedException.class);
@@ -130,7 +130,7 @@ class LeadServiceImplIntegrationTest {
         seed();
         LeadResponse lead = leadService.createLead(
                 new LeadRequest("Lead D", null, null, null, null, null, "NEW", null, "first note", null, null),
-                org.getId(), admin.getId());
+                org.getId(), admin.getId(), true);
 
         LeadResponse updated = leadService.updateLead(lead.id(),
                 new LeadRequest("Lead D", null, null, null, null, null, "QUALIFIED", null, "updated note", null,
@@ -146,7 +146,7 @@ class LeadServiceImplIntegrationTest {
         seed();
         LeadResponse lead = leadService.createLead(
                 new LeadRequest("Lead E", null, null, null, null, null, null, null, null, null, null),
-                org.getId(), admin.getId());
+                org.getId(), admin.getId(), true);
 
         leadService.softDeleteLead(lead.id(), org.getId(), admin.getId());
 
@@ -161,7 +161,7 @@ class LeadServiceImplIntegrationTest {
         LeadResponse lead = leadService.createLead(
                 new LeadRequest("Ravi Kumar", "Kumar Exports", "9876543210", "ravi@kumarexports.in", "Referral",
                         null, "QUALIFIED", agent.getId(), null, null, null),
-                org.getId(), admin.getId());
+                org.getId(), admin.getId(), true);
 
         ConvertLeadResponse result = leadService.convertLead(lead.id(),
                 new ConvertLeadRequest(EntityType.PARTNERSHIP_FIRM_LLP), org.getId(), admin.getId());
@@ -186,7 +186,7 @@ class LeadServiceImplIntegrationTest {
         seed();
         LeadResponse lead = leadService.createLead(
                 new LeadRequest("Lead E", null, null, null, null, null, "QUALIFIED", null, null, null, null),
-                org.getId(), admin.getId());
+                org.getId(), admin.getId(), true);
         leadService.convertLead(lead.id(), new ConvertLeadRequest(EntityType.SOLE_PROPRIETORSHIP), org.getId(),
                 admin.getId());
 

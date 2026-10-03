@@ -49,7 +49,8 @@ public class LeadController {
     public ResponseEntity<ApiResponse<LeadResponse>> createLead(
             @Valid @RequestBody LeadRequest request,
             @AuthenticationPrincipal UserPrincipal currentUser) {
-        LeadResponse lead = leadService.createLead(request, currentUser.getOrganizationId(), currentUser.getId());
+        LeadResponse lead = leadService.createLead(request, currentUser.getOrganizationId(), currentUser.getId(),
+                isAdmin(currentUser));
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success(lead, "Lead created successfully"));
     }

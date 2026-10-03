@@ -1,5 +1,8 @@
 package com.finotero.domain.dto.deal;
 
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 
@@ -12,7 +15,7 @@ public record DealRequest(
         @NotNull(message = "Company is required") UUID companyId,
 
         UUID existingLenderId,
-        BigDecimal amountRequested,
+        @DecimalMin(value = "0", message = "Amount can't be negative") BigDecimal amountRequested,
         UUID productId,
         String referrer,
         LocalDate renewalDate,
@@ -26,9 +29,10 @@ public record DealRequest(
         OffsetDateTime lastStatusAt,
 
         @Pattern(regexp = "pending|drafted|sent|signed", message = "Invalid mandate status") String mandateStatus,
-        BigDecimal mandateFeePct,
-        Integer mandateValidityMonths,
-        BigDecimal mandateMinFee,
+        @DecimalMin(value = "0", message = "Mandate fee is a percentage (0-100)")
+        @DecimalMax(value = "100", message = "Mandate fee is a percentage (0-100)") BigDecimal mandateFeePct,
+        @PositiveOrZero(message = "Validity can't be negative") Integer mandateValidityMonths,
+        @DecimalMin(value = "0", message = "Minimum fee can't be negative") BigDecimal mandateMinFee,
 
         @Pattern(regexp = "disbursement|sanction", message = "Invalid mandate trigger") String mandateTrigger,
 

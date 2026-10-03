@@ -59,7 +59,7 @@ export const Deals: FC = () => {
     const a = appsQ.data?.find((x) => x.id === dragId);
     setDragId(null);
     if (!a || a.status === stageId) return;
-    if (!canTransition(a.status, stageId)) {
+    if (!canTransition(a.status, stageId, a.holdFromStatus)) {
       showToast(`Can't move ${a.companyName} from ${stg(a.status).short} straight to ${stg(stageId).short}`, 4000);
       return;
     }

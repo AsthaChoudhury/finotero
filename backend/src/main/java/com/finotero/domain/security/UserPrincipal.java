@@ -18,6 +18,8 @@ public class UserPrincipal implements UserDetails {
     private String password;
     private UserRole role;
     private boolean active;
+    private boolean mustChangePassword;
+    private UUID sessionId;
     private Collection<? extends GrantedAuthority> authorities;
 
     public UserPrincipal(UUID id, UUID organizationId, String email, String password,
@@ -40,7 +42,7 @@ public class UserPrincipal implements UserDetails {
     public static UserPrincipal create(User user) {
         GrantedAuthority authority = new SimpleGrantedAuthority("ROLE_" + user.getRole().name());
 
-        return new UserPrincipal(
+        UserPrincipal principal = new UserPrincipal(
                 user.getId(),
                 user.getOrganization() != null ? user.getOrganization().getId() : null,
                 user.getEmail(),
@@ -48,6 +50,24 @@ public class UserPrincipal implements UserDetails {
                 user.getRole(),
                 user.getIsActive(),
                 Collections.singletonList(authority));
+        principal.mustChangePassword = Boolean.TRUE.equals(user.getMustChangePassword());
+        return principal;
+    }
+
+    // Signed in on a temporary password: JwtAuthenticationFilter only lets
+    // them reach the change-password endpoints until they pick their own.
+    public boolean isMustChangePassword() {
+        return mustChangePassword;
+    }
+
+    // The sign-in session behind the access token of the current request
+    // (set by JwtAuthenticationFilter); null when unknown.
+    public UUID getSessionId() {
+        return sessionId;
+    }
+
+    public void setSessionId(UUID sessionId) {
+        this.sessionId = sessionId;
     }
 
     @Override
@@ -118,9 +138,13 @@ public class UserPrincipal implements UserDetails {
         return true;
     }
 
+    // Too many wrong passwords is LoginAttemptService's lock, checked before
+    // the password; deactivation is isEnabled(), checked after it (see
+    // SecurityConfig.authenticationProvider) so it can't be probed without
+    // the password.
     @Override
     public boolean isAccountNonLocked() {
-        return active;
+        return true;
     }
 
     @Override

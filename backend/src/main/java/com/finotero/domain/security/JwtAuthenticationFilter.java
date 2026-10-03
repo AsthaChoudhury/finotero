@@ -1,11 +1,15 @@
 package com.finotero.domain.security;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.finotero.domain.dto.ApiResponse;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -15,18 +19,26 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.Set;
 
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private static final Logger log = LoggerFactory.getLogger(JwtAuthenticationFilter.class);
 
+    // All a user on a temporary password may do until they pick their own.
+    private static final Set<String> TEMPORARY_PASSWORD_PATHS = Set.of(
+            "/api/auth/me", "/api/auth/change-password", "/api/auth/logout");
+
     private final JwtUtils jwtUtils;
     private final UserDetailsServiceImpl userDetailsService;
+    private final ObjectMapper objectMapper;
 
-    public JwtAuthenticationFilter(JwtUtils jwtUtils, UserDetailsServiceImpl userDetailsService) {
+    public JwtAuthenticationFilter(JwtUtils jwtUtils, UserDetailsServiceImpl userDetailsService,
+            ObjectMapper objectMapper) {
         this.jwtUtils = jwtUtils;
         this.userDetailsService = userDetailsService;
+        this.objectMapper = objectMapper;
     }
 
     @Override
@@ -39,7 +51,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 String email = jwtUtils.getEmailFromJwtToken(jwt);
 
                 UserDetails userDetails = userDetailsService.loadUserByUsername(email);
+                if (userDetails.isEnabled() && userDetails instanceof UserPrincipal p && p.isMustChangePassword()
+                        && !TEMPORARY_PASSWORD_PATHS.contains(request.getRequestURI())) {
+                    refuse(response, "Choose a new password to continue");
+                    return;
+                }
                 if (userDetails.isEnabled()) {
+                    if (userDetails instanceof UserPrincipal p) {
+                        p.setSessionId(jwtUtils.getSessionIdFromJwtToken(jwt));
+                    }
                     UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                             userDetails,
                             null,
@@ -54,6 +74,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private void refuse(HttpServletResponse response, String message) throws IOException {
+        response.setStatus(HttpStatus.FORBIDDEN.value());
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        objectMapper.writeValue(response.getOutputStream(), ApiResponse.error(message));
     }
 
     private String parseJwt(HttpServletRequest request) {

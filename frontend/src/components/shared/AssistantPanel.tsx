@@ -112,7 +112,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
       const app = live[0];
       const where = `<b>${esc(p.who.label)} × ${esc(app.lenderName || 'Lender')}</b>`;
       if (app.status === p.stId) { say(`${where} is already at <b>${esc(p.stName)}</b>.`); return; }
-      if (!canTransition(app.status, p.stId)) {
+      if (!canTransition(app.status, p.stId, app.holdFromStatus)) {
         say(`${where} is at <b>${esc(stg(app.status).name)}</b> — it can't go straight to <b>${esc(p.stName)}</b>. Open the file to take it step by step.`);
         return;
       }

@@ -11,6 +11,7 @@ import com.finotero.domain.entity.LeadChangeRequest;
 import com.finotero.domain.entity.User;
 import com.finotero.domain.enums.ChangeRequestStatus;
 import com.finotero.domain.enums.LeadStage;
+import com.finotero.domain.exception.ConflictException;
 import com.finotero.domain.exception.ResourceNotFoundException;
 import com.finotero.domain.repository.ChangeRequestRepository;
 import com.finotero.domain.repository.LeadRepository;
@@ -107,7 +108,7 @@ public class LeadChangeRequestServiceImpl implements LeadChangeRequestService {
         LeadChangeRequest changeRequest = changeRequestRepository.findByIdAndOrganizationId(id, orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("LeadChangeRequest", "id", id));
         if (changeRequest.getStatus() != ChangeRequestStatus.PENDING) {
-            throw new IllegalStateException("This change request has already been decided");
+            throw new ConflictException("This change request has already been decided");
         }
         User decidedBy = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));

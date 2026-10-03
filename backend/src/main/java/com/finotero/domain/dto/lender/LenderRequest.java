@@ -1,5 +1,8 @@
 package com.finotero.domain.dto.lender;
 
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -15,13 +18,14 @@ public record LenderRequest(
 
         @Email(message = "Invalid email format") String email,
 
-        BigDecimal payoutPct,
+        @DecimalMin(value = "0", message = "Payout is a percentage (0-100)")
+        @DecimalMax(value = "100", message = "Payout is a percentage (0-100)") BigDecimal payoutPct,
 
         @Pattern(regexp = "pending|drafted|sent|signed|live", message = "Invalid agreement status") String agrStatus,
 
         String agreementText,
         LocalDate agrDate,
-        Integer agrValidityM,
+        @PositiveOrZero(message = "Validity can't be negative") Integer agrValidityM,
         OffsetDateTime approvedAt,
         OffsetDateTime sentAt,
         OffsetDateTime liveAt) {

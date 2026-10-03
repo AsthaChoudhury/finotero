@@ -12,6 +12,7 @@ import com.finotero.domain.repository.DealRepository;
 import com.finotero.domain.repository.OrganizationRepository;
 import com.finotero.domain.repository.UserRepository;
 import com.finotero.domain.service.CompanyService;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -77,9 +78,13 @@ public class CompanyServiceImpl implements CompanyService {
 
     @Override
     @Transactional
-    public CompanyResponse updateCompany(UUID id, CompanyRequest request, UUID orgId, UUID userId) {
+    public CompanyResponse updateCompany(UUID id, CompanyRequest request, UUID orgId, UUID userId,
+            boolean isAdmin) {
         Company company = companyRepository.findByIdAndOrganizationId(id, orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("Company", "id", id));
+        if (!isAdmin && !dealRepository.existsAssignedForCompany(id, orgId, userId)) {
+            throw new AccessDeniedException("You can only edit customers you have a deal with");
+        }
         User currentUser = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
 
