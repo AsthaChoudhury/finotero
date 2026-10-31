@@ -10,6 +10,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.Comparator;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -19,7 +20,8 @@ public class LoginAttemptService {
 
     static final int MAX_FAILURES = 5;
     static final Duration LOCK_FOR = Duration.ofMinutes(15);
-    private static final int MAX_TRACKED = 10_000;
+    static final Duration TRUST_FOR = Duration.ofDays(30);
+    static final int MAX_TRACKED = 10_000;
 
     private final UserRepository userRepository;
     private final Clock clock;
@@ -27,6 +29,7 @@ public class LoginAttemptService {
 
     private final Map<String, Window> failuresByIp = new ConcurrentHashMap<>();
     private final Map<String, Window> failuresByUnknownEmail = new ConcurrentHashMap<>();
+    private final Map<String, Window> signedInFrom = new ConcurrentHashMap<>();
 
     private record Window(int count, Instant endsAt) {
     }
@@ -42,7 +45,8 @@ public class LoginAttemptService {
     public void checkNotLocked(String email, String ip) {
         Instant now = clock.instant();
         Window ipWindow = live(failuresByIp, ip, now);
-        if (ipWindow != null && ipWindow.count() >= maxFailuresPerIp) {
+        if (ipWindow != null && ipWindow.count() >= maxFailuresPerIp
+                && live(signedInFrom, pair(email, ip), now) == null) {
             throw new LockedException("Too many wrong passwords from this network. Try again in "
                     + minutes(now, ipWindow.endsAt()) + ".");
         }
@@ -70,6 +74,20 @@ public class LoginAttemptService {
         }
     }
 
+    public void recordSuccess(String email, String ip) {
+        Instant now = clock.instant();
+        String key = pair(email, ip);
+        if (key == null) {
+            return;
+        }
+        makeRoom(signedInFrom, now);
+        signedInFrom.put(key, new Window(0, now.plus(TRUST_FOR)));
+    }
+
+    int trackedEntries() {
+        return failuresByIp.size() + failuresByUnknownEmail.size() + signedInFrom.size();
+    }
+
     private LockedException locked(Duration left) {
         return new LockedException("Too many wrong passwords. Try again in " + minutes(left)
                 + ", or ask your admin to reset your password.");
@@ -87,12 +105,30 @@ public class LoginAttemptService {
         if (key == null) {
             return;
         }
-        if (counters.size() > MAX_TRACKED) {
-            counters.values().removeIf(w -> !w.endsAt().isAfter(now));
-        }
+        makeRoom(counters, now);
         counters.compute(key, (k, w) -> w == null || !w.endsAt().isAfter(now)
                 ? new Window(1, now.plus(LOCK_FOR))
                 : new Window(w.count() + 1, w.endsAt()));
+    }
+
+    private static void makeRoom(Map<String, Window> counters, Instant now) {
+        if (counters.size() < MAX_TRACKED) {
+            return;
+        }
+        counters.values().removeIf(w -> !w.endsAt().isAfter(now));
+        int excess = counters.size() - MAX_TRACKED * 9 / 10;
+        if (excess > 0) {
+            counters.entrySet().stream()
+                    .sorted(Map.Entry.comparingByValue(Comparator.comparing(Window::endsAt)))
+                    .limit(excess)
+                    .map(Map.Entry::getKey)
+                    .toList()
+                    .forEach(counters::remove);
+        }
+    }
+
+    private static String pair(String email, String ip) {
+        return email == null || ip == null ? null : normalize(email) + "|" + ip;
     }
 
     private static String normalize(String email) {

@@ -4,7 +4,8 @@ import { DocChips } from '../components/shared/DocChips';
 import { IconChevR, IconChevD, IconWhatsapp, IconMail, IconCheck, IconSpark, IconDownload } from '../components/icons/icon';
 import { SourcesBar, defaultSources, useSources } from '../components/shared/SourcesBar';
 import { ReadNewFiles } from '../components/shared/ReadNewFiles';
-import { DOC_STATES } from '../types/pipeline';
+import { DOC_STATES, fmtD } from '../types/pipeline';
+import { downloadCsv, toCsv } from '../lib/csv';
 import { CommonActions } from '../components/shared/CommonActions';
 import { CustomerComposer } from '../components/shared/Composers';
 import { errorMessage } from '../lib/api';
@@ -37,13 +38,25 @@ export const Documents: FC = () => {
     });
     return (companiesQ.data ?? []).map((c) => {
       const p = docProgress(c.entityType, checklist, docsByCompany.get(c.id) ?? [], (appsQ.data ?? []).filter((a) => a.companyId === c.id));
-      const dealIds = new Set((dealsQ.data ?? []).filter((d) => d.companyId === c.id).map((d) => d.id));
+      const cDeals = (dealsQ.data ?? []).filter((d) => d.companyId === c.id);
+      const dealIds = new Set(cDeals.map((d) => d.id));
+      const driveLink = cDeals.find((d) => d.driveFolderUrl)?.driveFolderUrl ?? null;
       const lenders = [...new Set(
         (appsQ.data ?? []).filter((a) => dealIds.has(a.dealId)).map((a) => a.lenderName).filter((l): l is string => !!l),
       )];
-      return { c, ...p, lenders, fullyDocumented: p.need.length > 0 && p.inHand.length === p.need.length };
+      return { c, ...p, lenders, driveLink, fullyDocumented: p.need.length > 0 && p.inHand.length === p.need.length };
     }).filter((r) => r.need.length > 0 && (!r.fullyDocumented || r.query.length));
   }, [companiesQ.data, dealsQ.data, appsQ.data, checklistQ.data, docsQ.data]);
+
+  const downloadAll = () => {
+    const stateName = (st: string) => (DOC_STATES.find((z) => z.id === st) || DOC_STATES[0]).n;
+    const lines = rows.flatMap((r) => r.names.map((n) => {
+      const rec = r.records[n];
+      return [r.c.name, n, stateName(rec?.st || 'pending'), rec?.src || '', rec?.at ? fmtD(rec.at) : '', rec?.link || ''];
+    }));
+    downloadCsv(`document-chase-${new Date().toISOString().slice(0, 10)}.csv`,
+      toCsv(['Customer', 'Document', 'Status', 'Source', 'Updated', 'File link'], lines));
+  };
 
   const totNeed = rows.reduce((s, r) => s + r.need.length, 0);
   const totIn = rows.reduce((s, r) => s + r.inHand.length, 0);
@@ -103,7 +116,7 @@ export const Documents: FC = () => {
               {DOC_STATES.map((s) => <span key={s.id}><i style={{ background: s.c }} />{s.n}</span>)}
             </span>
             <ReadNewFiles />
-            <button className="btn"><IconDownload />Download all</button>
+            <button className="btn" onClick={downloadAll} disabled={!rows.length} title="Every outstanding customer's document list as a spreadsheet"><IconDownload />Download all</button>
           </div>
         </div>
         {!anySrc && (
@@ -120,7 +133,7 @@ export const Documents: FC = () => {
         <div style={{ marginTop: 13, display: 'flex', flexDirection: 'column', gap: 10 }}>
           {noChecklist ? (
             <div className="panel"><div className="empty">No document checklist is set up yet. An admin can add one in Settings.</div></div>
-          ) : rows.length ? rows.map(({ c, need, names, records, inHand, pending, query, lenders }) => {
+          ) : rows.length ? rows.map(({ c, need, names, records, inHand, pending, query, lenders, driveLink }) => {
             const open = !!expanded[c.id];
             const pct = need.length ? Math.round((inHand.length / need.length) * 100) : 0;
             return (
@@ -152,7 +165,7 @@ export const Documents: FC = () => {
                 {open && (
                   <div className="docBody">
                     <div style={{ paddingTop: 11 }}>
-                      <DocChips need={names} records={records} onSetStatus={(n, s) => setStatus(c, n, s)} />
+                      <DocChips need={names} records={records} driveLink={driveLink} listName={`${c.name} documents`} onSetStatus={(n, s) => setStatus(c, n, s)} />
                     </div>
                     <div style={{ display: 'flex', gap: 10, marginTop: 11, alignItems: 'center', flexWrap: 'wrap' }}>
                       <ReadNewFiles className="btn gh" style={{ fontSize: 12, color: 'var(--teal)' }} />

@@ -1143,10 +1143,6 @@ tr:hover .rowOpen {
   }
 }
 
-.intbar {
-  flex-wrap: wrap;
-}
-
 .docBar {
   display: flex;
   width: 34px;
@@ -1772,6 +1768,28 @@ tr:hover .rowOpen {
   color: var(--teal);
 }
 
+.docItem .dlBtn:disabled {
+  cursor: default;
+  opacity: .45;
+}
+
+.docItem .dlBtn:disabled:hover {
+  background: transparent;
+  color: #5F6B78;
+}
+
+.docName {
+  cursor: default;
+}
+
+.docName.has {
+  cursor: pointer;
+}
+
+.docName.has:hover {
+  text-decoration: underline;
+}
+
 .docItem .dlBtn:hover {
   color: var(--text);
   background: var(--raise);
@@ -1814,7 +1832,7 @@ tr:hover .rowOpen {
 
 .intbar {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
   gap: 10px;
   margin-top: 14px;
 }
@@ -1825,8 +1843,24 @@ tr:hover .rowOpen {
   border-radius: 10px;
   padding: 13px 16px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
+  min-width: 0;
+}
+
+.intActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  margin-left: auto;
+}
+
+.intActions .btn,
+.intActions .stpill {
+  white-space: nowrap;
 }
 
 .overlay {

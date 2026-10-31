@@ -1,3 +1,4 @@
+import { downloadCsv, toCsv } from './csv';
 import type { Company } from '../types/company';
 import type { Deal, Application, Disbursement } from '../types/deal';
 import type { Lender } from '../types/lender';
@@ -22,12 +23,6 @@ const ageOf = (a: Application, d?: Deal): number | '' => {
   return ref ? Math.round((Date.now() - new Date(ref).getTime()) / 86400000) : '';
 };
 
-const cell = (v: unknown, i: number): string => {
-  const s = v == null ? '' : String(v);
-  if (s === '') return '';
-  if (NUM_COLS.has(i) && !isNaN(Number(s))) return s;
-  return `"${s.replace(/"/g, '""').replace(/\r?\n/g, ' ')}"`;
-};
 
 export function exportBookCsv(
   companies: Company[],
@@ -97,13 +92,7 @@ export function exportBookCsv(
     rows.push([...cRow(c, d), '', '', 'No lender logged', '', '', '', '', '', '', '', '', '', '', '', '', ...cTail(c, d)]);
   });
 
-  const csv = '﻿' + [HEAD, ...rows].map((r) => r.map(cell).join(',')).join('\r\n');
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
-  const el = document.createElement('a');
-  el.href = url;
   const today = new Date().toISOString().slice(0, 10);
-  el.download = `finotero-${q ? 'filtered-' : ''}${today}.csv`;
-  el.click();
-  URL.revokeObjectURL(url);
+  downloadCsv(`finotero-${q ? 'filtered-' : ''}${today}.csv`, toCsv(HEAD, rows, NUM_COLS));
   return rows.length;
 }

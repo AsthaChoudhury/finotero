@@ -6,7 +6,7 @@ import { StatusSelect } from '../components/shared/StatusSelect';
 import { DocChips } from '../components/shared/DocChips';
 import { CommonActions } from '../components/shared/CommonActions';
 import { LenderComposer } from '../components/shared/Composers';
-import { IconSpark, IconMail, IconChevR, IconChevD, IconSend, IconDrive } from '../components/icons/icon';
+import { IconMail, IconChevR, IconChevD, IconDrive } from '../components/icons/icon';
 import { useAuth } from '../context/AuthContext';
 import { errorMessage } from '../lib/api';
 import {
@@ -164,13 +164,12 @@ export const LenderDetail: FC = () => {
                 <h3 style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
                   Empanelment documents
                   {docs.need.length > 0 && <span className="mono" style={{ letterSpacing: 0, textTransform: 'none', fontSize: 11, color: 'var(--amber)' }}>{docs.inHand.length} of {docs.need.length} in hand</span>}
-                  <button className="btn gh" style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--teal)' }}><IconSend />Read new files</button>
                 </h3>
                 <div style={{ padding: '0 17px 15px' }}>
                   {docs.need.length ? (
                     <>
-                      <div style={{ fontSize: 11, color: 'var(--dim)', marginBottom: 9 }}>Read automatically from Drive and email. Click one to view it or correct its status.</div>
-                      <DocChips need={docs.names} records={docs.records} onSetStatus={onSetDocStatus} />
+                      <div style={{ fontSize: 11, color: 'var(--dim)', marginBottom: 9 }}>Tick or cross to set a status; click a name to open its file.</div>
+                      <DocChips need={docs.names} records={docs.records} listName={`${lender.name} empanelment documents`} onSetStatus={onSetDocStatus} />
                       {!docs.inHand.length && (
                         <div className="docHint" style={{ marginTop: 11 }}>
                           <IconDrive />
@@ -200,9 +199,8 @@ export const LenderDetail: FC = () => {
                       {isAdmin
                         ? <StatusSelect status={lender.agrStatus || 'pending'} list={LAGR_ST} onChange={(v) => patch({ agrStatus: v })} />
                         : <span style={{ fontSize: 12, color: st.c }}>{st.n}</span>}
-                      {/* TODO: "Draft agreement" / "Redraft" wire to the AI-drafting flow
-                          (genmand() in the HTML) — a separate subsystem, not built yet. */}
-                      <button className="btn" style={{ color: 'var(--gold)' }}><IconSpark />Draft agreement</button>
+                      {/* TODO: add a "Draft agreement" / "Redraft" button here once the AI-drafting flow
+                          (genmand() in the HTML) is built; it was removed so the screen has no dead buttons. */}
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9 }}>
                       <label style={{ display: 'block' }}>

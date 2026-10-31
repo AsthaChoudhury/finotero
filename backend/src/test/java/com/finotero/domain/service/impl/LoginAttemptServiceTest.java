@@ -78,4 +78,31 @@ class LoginAttemptServiceTest {
                 .isInstanceOf(LockedException.class)
                 .hasMessage("Too many wrong passwords. Try again in 15 minutes, or ask your admin to reset your password.");
     }
+
+    @Test
+    void someoneWhoHasSignedInFromThisNetworkIsNotLockedOutByOthersMistakes() {
+        attempts.recordSuccess("Riya@Office.com", "203.0.113.7");
+        for (int i = 0; i < 20; i++) {
+            attempts.recordFailure("guess" + i + "@x.com", "203.0.113.7");
+        }
+        assertThatCode(() -> attempts.checkNotLocked("riya@office.com", "203.0.113.7")).doesNotThrowAnyException();
+        assertThatThrownBy(() -> attempts.checkNotLocked("new-person@office.com", "203.0.113.7"))
+                .isInstanceOf(LockedException.class).hasMessageContaining("from this network");
+
+        clock.now = clock.now.plus(LoginAttemptService.TRUST_FOR).plus(Duration.ofMinutes(1));
+        for (int i = 0; i < 20; i++) {
+            attempts.recordFailure("guess" + i + "@x.com", "203.0.113.7");
+        }
+        assertThatThrownBy(() -> attempts.checkNotLocked("riya@office.com", "203.0.113.7"))
+                .isInstanceOf(LockedException.class);
+    }
+
+    @Test
+    void theTrackersStayBoundedUnderASprayOfUniqueAddresses() {
+        for (int i = 0; i < LoginAttemptService.MAX_TRACKED * 3; i++) {
+            attempts.recordFailure("spray" + i + "@x.com", "10.0." + (i / 250) % 250 + "." + i % 250);
+        }
+        org.assertj.core.api.Assertions.assertThat(attempts.trackedEntries())
+                .isLessThanOrEqualTo(LoginAttemptService.MAX_TRACKED * 2);
+    }
 }

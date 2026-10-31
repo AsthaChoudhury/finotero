@@ -84,6 +84,7 @@ public class AuthServiceImpl implements AuthService {
                 user.setFailedLogins(0);
                 user.setLockedUntil(null);
                 userRepository.save(user);
+                loginAttempts.recordSuccess(loginRequest.getEmail(), ip);
 
                 return issueTokens(user, request);
         }

@@ -234,9 +234,12 @@ export const CustomerDetail: FC = () => {
                         {docView?.beforeLogin
                           ? <>Before Login — the pre-login documents only{docView.later ? `; ${docView.later} more once a file reaches Login` : ''}. </>
                           : <>A file has reached Login — the full checklist. </>}
-                        Click one to set its status.
+                        Tick or cross to set a status; click a name to open its file.
                       </div>
-                      <DocChips need={needNames} records={records} onSetStatus={onSetDocStatus} />
+                      <DocChips
+                        need={needNames} records={records} onSetStatus={onSetDocStatus} listName={`${company.name} documents`}
+                        driveLink={companyDeals.find((d) => d.driveFolderUrl)?.driveFolderUrl ?? null}
+                      />
                       {pending.length > 0 && (
                         <div className="docHint" style={{ marginTop: 11 }}>
                           <IconMail />

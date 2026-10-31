@@ -183,7 +183,8 @@ export const Team: FC = () => {
 
           <div className="panel" style={{ padding: 16 }}>
             <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 10 }}>Agents</div>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <div className="tw" style={{ maxHeight: 'none', border: 'none', borderRadius: 0 }}>
+            <table style={{ width: '100%', minWidth: 560, borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ textAlign: 'left', fontSize: 11, color: 'var(--dim)' }}>
                   <th style={{ padding: '6px 10px' }}>Name</th><th style={{ padding: '6px 10px' }}>Role</th>
@@ -254,6 +255,7 @@ export const Team: FC = () => {
                 })}
               </tbody>
             </table>
+            </div>
             <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
               <input placeholder="Agent name" style={{ flex: 1, minWidth: 140, fontSize: 12 }} value={newName} onChange={(e) => setNewName(e.target.value)} />
               <input type="email" placeholder="Email — they sign in with this" style={{ flex: 1, minWidth: 180, fontSize: 12 }} value={newEmail} onChange={(e) => setNewEmail(e.target.value)} />

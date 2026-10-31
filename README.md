@@ -5,8 +5,8 @@ Loan-syndication CRM: customers (companies and their deals), lender files (appli
 - `backend/` — Spring Boot 3 (Java 21) + PostgreSQL, schema managed by Flyway (`src/main/resources/db/migration`).
 - `frontend/` — React + Vite + TanStack Query. All data comes from the backend API.
 - `database/docker-compose.yml` — a local Postgres 16 matching the dev defaults.
-- `docs/reference/` — the original single-file prototype and old schema dumps, kept for reference only. The Flyway migrations are the source of truth for the schema.
-- `frontend-org/` — an older copy of the frontend with no API layer; not used by the app.
+- `docs/google-drive-setup.md` — connecting Google Drive so customers' documents are collected automatically.
+- `docs/reference/` — the original single-file prototype, kept for reference only (the "Draft agreement" AI flow is still to be built from it). The Flyway migrations are the source of truth for the schema.
 
 ## Running locally
 
@@ -28,7 +28,7 @@ cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=demo     # Windo
 
 It adds 8 customers with deals and lender files at every stage (with tranches, documents and stage history), 6 lenders, 4 products, 6 leads, a few meetings, and two agents: `riya@finotero.com` and `arjun@finotero.com`, password `demo1234`. It only runs when the organisation has no customers yet, so restarting with `demo` again changes nothing. To start over: `docker compose -f database/docker-compose.yml down -v`, then up again.
 
-Tests: `cd backend && ./mvnw test` (integration tests need the Postgres above), `cd frontend && npm run lint && npm run build`. CI runs the same (`.github/workflows/ci.yml`).
+Tests: `cd backend && ./mvnw test` (integration tests need the Postgres above), `cd frontend && npm run lint && npm test && npm run build`. CI runs the same (`.github/workflows/ci.yml`).
 
 ## Production
 
@@ -44,4 +44,8 @@ Run the backend with `SPRING_PROFILES_ACTIVE=prod`. The prod profile has no defa
 | `APP_BUSINESS_ZONE` | Optional, time zone for login/outcome dates (default `Asia/Kolkata`) |
 | `SHOW_SQL` | Optional, `true` to log SQL (off by default; logs bound values) |
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` | Optional SMTP server for sending email from the app (e.g. `smtp.gmail.com`, `587`, the mailbox, an app password). Unset: email opens in each user's own Gmail / mail app instead |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_DRIVE_REFRESH_TOKEN` | Optional, Google Drive document collection. Set up as in [docs/google-drive-setup.md](docs/google-drive-setup.md). Unset: deals have no Drive folders and documents are marked by hand |
+| `GOOGLE_DRIVE_PARENT_FOLDER_ID` | Optional, the Drive folder deal folders are created in (default: the account's My Drive) |
+| `GOOGLE_DRIVE_POLL_MS` | Optional, how often Drive is checked for new files (default `300000`, 5 minutes) |
+| `GOOGLE_DRIVE_SHARE` | Optional, `false` to stop sharing new folders with customers (use when testing on demo data) |
 | `MAIL_FROM` | The address emails are sent from, e.g. `team@finotero.ai`. Needed with `MAIL_HOST`. Shown as "Name via Finotero"; replies go to the sender |

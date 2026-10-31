@@ -1,4 +1,4 @@
-import { useEffect, useState, type FC } from 'react';
+import { Suspense, useEffect, useState, type FC } from 'react';
 import { Outlet } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import { Toast, showToast } from '../shared/Toast';
@@ -75,7 +75,9 @@ export const AppLayout: FC = () => {
         collapsed={railMini} onToggle={toggleRail}
       />
       <main className="main">
-        <Outlet />
+        <Suspense fallback={<div className="empty" style={{ padding: 40, textAlign: 'center' }}>Loading…</div>}>
+          <Outlet />
+        </Suspense>
       </main>
       <Toast />
       <CommandPalette

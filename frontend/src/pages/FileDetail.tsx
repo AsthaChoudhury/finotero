@@ -198,7 +198,7 @@ export const FileDetail: FC = () => {
                 ><IconClock /></button>
               </span>
             </div>
-            <div style={{ padding: '0 17px 15px', display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 9 }}>
+            <div style={{ padding: '0 17px 15px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 9 }}>
               <label style={{ display: 'block' }}>
                 <div className="lbl">Stage</div>
                 <div style={{ marginTop: 4 }}><StageSelect status={a.status} onChange={move} /></div>

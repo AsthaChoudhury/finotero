@@ -1,26 +1,27 @@
-import type { FC } from 'react';
+import { lazy, type FC } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import AppLayout from '../components/layout/AppLayout';
-import Customers from '../pages/Customer';
-import Home from '../pages/Home';
-import Analytics from '../pages/Analytics';
-import Leads from '../pages/Leads';
-import Deals from '../pages/Deals';
-import Lenders from '../pages/Lenders';
-import LenderDetail from '../pages/LenderDetail';
-import Products from '../pages/Products';
-import ProductDetail from '../pages/ProductDetail';
-import Reminders from '../pages/Reminders';
-import Team from '../pages/Team';
-import Settings from '../pages/Settings';
-import Import from '../pages/Import';
-import Renewals from '../pages/Renewals';
-import FileDetail from '../pages/FileDetail';
-import Documents from '../pages/Documents';
-import CustomerDetail from '../pages/CustomerDetail';
 import Login from '../pages/Login';
 import ForceChange from '../pages/ForceChange';
 import { AuthProvider, useAuth } from '../context/AuthContext';
+
+const Customers = lazy(() => import('../pages/Customer'));
+const Home = lazy(() => import('../pages/Home'));
+const Analytics = lazy(() => import('../pages/Analytics'));
+const Leads = lazy(() => import('../pages/Leads'));
+const Deals = lazy(() => import('../pages/Deals'));
+const Lenders = lazy(() => import('../pages/Lenders'));
+const LenderDetail = lazy(() => import('../pages/LenderDetail'));
+const Products = lazy(() => import('../pages/Products'));
+const ProductDetail = lazy(() => import('../pages/ProductDetail'));
+const Reminders = lazy(() => import('../pages/Reminders'));
+const Team = lazy(() => import('../pages/Team'));
+const Settings = lazy(() => import('../pages/Settings'));
+const Import = lazy(() => import('../pages/Import'));
+const Renewals = lazy(() => import('../pages/Renewals'));
+const FileDetail = lazy(() => import('../pages/FileDetail'));
+const Documents = lazy(() => import('../pages/Documents'));
+const CustomerDetail = lazy(() => import('../pages/CustomerDetail'));
 
 const Gate: FC = () => {
     const { currentUser, mustChangePassword, isLoading } = useAuth();
