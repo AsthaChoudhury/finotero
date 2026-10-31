@@ -18,7 +18,6 @@ import java.util.UUID;
 @Repository
 public interface UserRepository extends JpaRepository<User, UUID> {
 
-    // Email is the sign-in id: matched without regard to case (stored lowercase since V19).
     @Query("SELECT u FROM User u WHERE lower(u.email) = lower(:email) AND u.deletedAt IS NULL")
     Optional<User> findByEmail(@Param("email") String email);
 
@@ -31,9 +30,6 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query("SELECT count(u) > 0 FROM User u WHERE lower(u.email) = lower(:email)")
     boolean existsByEmail(@Param("email") String email);
 
-    // One atomic statement, so parallel wrong passwords can't overwrite each
-    // other's count; the row lock orders them. SET sees the old value, hence
-    // the "+ 1" in the CASE.
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = "UPDATE users SET failed_logins = failed_logins + 1, "
             + "locked_until = CASE WHEN failed_logins + 1 >= :maxFailures THEN :lockUntil ELSE locked_until END "

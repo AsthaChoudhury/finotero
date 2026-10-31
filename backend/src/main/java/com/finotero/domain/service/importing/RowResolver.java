@@ -42,6 +42,10 @@ public final class RowResolver {
             issues.add(new ImportIssue("MISSING_COMPANY", "Row has no company/customer name"));
             return new Result(null, null, null, null, null, null, issues, ImportRowStatus.ERROR);
         }
+        if (row.hasOnlyCompanyName()) {
+            issues.add(new ImportIssue("EMPTY_ROW", "Row has only a customer name and nothing else"));
+            return new Result(null, null, null, null, null, null, issues, ImportRowStatus.ERROR);
+        }
 
         Company matchedCompany = ctx.companies().stream()
                 .filter(c -> c.getName().equalsIgnoreCase(row.companyNameRaw.trim()))
@@ -112,9 +116,9 @@ public final class RowResolver {
             }
         }
 
-        String aggressive = normalizeAggressive(raw);
+        String key = lenderKey(raw);
         List<Lender> fuzzyMatches = ctx.lenders().stream()
-                .filter(l -> normalizeAggressive(l.getName()).equals(aggressive))
+                .filter(l -> lenderKey(l.getName()).equals(key))
                 .toList();
         if (fuzzyMatches.size() == 1) {
             Lender match = fuzzyMatches.get(0);
@@ -139,7 +143,12 @@ public final class RowResolver {
         return s == null ? "" : s.trim().toLowerCase().replaceAll("\\s+", " ");
     }
 
-    private static String normalizeAggressive(String s) {
-        return s == null ? "" : s.toLowerCase().replaceAll("[^a-z0-9]", "");
+    public static String lenderKey(String name) {
+        if (name == null) {
+            return "";
+        }
+        String lower = name.toLowerCase();
+        String key = lower.replaceAll("enhancement|\\b(capital|finance|bank)\\b", "").replaceAll("[^a-z0-9]", "");
+        return key.isEmpty() ? lower.replaceAll("[^a-z0-9]", "") : key;
     }
 }

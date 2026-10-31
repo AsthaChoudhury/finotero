@@ -9,17 +9,19 @@ const bullets = (items: string[], mark = '•') => items.map((x) => `  ${mark}  
 
 export interface CustomerContext {
   company: Pick<ApiCompany, 'name'>;
-  deal?: Pick<ApiDeal, 'amountRequested'> | null;
+  deal?: Pick<ApiDeal, 'amountRequested' | 'driveFolderUrl'> | null;
   productName?: string;
   apps: ApiApplication[];
   docsOwed: string[];
 }
 
-export const customerDocs = ({ company, docsOwed }: CustomerContext): Draft => ({
+export const customerDocs = ({ company, deal, docsOwed }: CustomerContext): Draft => ({
   subject: `Documents pending — ${company.name}`,
   body: `Hi ${company.name} team,\n\nTo move your file forward we still need:\n\n`
     + (docsOwed.length ? docsOwed.slice(0, 15).map((x) => `• ${x}`).join('\n') : '• (nothing pending — well done)')
-    + '\n\nPlease share whenever convenient. Thank you.',
+    + (deal?.driveFolderUrl
+      ? `\n\nPlease add each document to its matching folder here:\n${deal.driveFolderUrl}\n\nThank you.`
+      : '\n\nPlease share whenever convenient. Thank you.'),
 });
 
 export const customerStatus = ({ company, deal, productName, apps }: CustomerContext): Draft => {

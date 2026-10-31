@@ -241,7 +241,7 @@ public class DemoDataSeeder implements CommandLineRunner {
                     .forEach(i -> companyDocumentService.upsertDocument(companyId, i.getId(),
                             new CompanyDocumentRequest(i.getDocName().length() % 5 == 0 ? "SENT" : "RECEIVED", null,
                                     null, null),
-                            orgId, admin.getId()));
+                            orgId, admin.getId(), true));
         }
 
         seedLeads(orgId, admin, agents, products, today);

@@ -3,6 +3,7 @@ package com.finotero.domain.controller;
 import com.finotero.domain.dto.ApiResponse;
 import com.finotero.domain.dto.document.CompanyDocumentResponse;
 import com.finotero.domain.dto.document.LenderDocumentResponse;
+import com.finotero.domain.enums.UserRole;
 import com.finotero.domain.security.UserPrincipal;
 import com.finotero.domain.service.CompanyDocumentService;
 import com.finotero.domain.service.LenderDocumentService;
@@ -29,7 +30,8 @@ public class DocumentOverviewController {
     public ResponseEntity<ApiResponse<List<CompanyDocumentResponse>>> getAllCompanyDocuments(
             @AuthenticationPrincipal UserPrincipal currentUser) {
         List<CompanyDocumentResponse> documents = companyDocumentService
-                .getDocumentsForOrganization(currentUser.getOrganizationId());
+                .getDocumentsForOrganization(currentUser.getOrganizationId(), currentUser.getId(),
+                        currentUser.getRole() == UserRole.ADMIN);
         return ResponseEntity.ok(ApiResponse.success(documents, "Company documents retrieved successfully"));
     }
 

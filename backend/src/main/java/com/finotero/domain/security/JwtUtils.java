@@ -3,6 +3,8 @@ package com.finotero.domain.security;
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
+import jakarta.annotation.PostConstruct;
+import com.finotero.domain.config.LocalDatabase;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -24,8 +26,13 @@ public class JwtUtils {
     private static final Logger log = LoggerFactory.getLogger(JwtUtils.class);
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
-    @Value("${app.jwt.secret}")
+    @Value("${app.jwt.secret:}")
     private String jwtSecret;
+
+    @Value("${spring.datasource.url}")
+    private String datasourceUrl;
+
+    private SecretKey signingKey;
 
     @Value("${app.jwt.expiration-ms}")
     private long jwtExpirationMs;
@@ -38,8 +45,6 @@ public class JwtUtils {
         return generateJwtToken(userPrincipal, null);
     }
 
-    // sessionId: the refresh-token session this access token was issued with,
-    // so a request can tell which session it belongs to (see changePassword).
     public String generateJwtToken(UserPrincipal userPrincipal, UUID sessionId) {
         return Jwts.builder()
                 .subject(userPrincipal.getUsername())
@@ -63,7 +68,6 @@ public class JwtUtils {
                 .getSubject();
     }
 
-    // Null for tokens issued without a session.
     public UUID getSessionIdFromJwtToken(String token) {
         String sid = Jwts.parser().verifyWith(getSigningKey()).build().parseSignedClaims(token).getPayload()
                 .get("sid", String.class);
@@ -96,8 +100,22 @@ public class JwtUtils {
         }
     }
 
+    @PostConstruct
+    void initSigningKey() {
+        if (jwtSecret == null || jwtSecret.isBlank()) {
+            if (!LocalDatabase.isLocal(datasourceUrl)) {
+                throw new IllegalStateException("JWT_SECRET is not set. Generate one with: openssl rand -base64 48");
+            }
+            byte[] key = new byte[48];
+            SECURE_RANDOM.nextBytes(key);
+            signingKey = Keys.hmacShaKeyFor(key);
+            log.warn("JWT_SECRET not set: using a random signing key for this local run");
+            return;
+        }
+        signingKey = Keys.hmacShaKeyFor(Decoders.BASE64.decode(jwtSecret));
+    }
+
     private SecretKey getSigningKey() {
-        byte[] keyBytes = Decoders.BASE64.decode(jwtSecret);
-        return Keys.hmacShaKeyFor(keyBytes);
+        return signingKey;
     }
 }

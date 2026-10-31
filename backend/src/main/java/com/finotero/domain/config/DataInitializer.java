@@ -33,12 +33,14 @@ public class DataInitializer implements CommandLineRunner {
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
             @Value("${app.bootstrap.admin-email}") String adminEmail,
-            @Value("${app.bootstrap.admin-password:}") String adminPassword) {
+            @Value("${app.bootstrap.admin-password:}") String adminPassword,
+            @Value("${spring.datasource.url}") String datasourceUrl) {
         this.organizationRepository = organizationRepository;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.adminEmail = adminEmail;
-        this.adminPassword = adminPassword;
+        this.adminPassword = "admin".equals(adminPassword) && !LocalDatabase.isLocal(datasourceUrl) ? ""
+                : adminPassword;
     }
 
     @Override

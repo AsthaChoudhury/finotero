@@ -16,9 +16,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-// P0: one organisation must never read, change or link to another's records.
-// Org B's *admin* (the most privileged role) goes after org A's ids through
-// the real HTTP stack. Every lookup should behave as if the id doesn't exist.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
@@ -77,7 +74,6 @@ class TenantIsolationQaTest extends QaTestBase {
         expect404(delete("/api/v1/companies/" + a.companyId));
         expect404(delete("/api/v1/lenders/" + a.lenderId));
 
-        // Org A's book is untouched.
         String aAdmin = bearer(a.admin);
         mockMvc.perform(get("/api/v1/companies/" + a.companyId).header("Authorization", aAdmin))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.name").value("OrgA Textiles"));
@@ -87,13 +83,11 @@ class TenantIsolationQaTest extends QaTestBase {
 
     @Test
     void ownRecordsCannotPointAtAnotherOrgsIds() throws Exception {
-        // A file in B for A's deal, or for B's deal with A's lender / product.
         expect404(json(post("/api/v1/applications"), "{\"dealId\":\"" + a.dealId + "\",\"lenderId\":\""
                 + b.lenderId + "\",\"productId\":\"" + b.productId + "\"}"));
         expect404(json(post("/api/v1/applications"), "{\"dealId\":\"" + b.dealId + "\",\"lenderId\":\""
                 + a.lenderId + "\",\"productId\":\"" + b.productId + "\"}"));
         expect404(json(put("/api/v1/applications/" + b.applicationId), "{\"lenderId\":\"" + a.lenderId + "\"}"));
-        // A deal in B under A's customer, or handed to A's agent.
         expect404(json(post("/api/v1/deals"), "{\"companyId\":\"" + a.companyId + "\"}"));
         expect404(json(put("/api/v1/deals/" + b.dealId), "{\"companyId\":\"" + b.companyId
                 + "\",\"assignedToId\":\"" + a.agent.getId() + "\"}"));

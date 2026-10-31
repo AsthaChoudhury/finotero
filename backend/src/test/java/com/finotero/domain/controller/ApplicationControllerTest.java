@@ -45,6 +45,9 @@ class ApplicationControllerTest {
     private ObjectMapper objectMapper;
 
     @MockBean
+    private com.finotero.domain.repository.UserSessionRepository userSessionRepository;
+
+    @MockBean
     private UserDetailsServiceImpl userDetailsService;
 
     @MockBean

@@ -128,7 +128,7 @@ const BatchReview: FC<{ batchId: string; onDone: () => void }> = ({ batchId, onD
         <div style={{ padding: '0 18px 16px' }}>
           <div className="covLine" style={{ boxShadow: 'none' }}>
             {([['Customers', result.companiesCreated], ['Deals', result.dealsCreated], ['Lender files', result.applicationsCreated],
-              ['New lenders', result.lendersCreated], ['New products', result.productsCreated], ['Skipped', result.rowsSkipped]] as [string, number][])
+              ['New lenders', result.lendersCreated], ['New products', result.productsCreated], ['New leads', result.leadsCreated], ['Skipped', result.rowsSkipped]] as [string, number][])
               .map(([l, v]) => <span key={l}><b className="mono">{v}</b>{l}</span>)}
           </div>
           {result.skipped.length > 0 && (

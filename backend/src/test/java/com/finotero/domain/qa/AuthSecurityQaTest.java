@@ -29,7 +29,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-// P0: who gets in, with what, and for how long — through the real filter chain.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
@@ -67,7 +66,6 @@ class AuthSecurityQaTest extends QaTestBase {
                 .content("{\"refreshToken\":\"" + refreshToken + "\"}"));
     }
 
-    // ---- tokens ----
 
     @Test
     void missingMalformedForgedOrExpiredTokens_are401() throws Exception {
@@ -83,7 +81,6 @@ class AuthSecurityQaTest extends QaTestBase {
                 .expiration(new Date(System.currentTimeMillis() + 60_000))
                 .signWith(Keys.hmacShaKeyFor(new byte[64])).compact();
         String unsigned = b64("{\"alg\":\"none\"}") + "." + parts[1] + ".";
-        // Same signature, payload swapped to claim to be the agent's email → admin's signature no longer matches.
         String swappedPayload = parts[0] + "." + b64("{\"sub\":\"" + t.agent.getEmail() + "\"}") + "." + parts[2];
         String tamperedSig = parts[0] + "." + parts[1] + "." + parts[2].substring(0, parts[2].length() - 2)
                 + (parts[2].endsWith("AA") ? "BB" : "AA");
@@ -101,7 +98,6 @@ class AuthSecurityQaTest extends QaTestBase {
         as("Bearer " + swappedPayload, get("/api/v1/companies")).andExpect(status().isUnauthorized());
         as("Bearer " + tamperedSig, get("/api/v1/companies")).andExpect(status().isUnauthorized());
         as("Bearer " + unknownUser, get("/api/v1/companies")).andExpect(status().isUnauthorized());
-        // Sanity: the untouched token works.
         as("Bearer " + good, get("/api/v1/companies")).andExpect(status().isOk());
     }
 
@@ -126,7 +122,6 @@ class AuthSecurityQaTest extends QaTestBase {
         as(token, get("/api/v1/users")).andExpect(status().isForbidden());
     }
 
-    // ---- role guards ----
 
     @Test
     void agentsAreRefusedEveryAdminOnlyEndpoint() throws Exception {
@@ -171,7 +166,6 @@ class AuthSecurityQaTest extends QaTestBase {
         as(auth, post("/api/v1/deals/" + t.dealId + "/release")).andExpect(status().isForbidden());
     }
 
-    // ---- forced password change (BUG-01) ----
 
     @Test
     void aUserWhoMustChangeTheirPassword_canOnlyChangeIt() throws Exception {
@@ -179,14 +173,11 @@ class AuthSecurityQaTest extends QaTestBase {
         userRepository.saveAndFlush(t.agent);
         String token = bearer(t.agent);
 
-        // Allowed: who am I, change password.
         as(token, get("/api/auth/me")).andExpect(status().isOk());
-        // Everything else must wait until the temporary password is replaced.
         as(token, get("/api/v1/companies")).andExpect(status().isForbidden());
         as(token, get("/api/v1/deals")).andExpect(status().isForbidden());
     }
 
-    // ---- refresh tokens ----
 
     @Test
     void aRefreshTokenWorksOnce_andNotAfterLogout() throws Exception {
@@ -195,7 +186,7 @@ class AuthSecurityQaTest extends QaTestBase {
 
         String body = refresh(rt1).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         String rt2 = objectMapper.readTree(body).get("data").get("refreshToken").asText();
-        refresh(rt1).andExpect(status().isUnauthorized()); // rotated: single use
+        refresh(rt1).andExpect(status().isUnauthorized());
 
         mockMvc.perform(post("/api/auth/logout").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"refreshToken\":\"" + rt2 + "\"}")).andExpect(status().isOk());
@@ -206,6 +197,18 @@ class AuthSecurityQaTest extends QaTestBase {
     }
 
     @Test
+    void anAccessToken_stopsWorkingTheMomentItsSessionLogsOut() throws Exception {
+        JsonNode session = loginOk(t.agent.getEmail(), "agent-password");
+        String bearer = "Bearer " + session.get("token").asText();
+        as(bearer, get("/api/auth/me")).andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/auth/logout").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"refreshToken\":\"" + session.get("refreshToken").asText() + "\"}"))
+                .andExpect(status().isOk());
+        as(bearer, get("/api/auth/me")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void aDeactivatedUsersRefreshToken_isRefused() throws Exception {
         String rt = loginOk(t.agent.getEmail(), "agent-password").get("refreshToken").asText();
         t.agent.setIsActive(false);
@@ -213,10 +216,7 @@ class AuthSecurityQaTest extends QaTestBase {
         refresh(rt).andExpect(status().isUnauthorized());
     }
 
-    // ---- change password ----
 
-    // BUG-03: the code's own comment says "every *other* session"; the
-    // caller's session is revoked too, so they're signed out ~15 min later.
     @Test
     void changingYourPassword_keepsYourOwnSessionAlive() throws Exception {
         JsonNode s = loginOk(t.agent.getEmail(), "agent-password");
@@ -241,8 +241,6 @@ class AuthSecurityQaTest extends QaTestBase {
         login(t.agent.getEmail(), "brand-new-password").andExpect(status().isOk());
     }
 
-    // BUG-13: a wrong *current* password is a bad request on a valid session,
-    // not a 401 — the client treats 401 as an expired session.
     @Test
     void aWrongCurrentPassword_isA400_notAnExpiredSession() throws Exception {
         as(bearer(t.agent), post("/api/auth/change-password").contentType(MediaType.APPLICATION_JSON)
@@ -259,7 +257,6 @@ class AuthSecurityQaTest extends QaTestBase {
                 .andExpect(jsonPath("$.message").value("Use at least 8 characters"));
     }
 
-    // ---- login edge cases ----
 
     @Test
     void loginRejectsMissingOrInvalidFields_with400() throws Exception {
@@ -277,9 +274,6 @@ class AuthSecurityQaTest extends QaTestBase {
                 .andExpect(jsonPath("$.message").value("Invalid email or password"));
     }
 
-    // BUG-15: a deactivated account answers *any* password with a distinct
-    // status, before the password is checked — so whether an account exists
-    // and is deactivated is readable without credentials.
     @Test
     void aDeactivatedAccount_doesNotRevealItselfToAWrongPassword() throws Exception {
         t.agent.setIsActive(false);
@@ -296,7 +290,6 @@ class AuthSecurityQaTest extends QaTestBase {
                 .andExpect(jsonPath("$.message").value(containsString("deactivated")));
     }
 
-    // BUG-09: email is the login id; its case shouldn't matter.
     @Test
     void loginIgnoresEmailCase() throws Exception {
         login(t.agent.getEmail().toUpperCase(), "agent-password").andExpect(status().isOk());

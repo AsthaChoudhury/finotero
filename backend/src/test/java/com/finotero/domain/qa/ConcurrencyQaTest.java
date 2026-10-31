@@ -31,15 +31,6 @@ import java.util.concurrent.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// P1: what happens when the same thing is done twice at the same moment —
-// a double-clicked button, two tabs, two agents. These need real commits
-// from real threads, so this class is NOT @Transactional: it builds its own
-// organisation and deletes all of it afterwards (purge).
-//
-// Each race is started from a latch so the calls overlap; a race that
-// happens not to overlap on a given run just behaves like two sequential
-// calls, which every assertion here also accepts. So a pass means "not
-// reproduced this run", a failure is a real reproduction.
 @SpringBootTest
 @AutoConfigureMockMvc
 class ConcurrencyQaTest extends QaTestBase {
@@ -64,7 +55,6 @@ class ConcurrencyQaTest extends QaTestBase {
         Purge.organisation(jdbc, t.orgId());
     }
 
-    // Runs `task` on n threads released together; returns each result or the exception it threw.
     private static List<Object> race(int n, Callable<?> task) throws Exception {
         ExecutorService pool = Executors.newFixedThreadPool(n);
         CountDownLatch ready = new CountDownLatch(n);
@@ -100,8 +90,6 @@ class ConcurrencyQaTest extends QaTestBase {
                 .map(o -> o.getClass().getSimpleName() + ": " + ((Exception) o).getMessage()).toList();
     }
 
-    // BUG-05: the batch status is checked, then rows are written, with no lock
-    // or version on the batch — a double-clicked "Commit" imports twice.
     @Test
     void anImportCommittedTwiceAtOnce_importsOnce() throws Exception {
         for (int round = 0; round < ROUNDS; round++) {
@@ -120,9 +108,6 @@ class ConcurrencyQaTest extends QaTestBase {
         }
     }
 
-    // BUG-06 (server side): a refresh token is meant to be single-use, but
-    // two refreshes with the same token at the same moment can both succeed —
-    // a replayed (stolen) token isn't reliably detected.
     @Test
     void aRefreshTokenUsedTwiceAtOnce_worksOnlyOnce() throws Exception {
         for (int round = 0; round < ROUNDS; round++) {
@@ -136,8 +121,6 @@ class ConcurrencyQaTest extends QaTestBase {
         }
     }
 
-    // BUG-10: two agents grabbing the same unclaimed deal. The loser should
-    // be told "Already claimed by …" (409), not get an optimistic-lock 500.
     @Test
     void twoAgentsClaimingOneDeal_oneWins_andTheOtherIsToldWhy() throws Exception {
         var other = user(t.org, com.finotero.domain.enums.UserRole.AGENT, "Rival", "rival-password");
@@ -155,8 +138,6 @@ class ConcurrencyQaTest extends QaTestBase {
         }
     }
 
-    // A double-clicked "log with lender": one file, and the second click is
-    // refused with the service's own message (400), not a constraint 500.
     @Test
     void theSameFileLoggedTwiceAtOnce_createsOne_andRefusesTheOtherCleanly() throws Exception {
         for (int round = 0; round < ROUNDS; round++) {
@@ -177,8 +158,6 @@ class ConcurrencyQaTest extends QaTestBase {
         }
     }
 
-    // Ticking a document twice quickly (or two people at once) on a row that
-    // doesn't exist yet: an upsert should end with one row and no error.
     @Test
     void theFirstWriteOfADocumentTwiceAtOnce_isStillAnUpsert() throws Exception {
         for (int round = 0; round < ROUNDS; round++) {
@@ -187,7 +166,7 @@ class ConcurrencyQaTest extends QaTestBase {
                     t.orgId(), t.admin.getId()).id();
 
             List<Object> outcomes = race(2, () -> companyDocumentService.upsertDocument(t.companyId, itemId,
-                    new CompanyDocumentRequest("RECEIVED", null, null, null), t.orgId(), t.admin.getId()));
+                    new CompanyDocumentRequest("RECEIVED", null, null, null), t.orgId(), t.admin.getId(), true));
 
             assertThat(failures(outcomes)).as("round %d", round).isEmpty();
         }
@@ -202,11 +181,6 @@ class ConcurrencyQaTest extends QaTestBase {
         });
     }
 
-    // BUG-16: a failed sign-in holds one pooled connection (login's
-    // transaction) while recordFailure opens a second (REQUIRES_NEW). With
-    // Hikari's default pool of 10, ten wrong passwords at once each hold one
-    // and wait for another: the pool deadlocks for connectionTimeout (30 s)
-    // and every other request in the app waits with them.
     @Test
     void tenWrongPasswordsAtOnce_areAllAnswered_andDoNotStallThePool() throws Exception {
         long start = System.nanoTime();
@@ -217,9 +191,6 @@ class ConcurrencyQaTest extends QaTestBase {
         assertThat(seconds).isLessThan(10);
     }
 
-    // Parallel password guesses: every wrong one that was actually checked
-    // must count. Fewer threads than pool connections, so this measures lost
-    // updates on failed_logins only.
     @Test
     void parallelWrongPasswords_allCountTowardsTheLockout() throws Exception {
         List<Object> outcomes = wrongPasswords(4);

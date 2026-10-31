@@ -66,7 +66,8 @@ class ApplicationServiceImplTest {
                 lenderId = UUID.randomUUID();
                 productId = UUID.randomUUID();
                 applicationService = new ApplicationServiceImpl(applicationRepository, historyRepository,
-                                dealRepository, lenderRepository, productRepository, applicationMapper, CLOCK);
+                                dealRepository, lenderRepository, productRepository, applicationMapper, CLOCK, event -> {
+                                });
         }
 
         @Test

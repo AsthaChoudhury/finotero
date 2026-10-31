@@ -11,5 +11,6 @@ public record CreateUserRequest(
         @NotBlank(message = "Email is required") @Email(message = "Invalid email format") String email,
         @NotNull(message = "Role is required") UserRole role,
         @NotBlank(message = "Temporary password is required")
-        @Size(min = 8, message = "Use at least 8 characters") String temporaryPassword) {
+        @Size(min = 8, message = "Use at least 8 characters")
+        @Size(max = 72, message = "Use at most 72 characters") String temporaryPassword) {
 }

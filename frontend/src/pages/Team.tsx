@@ -152,30 +152,31 @@ export const Team: FC = () => {
       {header}
       <div className="body">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+          <div className="teamCards">
             {agentUsers.map((u) => {
               const s = statsFor(u.id);
               return (
-                <div key={u.id} className="panel" style={{ padding: 14, flex: 1, minWidth: 200, cursor: 'pointer' }} title="Show this agent's deals" onClick={() => setTeamFilt(u.id)}>
-                  <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-                    {u.name}<span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--acc)' }}>View book ›</span>
+                <div key={u.id} className="panel teamCard" style={{ cursor: 'pointer' }} title="Show this agent's deals" onClick={() => setTeamFilt(u.id)}>
+                  <div className="teamCardHead">
+                    <span className="teamCardName" title={u.name}>{u.name}</span>
+                    <span style={{ fontSize: 11, color: 'var(--acc)', flex: 'none' }}>View book ›</span>
                   </div>
-                  <div className="kpis" style={{ gap: 8 }}>
-                    {[['Customers', s.custN], ['Live files', s.liveN], ['Pipeline', fmtA(s.pipeVal)], ['Overdue', s.overdue]].map(([l, v], i) => (
-                      <div className="kpi" key={i} style={{ padding: 8 }}>
-                        <div className="lbl" style={{ fontSize: 9 }}>{l}</div>
-                        <div className="v mono" style={{ fontSize: 16, color: l === 'Overdue' && s.overdue ? 'var(--red)' : undefined }}>{v}</div>
+                  <div className="teamStats">
+                    {([['Customers', s.custN], ['Live files', s.liveN], ['Pipeline', fmtA(s.pipeVal)], ['Overdue', s.overdue]] as const).map(([l, v]) => (
+                      <div className="teamStat" key={l}>
+                        <div className="lbl">{l}</div>
+                        <div className="v mono" style={{ color: l === 'Overdue' && s.overdue ? 'var(--red)' : undefined }}>{v}</div>
                       </div>
                     ))}
                   </div>
                 </div>
               );
             })}
-            <div className="panel" style={{ padding: 14, flex: 1, minWidth: 200 }}>
-              <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 8 }}>Unassigned</div>
-              <div className="kpis" style={{ gap: 8 }}>
-                <div className="kpi" style={{ padding: 8 }}><div className="lbl" style={{ fontSize: 9 }}>Deals</div><div className="v mono" style={{ fontSize: 16 }}>{unassignedC}</div></div>
-                <div className="kpi" style={{ padding: 8 }}><div className="lbl" style={{ fontSize: 9 }}>Files</div><div className="v mono" style={{ fontSize: 16 }}>{unassignedA}</div></div>
+            <div className="panel teamCard">
+              <div className="teamCardHead"><span className="teamCardName">Unassigned</span></div>
+              <div className="teamStats">
+                <div className="teamStat"><div className="lbl">Deals</div><div className="v mono">{unassignedC}</div></div>
+                <div className="teamStat"><div className="lbl">Files</div><div className="v mono">{unassignedA}</div></div>
               </div>
             </div>
           </div>

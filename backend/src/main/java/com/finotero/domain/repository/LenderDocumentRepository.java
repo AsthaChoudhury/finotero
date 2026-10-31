@@ -25,9 +25,6 @@ public interface LenderDocumentRepository extends JpaRepository<LenderDocument, 
             + "WHERE l.organization.id = :orgId AND l.deletedAt IS NULL")
     List<LenderDocument> findAllByOrganizationId(@Param("orgId") UUID orgId);
 
-    // Creates the (still PENDING) row if it doesn't exist yet. Two first
-    // writes at once both pass: the second waits on the first's insert,
-    // then does nothing, and both go on to update the one row.
     @Modifying
     @Query(value = "INSERT INTO lender_documents (lender_id, checklist_item_id) VALUES (:lenderId, :checklistItemId) "
             + "ON CONFLICT (lender_id, checklist_item_id) DO NOTHING", nativeQuery = true)

@@ -57,7 +57,6 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public UserResponse createUser(CreateUserRequest request, UUID orgId, UUID currentUserId) {
-        // Emails are the login identifier: unique across all orgs, regardless of case.
         String email = request.email().trim().toLowerCase(Locale.ROOT);
         if (userRepository.existsByEmail(email)) {
             throw new ConflictException("A user with that email already exists");

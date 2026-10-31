@@ -43,17 +43,23 @@ public class CompanyServiceImpl implements CompanyService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<CompanyResponse> getAllCompanies(UUID orgId) {
-        return companyRepository.findAllByOrganizationId(orgId).stream()
+    public List<CompanyResponse> getAllCompanies(UUID orgId, UUID userId, boolean isAdmin) {
+        List<Company> companies = isAdmin
+                ? companyRepository.findAllByOrganizationId(orgId)
+                : companyRepository.findAllVisibleToAgent(orgId, userId);
+        return companies.stream()
                 .map(this::mapToResponse)
                 .toList();
     }
 
     @Override
     @Transactional(readOnly = true)
-    public CompanyResponse getCompanyById(UUID id, UUID orgId) {
+    public CompanyResponse getCompanyById(UUID id, UUID orgId, UUID userId, boolean isAdmin) {
         Company company = companyRepository.findByIdAndOrganizationId(id, orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("Company", "id", id));
+        if (!isAdmin && !companyRepository.isVisibleToAgent(id, orgId, userId)) {
+            throw new ResourceNotFoundException("Company", "id", id);
+        }
         return mapToResponse(company);
     }
 

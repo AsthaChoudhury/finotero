@@ -8,6 +8,7 @@ import com.finotero.domain.entity.Organization;
 import com.finotero.domain.entity.User;
 import com.finotero.domain.enums.ApplicationStatus;
 import com.finotero.domain.enums.ImportRowStatus;
+import com.finotero.domain.enums.LeadStage;
 import com.finotero.domain.enums.UserRole;
 import com.finotero.domain.repository.*;
 import com.finotero.domain.service.ImportService;
@@ -22,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -45,6 +47,8 @@ class ImportServiceImplIntegrationTest {
     private ApplicationRepository applicationRepository;
     @Autowired
     private LenderAliasRepository lenderAliasRepository;
+    @Autowired
+    private LeadRepository leadRepository;
 
     @Test
     void previewThenCommit_createsCompaniesDealsApplications() throws Exception {
@@ -140,6 +144,101 @@ class ImportServiceImplIntegrationTest {
         ImportBatchResponse batch = importService.preview(org.getId(), admin.getId(), "book.xlsx",
                 new ByteArrayInputStream(workbook));
         assertThat(batch.totalRows()).isEqualTo(1);
+    }
+
+    @Test
+    void aug26_readsLendersFromFi_andIgnoresOtherSheets() throws Exception {
+        Organization org = new Organization();
+        org.setName("Import Test Org " + UUID.randomUUID());
+        org = organizationRepository.save(org);
+        User admin = new User();
+        admin.setOrganization(org);
+        admin.setName("Import Tester");
+        admin.setEmail("import-tester-" + UUID.randomUUID() + "@finotero.com");
+        admin.setPasswordHash("x");
+        admin.setRole(UserRole.ADMIN);
+        admin.setMustChangePassword(false);
+        admin = userRepository.save(admin);
+
+        byte[] workbook;
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            Sheet old = wb.createSheet("Tech dump");
+            String[] oldHeaders = { "Name", "AMT", "FI", "Product", "Lender", "Status", "Assigned", "Referred By" };
+            Row oldHeader = old.createRow(0);
+            for (int i = 0; i < oldHeaders.length; i++) {
+                oldHeader.createCell(i).setCellValue(oldHeaders[i]);
+            }
+            writeRow(old, 1, "Old Dump Co", 3, "Direct", "TL", "Tap Fintech", "Meeting Pending", "", "");
+
+            Sheet sheet = wb.createSheet("Aug26");
+            String[] headers = { "Customer", "Assigned", "Mandate Status", "FI", "Amount", "Product", "Lender status",
+                    "Remarks", "Sanction/Rejected Date", "Renewal Date" };
+            Row header = sheet.createRow(0);
+            for (int i = 0; i < headers.length; i++) {
+                header.createCell(i).setCellValue(headers[i]);
+            }
+            Row first = sheet.createRow(1);
+            first.createCell(0).setCellValue("Manufyx");
+            first.createCell(2).setCellValue("Yes");
+            first.createCell(3).setCellValue("LHC\nCapup\n");
+            first.createCell(4).setCellValue(0.5);
+            first.createCell(5).setCellValue("PID");
+            first.createCell(6).setCellValue("Lender Feedback awaited");
+            first.createCell(7).setCellValue("12/10: Case shared");
+            first.createCell(8).setCellValue("25/8/2026");
+            first.createCell(9).setCellFormula("I2+365");
+            Row second = sheet.createRow(2);
+            second.createCell(0).setCellValue("Manufyx");
+            second.createCell(3).setCellValue("LHC -enhancement");
+            second.createCell(4).setCellValue(0.5);
+            second.createCell(6).setCellValue("Docs Pending");
+            second.createCell(7).setCellValue("Docs asked");
+            Row leftover = sheet.createRow(3);
+            leftover.createCell(0).setCellValue("Manufyx");
+            leftover.createCell(9).setCellFormula("I4+365");
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            wb.write(out);
+            workbook = out.toByteArray();
+        }
+
+        ImportBatchResponse batch = importService.preview(org.getId(), admin.getId(), "aug.xlsx",
+                new ByteArrayInputStream(workbook));
+        assertThat(batch.totalRows()).isEqualTo(4);
+        assertThat(batch.errorRows()).isEqualTo(1);
+
+        ImportCommitResponse result = importService.commit(batch.id(), org.getId(), admin.getId());
+        assertThat(result.companiesCreated()).isEqualTo(1);
+        assertThat(result.dealsCreated()).isEqualTo(1);
+        assertThat(result.applicationsCreated()).isEqualTo(3);
+        assertThat(result.lendersCreated()).isEqualTo(2);
+        assertThat(result.leadsCreated()).isEqualTo(1);
+        assertThat(result.rowsSkipped()).isEqualTo(1);
+
+        var deal = dealRepository.findAllByOrganizationId(org.getId()).get(0);
+        assertThat(deal.getCompany().getName()).isEqualTo("Manufyx");
+        assertThat(deal.getMandateStatus()).isEqualTo("signed");
+        assertThat(deal.getRemarks()).isEqualTo("12/10: Case shared\nDocs asked");
+
+        var lead = leadRepository.findAllByOrganizationId(org.getId()).get(0);
+        assertThat(lead.getCompanyName()).isEqualTo("Manufyx");
+        assertThat(lead.getStage()).isEqualTo(LeadStage.CONVERTED);
+        assertThat(lead.getConvertedDeal().getId()).isEqualTo(deal.getId());
+        assertThat(lead.getProduct().getCode()).isEqualTo("PID");
+
+        List<Application> apps = applicationRepository.findAllByOrganizationIdAndDeletedAtIsNull(org.getId(),
+                Pageable.unpaged()).getContent();
+        assertThat(apps).extracting(a -> a.getLender().getName())
+                .containsExactlyInAnyOrder("LHC", "Capup", "LHC");
+        assertThat(apps).extracting(Application::getStatus)
+                .containsExactlyInAnyOrder(ApplicationStatus.FEEDBACK, ApplicationStatus.FEEDBACK,
+                        ApplicationStatus.DOCS);
+        assertThat(apps).allSatisfy(a -> assertThat(a.getLoggedAmount()).isEqualByComparingTo("0.5"));
+        assertThat(apps).filteredOn(a -> a.getStatus() == ApplicationStatus.FEEDBACK)
+                .allSatisfy(a -> assertThat(a.getStageAt().toLocalDate()).isEqualTo(LocalDate.of(2026, 8, 25)));
+
+        ImportBatchResponse again = importService.preview(org.getId(), admin.getId(), "aug.xlsx",
+                new ByteArrayInputStream(workbook));
+        assertThat(importService.commit(again.id(), org.getId(), admin.getId()).leadsCreated()).isZero();
     }
 
     private byte[] buildWorkbook() throws Exception {

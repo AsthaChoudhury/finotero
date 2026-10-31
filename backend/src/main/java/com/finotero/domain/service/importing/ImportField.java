@@ -18,6 +18,7 @@ public enum ImportField {
     NEXT_ACTION_DATE,
     REMARKS,
     REMARKS_LENDER,
+    MANDATE_STATUS,
     MANDATE_FEE_PCT,
     ASSIGNED,
     REFERRED_BY

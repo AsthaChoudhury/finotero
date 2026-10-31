@@ -39,7 +39,6 @@ public class Application {
     @Column(name = "status", nullable = false, columnDefinition = "application_status")
     private ApplicationStatus status;
 
-    // Where the file was when it went on hold; null unless status is HOLD.
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(name = "hold_from_status", columnDefinition = "application_status")
@@ -95,7 +94,9 @@ public class Application {
     protected void onCreate() {
         this.createdAt = OffsetDateTime.now();
         this.updatedAt = this.createdAt;
-        this.stageAt = OffsetDateTime.now();
+        if (this.stageAt == null) {
+            this.stageAt = OffsetDateTime.now();
+        }
     }
 
     @PreUpdate

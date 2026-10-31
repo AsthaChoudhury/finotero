@@ -1,11 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import axios, { AxiosError, type AxiosAdapter, type InternalAxiosRequestConfig } from 'axios';
 
-// The session layer every screen depends on: attach the token, on a 401
-// refresh once (single-flight), retry once, and sign out only when the
-// session is really dead. The backend is faked at the adapter level.
 
-// localStorage shared by every "tab" (module instance) in a test.
 let store: Map<string, string>;
 const installStorage = () => {
   store = new Map();
@@ -18,7 +14,6 @@ const installStorage = () => {
 
 type ApiModule = typeof import('../src/lib/api');
 
-// A fresh copy of api.ts — one per browser tab.
 const openTab = async (): Promise<ApiModule> => {
   vi.resetModules();
   return import('../src/lib/api');
@@ -32,7 +27,6 @@ const respond = (config: InternalAxiosRequestConfig, status: number, data: unkno
   return Promise.resolve({ status, data, statusText: 'OK', headers: {}, config });
 };
 
-// Backend for /api/v1/x: 200 only for the current access token.
 const backend = (validAccess: () => string, statusFor?: (url: string) => number): AxiosAdapter =>
   (config) => {
     const forced = statusFor?.(config.url ?? '');
@@ -41,7 +35,6 @@ const backend = (validAccess: () => string, statusFor?: (url: string) => number)
     return respond(config, auth === `Bearer ${validAccess()}` ? 200 : 401, { data: 'ok' });
   };
 
-// Refresh endpoint that rotates: each refresh token works once.
 const rotatingRefresh = () => {
   const live = new Set(['rt1']);
   let n = 1;
@@ -136,11 +129,6 @@ describe('api session handling', () => {
     expect(server.calls).toEqual([]);
   });
 
-  // BUG-06: two tabs share localStorage. When both find their access token
-  // expired at the same moment, both refresh with rt1; the server honours
-  // the first and refuses the second (rt1 is single-use). The losing tab
-  // then clears storage — wiping the winner's fresh tokens — and both tabs
-  // are signed out although a valid session exists.
   it('two tabs refreshing at the same moment do not sign each other out', async () => {
     const tabA = await openTab();
     const tabB = await openTab();
@@ -153,7 +141,6 @@ describe('api session handling', () => {
 
     expect(server.calls).toEqual(['rt1', 'rt1']);
     expect(a.status === 'fulfilled' || b.status === 'fulfilled').toBe(true);
-    // The session that won must survive the other tab's failed refresh.
     expect(store.get('finotero_refresh_token')).toBe('rt2');
     expect(b.status).toBe('fulfilled');
   });

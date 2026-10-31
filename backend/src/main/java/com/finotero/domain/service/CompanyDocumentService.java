@@ -8,10 +8,10 @@ import java.util.UUID;
 
 public interface CompanyDocumentService {
 
-    List<CompanyDocumentResponse> getDocumentsForCompany(UUID companyId, UUID orgId);
+    List<CompanyDocumentResponse> getDocumentsForCompany(UUID companyId, UUID orgId, UUID userId, boolean isAdmin);
 
-    List<CompanyDocumentResponse> getDocumentsForOrganization(UUID orgId);
+    List<CompanyDocumentResponse> getDocumentsForOrganization(UUID orgId, UUID userId, boolean isAdmin);
 
     CompanyDocumentResponse upsertDocument(UUID companyId, UUID checklistItemId, CompanyDocumentRequest request,
-            UUID orgId, UUID userId);
+            UUID orgId, UUID userId, boolean isAdmin);
 }

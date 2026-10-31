@@ -29,7 +29,8 @@ public class CompanyController {
     @GetMapping
     public ResponseEntity<ApiResponse<List<CompanyResponse>>> getAllCompanies(
             @AuthenticationPrincipal UserPrincipal currentUser) {
-        List<CompanyResponse> companies = companyService.getAllCompanies(currentUser.getOrganizationId());
+        List<CompanyResponse> companies = companyService.getAllCompanies(currentUser.getOrganizationId(),
+                currentUser.getId(), currentUser.getRole() == UserRole.ADMIN);
         return ResponseEntity.ok(ApiResponse.success(companies, "Companies retrieved successfully"));
     }
 
@@ -37,7 +38,8 @@ public class CompanyController {
     public ResponseEntity<ApiResponse<CompanyResponse>> getCompanyById(
             @PathVariable UUID id,
             @AuthenticationPrincipal UserPrincipal currentUser) {
-        CompanyResponse company = companyService.getCompanyById(id, currentUser.getOrganizationId());
+        CompanyResponse company = companyService.getCompanyById(id, currentUser.getOrganizationId(),
+                currentUser.getId(), currentUser.getRole() == UserRole.ADMIN);
         return ResponseEntity.ok(ApiResponse.success(company, "Company retrieved successfully"));
     }
 

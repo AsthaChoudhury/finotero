@@ -28,8 +28,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-// P1: the rules the book depends on — the stage pipeline, who may create
-// what, what counts as a valid amount, and user administration.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
@@ -57,11 +55,7 @@ class BusinessRulesQaTest extends QaTestBase {
                 t.orgId(), t.admin.getId(), true);
     }
 
-    // ---- stage pipeline ----
 
-    // BUG-04: HOLD may move to *any* stage, so a file put on hold at Meeting
-    // can come back at Sanction / Disbursement pending without ever being
-    // logged in or sanctioned (and with no login/outcome dates for TAT).
     @Test
     void aFileOnHold_cannotResumeFurtherAlongThanItWas() {
         move(HOLD);
@@ -103,7 +97,6 @@ class BusinessRulesQaTest extends QaTestBase {
                 .holdFromStatus()).isNull();
     }
 
-    // Files put on hold before the pre-hold stage was recorded keep the old rule.
     @Test
     void aLegacyFileOnHoldWithNoRecordedStage_canResumeAnywhere(@Autowired com.finotero.domain.repository.ApplicationRepository repo) {
         var app = repo.findById(t.applicationId).orElseThrow();
@@ -126,7 +119,7 @@ class BusinessRulesQaTest extends QaTestBase {
         assertThatThrownBy(() -> move(LOGIN)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> move(SANCTION)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> move(DISBURSED)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> move(MEETING)).isInstanceOf(IllegalArgumentException.class); // no-op move
+        assertThatThrownBy(() -> move(MEETING)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -157,7 +150,6 @@ class BusinessRulesQaTest extends QaTestBase {
         as(t.admin, json(post("/api/v1/applications"), body)).andExpect(status().isCreated());
     }
 
-    // ---- leads created by agents (BUG-07) ----
 
     @Test
     void anAgentCannotCreateALeadForSomeoneElse() throws Exception {
@@ -186,7 +178,6 @@ class BusinessRulesQaTest extends QaTestBase {
                 .andExpect(status().isBadRequest());
     }
 
-    // ---- customers: agents edit only those they hold a deal for ----
 
     private static final String COMPANY = "{\"name\":\"Renamed Textiles\",\"entityType\":\"PRIVATE_LIMITED_COMPANY\"}";
 
@@ -212,7 +203,6 @@ class BusinessRulesQaTest extends QaTestBase {
         as(t.admin, json(put("/api/v1/companies/" + t.companyId), COMPANY)).andExpect(status().isOk());
     }
 
-    // ---- amounts and percentages (BUG-11) ----
 
     private String deal(String extra) {
         return "{\"companyId\":\"" + t.companyId + "\"," + extra + "}";
@@ -247,7 +237,6 @@ class BusinessRulesQaTest extends QaTestBase {
                 .andExpect(status().isBadRequest());
     }
 
-    // Already enforced today — kept as regressions.
     @Test
     void fileAndTrancheAmountsCannotBeNegativeOrZero() throws Exception {
         as(t.admin, json(put("/api/v1/applications/" + t.applicationId), "{\"loggedAmount\":-1}"))
@@ -261,7 +250,6 @@ class BusinessRulesQaTest extends QaTestBase {
                 "{\"disbursedOn\":\"2026-10-01\",\"amount\":1.5}")).andExpect(status().isCreated());
     }
 
-    // ---- user administration ----
 
     @Test
     void anAdminCannotDemoteOrDeactivateThemselves() throws Exception {

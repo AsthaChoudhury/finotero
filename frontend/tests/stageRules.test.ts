@@ -5,10 +5,6 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../src/components/shared/Toast', () => ({ showToast: vi.fn() }));
 const { canTransition, numOrNull, strOrNull } = await import('../src/lib/mutations');
 
-// The frontend keeps its own copy of the stage rules to give a readable
-// message before the request. If the two copies drift, the UI either offers
-// moves the server refuses or hides moves it allows. Read the backend's map
-// straight from its source so drift fails here, not in front of a user.
 const javaSource = readFileSync(fileURLToPath(new URL(
   '../../backend/src/main/java/com/finotero/domain/service/impl/ApplicationServiceImpl.java', import.meta.url)), 'utf8');
 
@@ -49,7 +45,6 @@ describe('stage rules', () => {
     expect(canTransition('hold', 'custrej', 'docs')).toBe(true);
     expect(canTransition('hold', 'sanction', 'docs')).toBe(false);
     expect(canTransition('hold', 'mandate', 'docs')).toBe(false);
-    // Put on hold before the stage was recorded: the old rule.
     expect(canTransition('hold', 'sanction', null)).toBe(true);
   });
 

@@ -13,6 +13,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -32,6 +33,21 @@ public class CommunicationController {
         CommunicationResponse c = communicationService.log(request, currentUser.getOrganizationId(),
                 currentUser.getId(), currentUser.getRole() == UserRole.ADMIN);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(c, "Message logged"));
+    }
+
+    @PostMapping("/email")
+    public ResponseEntity<ApiResponse<CommunicationResponse>> sendEmail(
+            @Valid @RequestBody CommunicationRequest request,
+            @AuthenticationPrincipal UserPrincipal currentUser) {
+        CommunicationResponse c = communicationService.sendEmail(request, currentUser.getOrganizationId(),
+                currentUser.getId(), currentUser.getRole() == UserRole.ADMIN);
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(c, "Email sent"));
+    }
+
+    @GetMapping("/email/status")
+    public ResponseEntity<ApiResponse<Map<String, Boolean>>> emailStatus() {
+        return ResponseEntity.ok(ApiResponse.success(Map.of("enabled", communicationService.canSendEmail()),
+                "Email status"));
     }
 
     @GetMapping

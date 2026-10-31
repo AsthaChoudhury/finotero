@@ -27,6 +27,5 @@ public record ApplicationResponseDto(
                 LocalDate snoozeUntil,
                 OffsetDateTime createdAt,
                 OffsetDateTime updatedAt,
-                // Set while status is HOLD: the one stage it can resume at.
                 ApplicationStatus holdFromStatus) {
 }

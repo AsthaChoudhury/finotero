@@ -7,13 +7,11 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 
-// Minimal "Tech dump" workbooks in the layout ImportServiceImplIntegrationTest uses.
 final class QaWorkbooks {
 
     private QaWorkbooks() {
     }
 
-    // Each name becomes one ready-to-commit row (a new company with one file).
     static byte[] techDump(String... companyNames) throws IOException {
         try (XSSFWorkbook wb = new XSSFWorkbook()) {
             Sheet sheet = wb.createSheet("Tech dump");

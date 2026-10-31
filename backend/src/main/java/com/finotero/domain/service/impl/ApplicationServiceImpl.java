@@ -11,7 +11,9 @@ import com.finotero.domain.enums.ApplicationStatus;
 import com.finotero.domain.mapper.ApplicationMapper;
 import com.finotero.domain.repository.*;
 import com.finotero.domain.service.ApplicationService;
+import com.finotero.domain.service.drive.DocsStageReachedEvent;
 import jakarta.persistence.EntityNotFoundException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -35,6 +37,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         private final ProductRepository productRepository;
         private final ApplicationMapper applicationMapper;
         private final Clock clock;
+        private final ApplicationEventPublisher events;
 
         private static final Map<ApplicationStatus, Set<ApplicationStatus>> ALLOWED_TRANSITIONS = new EnumMap<>(
                         ApplicationStatus.class);
@@ -90,7 +93,8 @@ public class ApplicationServiceImpl implements ApplicationService {
                         LenderRepository lenderRepository,
                         ProductRepository productRepository,
                         ApplicationMapper applicationMapper,
-                        Clock clock) {
+                        Clock clock,
+                        ApplicationEventPublisher events) {
                 this.applicationRepository = applicationRepository;
                 this.historyRepository = historyRepository;
                 this.dealRepository = dealRepository;
@@ -98,6 +102,7 @@ public class ApplicationServiceImpl implements ApplicationService {
                 this.productRepository = productRepository;
                 this.applicationMapper = applicationMapper;
                 this.clock = clock;
+                this.events = events;
         }
 
         @Override
@@ -170,8 +175,6 @@ public class ApplicationServiceImpl implements ApplicationService {
                 app.setNextActionDate(dto.nextActionDate());
                 app.setCreatedBy(userId);
 
-                // The check above can't see a file being logged at the same
-                // moment (a double-click); the unique index catches that one.
                 Application savedApp;
                 try {
                         savedApp = applicationRepository.saveAndFlush(app);
@@ -245,13 +248,13 @@ public class ApplicationServiceImpl implements ApplicationService {
                 stampMilestoneDates(app, newStatus);
 
                 recordHistory(app.getId(), currentStatus, newStatus, dto.reason(), userId);
+                if (newStatus == ApplicationStatus.DOCS) {
+                        events.publishEvent(new DocsStageReachedEvent(app.getDeal().getId(), orgId));
+                }
 
                 return applicationMapper.toDto(applicationRepository.save(app));
         }
 
-        // A file on hold resumes where it was paused, or is dropped: Hold can't
-        // be used to jump past Login or Sanction. Files put on hold before the
-        // pre-hold stage was recorded keep the old any-stage rule.
         private static final Set<ApplicationStatus> DROPPED = EnumSet.of(
                         ApplicationStatus.REJECTED, ApplicationStatus.CUSTREJ);
 

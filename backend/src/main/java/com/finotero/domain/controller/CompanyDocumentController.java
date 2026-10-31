@@ -3,6 +3,7 @@ package com.finotero.domain.controller;
 import com.finotero.domain.dto.ApiResponse;
 import com.finotero.domain.dto.document.CompanyDocumentRequest;
 import com.finotero.domain.dto.document.CompanyDocumentResponse;
+import com.finotero.domain.enums.UserRole;
 import com.finotero.domain.security.UserPrincipal;
 import com.finotero.domain.service.CompanyDocumentService;
 import jakarta.validation.Valid;
@@ -28,7 +29,7 @@ public class CompanyDocumentController {
             @PathVariable UUID companyId,
             @AuthenticationPrincipal UserPrincipal currentUser) {
         List<CompanyDocumentResponse> documents = companyDocumentService.getDocumentsForCompany(companyId,
-                currentUser.getOrganizationId());
+                currentUser.getOrganizationId(), currentUser.getId(), currentUser.getRole() == UserRole.ADMIN);
         return ResponseEntity.ok(ApiResponse.success(documents, "Company documents retrieved successfully"));
     }
 
@@ -39,7 +40,7 @@ public class CompanyDocumentController {
             @Valid @RequestBody CompanyDocumentRequest request,
             @AuthenticationPrincipal UserPrincipal currentUser) {
         CompanyDocumentResponse document = companyDocumentService.upsertDocument(companyId, checklistItemId, request,
-                currentUser.getOrganizationId(), currentUser.getId());
+                currentUser.getOrganizationId(), currentUser.getId(), currentUser.getRole() == UserRole.ADMIN);
         return ResponseEntity.ok(ApiResponse.success(document, "Company document saved successfully"));
     }
 }

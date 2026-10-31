@@ -25,9 +25,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-// P0 (BUG-02): a client mistake is a 4xx with a usable message, and a lost
-// race is a 409 — never "An unexpected internal server error occurred". A
-// 500 here also pages whoever watches the error log.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
@@ -54,7 +51,6 @@ class ErrorContractQaTest extends QaTestBase {
         return req.contentType(MediaType.APPLICATION_JSON).content(body);
     }
 
-    // ---- malformed input ----
 
     @Test
     void malformedJson_is400() throws Exception {
@@ -89,7 +85,7 @@ class ErrorContractQaTest extends QaTestBase {
     @Test
     void aBadQueryParameter_is400() throws Exception {
         send(get("/api/v1/applications?status=BOGUS")).andExpect(status().isBadRequest());
-        send(get("/api/v1/communications")).andExpect(status().isBadRequest()); // companyId is required
+        send(get("/api/v1/communications")).andExpect(status().isBadRequest());
     }
 
     @Test
@@ -108,7 +104,6 @@ class ErrorContractQaTest extends QaTestBase {
         send(post("/api/v1/companies").contentType(MediaType.APPLICATION_JSON)).andExpect(status().isBadRequest());
     }
 
-    // Already handled today — kept so it stays that way.
     @Test
     void validationFailures_are400_withTheFieldMessage() throws Exception {
         send(json(post("/api/v1/companies"), "{\"name\":\"\",\"entityType\":\"PRIVATE_LIMITED_COMPANY\"}"))
@@ -119,7 +114,6 @@ class ErrorContractQaTest extends QaTestBase {
                 .andExpect(jsonPath("$.message").value(containsString("Invalid status transition")));
     }
 
-    // ---- uploads ----
 
     @Test
     void anImportWithNoFile_is400() throws Exception {
@@ -134,7 +128,6 @@ class ErrorContractQaTest extends QaTestBase {
                 .andExpect(content().string(not(containsString("org.apache"))));
     }
 
-    // ---- repeated / conflicting operations ----
 
     @Test
     void committingAnImportTwice_is409_andImportsNothingTheSecondTime() throws Exception {
@@ -173,7 +166,6 @@ class ErrorContractQaTest extends QaTestBase {
                 .andExpect(status().isConflict());
     }
 
-    // ---- what a 500 may say ----
 
     @Test
     void errorBodiesNeverEchoInternalClassNames() throws Exception {

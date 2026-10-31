@@ -53,9 +53,6 @@ const refreshAccessToken = async (): Promise<string> => {
     tokens.set(token, refreshToken);
     return token;
   } catch (err) {
-    // Refresh tokens are single-use and every tab shares storage: if another
-    // tab refreshed with the same token a moment ago, ours is refused but its
-    // new tokens are already stored. Use them rather than signing out.
     const access = tokens.access();
     if (tokens.refresh() !== rt && access) return access;
     throw err;
@@ -72,6 +69,11 @@ api.interceptors.response.use(undefined, async (error: AxiosError) => {
     throw error;
   }
   original._retried = true;
+  const current = tokens.access();
+  if (current && original.headers.Authorization !== `Bearer ${current}`) {
+    original.headers.Authorization = `Bearer ${current}`;
+    return api(original);
+  }
   try {
     refreshing ??= refreshAccessToken().finally(() => { refreshing = null; });
     const t = await refreshing;

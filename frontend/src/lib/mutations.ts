@@ -24,9 +24,6 @@ const ALLOWED_TRANSITIONS: Record<string, string[]> = {
   disbpend: ['disbursed', ...PARK],
   hold: ['meeting', 'mandate', 'docs', 'login', 'feedback', 'queries', 'pd', 'legal', 'sanction', 'ts', 'disbpend', 'rejected', 'custrej'],
 };
-// A file on hold resumes only at the stage it was paused from (holdFrom),
-// or is dropped. Without a recorded stage (put on hold before it was kept)
-// the old any-stage rule applies, as on the backend.
 export const canTransition = (from: string, to: string, holdFrom?: string | null) =>
   from === 'hold' && holdFrom
     ? [holdFrom, 'rejected', 'custrej'].includes(to)
@@ -183,7 +180,12 @@ export const useChangeApplicationStatus = () => {
       }
       qc.invalidateQueries({ queryKey: queryKeys.disbursements });
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.applications }),
+    onSettled: (_data, _err, { to }) => {
+      qc.invalidateQueries({ queryKey: queryKeys.applications });
+      if (to === 'docs') {
+        [4000, 12000].forEach((ms) => setTimeout(() => qc.invalidateQueries({ queryKey: queryKeys.deals, exact: true }), ms));
+      }
+    },
   });
 };
 
@@ -659,16 +661,45 @@ const useOwnership = (path: 'claim' | 'release', what: string) => {
     },
   });
 };
+export const useSyncDrive = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () =>
+      unwrap((await api.post<ApiEnvelope<{ updated: number }>>('/api/v1/deals/drive/sync')).data),
+    onSuccess: ({ updated }) => {
+      showToast(updated ? `${updated} document${updated === 1 ? '' : 's'} received from Drive` : 'No new files on Drive');
+      qc.invalidateQueries({ queryKey: queryKeys.allCompanyDocuments });
+      qc.invalidateQueries({ queryKey: ['companies'] });
+    },
+    onError: onFail('Could not read Drive'),
+  });
+};
+
+export const useEnsureDriveFolder = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (dealId: string) =>
+      unwrap((await api.post<ApiEnvelope<ApiDeal>>(`/api/v1/deals/${dealId}/drive-folder`)).data),
+    onSuccess: (deal) => {
+      qc.setQueryData<ApiDeal[]>(queryKeys.deals, (prev) => prev?.map((d) => (d.id === deal.id ? deal : d)));
+      showToast('Drive folder ready');
+    },
+    onError: onFail('Could not make the Drive folder'),
+  });
+};
 export const useClaimDeal = () => useOwnership('claim', 'claim this customer');
 export const useReleaseDeal = () => useOwnership('release', 'release this customer');
 
-export const useLogMessage = () => {
+export interface MessageInput {
+  channel: 'whatsapp' | 'email'; kind: string; companyId?: string | null; dealId?: string | null;
+  applicationId?: string | null; lenderId?: string | null; recipient: string; subject: string | null; body: string;
+}
+
+const useMessageMutation = (path: string, failToast: string | null) => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (m: {
-      channel: 'whatsapp' | 'email'; kind: string; companyId?: string | null; dealId?: string | null;
-      applicationId?: string | null; lenderId?: string | null; recipient: string; subject: string | null; body: string;
-    }) => unwrap((await api.post<ApiEnvelope<{ id: string; companyId: string | null }>>('/api/v1/communications', m)).data),
+    mutationFn: async (m: MessageInput) =>
+      unwrap((await api.post<ApiEnvelope<{ id: string; companyId: string | null }>>(path, m)).data),
     onSuccess: (_saved, m) => {
       if (!m.dealId) return;
       const now = new Date().toISOString();
@@ -680,11 +711,14 @@ export const useLogMessage = () => {
         ...(m.kind === 'mandate' && (!d.mandateStatus || ['pending', 'drafted'].includes(d.mandateStatus)) ? { mandateStatus: 'sent' } : {}),
       })));
     },
-    onError: onFail('Opened, but not recorded'),
+    onError: failToast ? onFail(failToast) : undefined,
     onSettled: (saved) => {
       if (saved?.companyId) qc.invalidateQueries({ queryKey: queryKeys.communications(saved.companyId) });
       qc.invalidateQueries({ queryKey: queryKeys.deals, exact: true });
     },
   });
 };
+
+export const useLogMessage = () => useMessageMutation('/api/v1/communications', 'Opened, but not recorded');
+export const useSendEmail = () => useMessageMutation('/api/v1/communications/email', null);
 

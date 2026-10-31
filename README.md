@@ -43,3 +43,5 @@ Run the backend with `SPRING_PROFILES_ACTIVE=prod`. The prod profile has no defa
 | `ADMIN_INITIAL_PASSWORD` | Optional. If unset, a random password is generated and logged once on first start |
 | `APP_BUSINESS_ZONE` | Optional, time zone for login/outcome dates (default `Asia/Kolkata`) |
 | `SHOW_SQL` | Optional, `true` to log SQL (off by default; logs bound values) |
+| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` | Optional SMTP server for sending email from the app (e.g. `smtp.gmail.com`, `587`, the mailbox, an app password). Unset: email opens in each user's own Gmail / mail app instead |
+| `MAIL_FROM` | The address emails are sent from, e.g. `team@finotero.ai`. Needed with `MAIL_HOST`. Shown as "Name via Finotero"; replies go to the sender |

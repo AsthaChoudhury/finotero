@@ -9,6 +9,7 @@ import com.finotero.domain.enums.ApplicationStatus;
 import com.finotero.domain.enums.EntityType;
 import com.finotero.domain.enums.ImportBatchStatus;
 import com.finotero.domain.enums.ImportRowStatus;
+import com.finotero.domain.enums.LeadStage;
 import com.finotero.domain.exception.ConflictException;
 import com.finotero.domain.exception.ResourceNotFoundException;
 import com.finotero.domain.repository.*;
@@ -22,13 +23,15 @@ import org.springframework.transaction.annotation.Transactional;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.*;
 
 @Service
 public class ImportServiceImpl implements ImportService {
 
-    private static final List<String> SHEET_NAMES = List.of("Tech dump", "Aug26");
+    private static final List<String> SHEET_NAMES = List.of("Aug26");
     private static final ApplicationStatus DEFAULT_STATUS = ApplicationStatus.MEETING;
     private static final EntityType DEFAULT_ENTITY_TYPE = EntityType.PRIVATE_LIMITED_COMPANY;
 
@@ -39,10 +42,12 @@ public class ImportServiceImpl implements ImportService {
     private final ApplicationRepository applicationRepository;
     private final LenderRepository lenderRepository;
     private final LenderAliasRepository lenderAliasRepository;
+    private final LeadRepository leadRepository;
     private final ProductRepository productRepository;
     private final UserRepository userRepository;
     private final OrganizationRepository organizationRepository;
     private final ObjectMapper objectMapper;
+    private final Clock clock;
 
     public ImportServiceImpl(ImportBatchRepository importBatchRepository,
             ImportRowRepository importRowRepository,
@@ -50,11 +55,11 @@ public class ImportServiceImpl implements ImportService {
             DealRepository dealRepository,
             ApplicationRepository applicationRepository,
             LenderRepository lenderRepository,
-            LenderAliasRepository lenderAliasRepository,
+            LenderAliasRepository lenderAliasRepository, LeadRepository leadRepository,
             ProductRepository productRepository,
             UserRepository userRepository,
             OrganizationRepository organizationRepository,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper, Clock clock) {
         this.importBatchRepository = importBatchRepository;
         this.importRowRepository = importRowRepository;
         this.companyRepository = companyRepository;
@@ -62,10 +67,12 @@ public class ImportServiceImpl implements ImportService {
         this.applicationRepository = applicationRepository;
         this.lenderRepository = lenderRepository;
         this.lenderAliasRepository = lenderAliasRepository;
+        this.leadRepository = leadRepository;
         this.productRepository = productRepository;
         this.userRepository = userRepository;
         this.organizationRepository = organizationRepository;
         this.objectMapper = objectMapper;
+        this.clock = clock;
     }
 
     @Override
@@ -156,8 +163,6 @@ public class ImportServiceImpl implements ImportService {
     @Transactional
     public ImportCommitResponse commit(UUID batchId, UUID orgId, UUID userId) {
         ImportBatch batch = getBatchOrThrow(batchId, orgId);
-        // Claim the batch before writing anything, so a double-clicked Commit
-        // (two requests at once) imports once and the other gets a 409.
         if (importBatchRepository.moveStatus(batchId, orgId, ImportBatchStatus.PENDING_REVIEW,
                 ImportBatchStatus.COMMITTED) == 0) {
             throw new ConflictException("This import has already been committed or discarded");
@@ -175,7 +180,7 @@ public class ImportServiceImpl implements ImportService {
         }
         Map<String, Lender> lendersByName = new HashMap<>();
         for (Lender l : lenderRepository.findAllByOrganizationId(orgId)) {
-            lendersByName.put(RowResolver.normalize(l.getName()), l);
+            lendersByName.put(RowResolver.lenderKey(l.getName()), l);
         }
         Set<String> existingAliasTexts = new HashSet<>();
         for (LenderAlias a : lenderAliasRepository.findAllByOrganizationId(orgId)) {
@@ -194,6 +199,8 @@ public class ImportServiceImpl implements ImportService {
         int applicationsCreated = 0;
         int lendersCreated = 0;
         int productsCreated = 0;
+        Map<UUID, Deal> leadDealByCompany = new LinkedHashMap<>();
+        Map<UUID, Product> leadProductByCompany = new HashMap<>();
         List<ImportCommitResponse.SkippedRow> skipped = new ArrayList<>();
 
         for (ImportRow row : rows) {
@@ -249,6 +256,10 @@ public class ImportServiceImpl implements ImportService {
                 deal.setReferrer(row.getReferredByRaw());
                 deal.setRenewalDate(row.getRenewalDate());
                 deal.setRemarks(row.getRemarks());
+                String mandateStatus = mandateStatus(row.getMandateStatusRaw());
+                if (mandateStatus != null) {
+                    deal.setMandateStatus(mandateStatus);
+                }
                 deal.setCreatedBy(currentUser);
                 deal.setUpdatedBy(currentUser);
 
@@ -266,6 +277,14 @@ public class ImportServiceImpl implements ImportService {
                 deal = dealRepository.save(deal);
                 dealsCreated++;
                 dealsByKey.put(dealKey, deal);
+            } else if (dealsByKey.containsKey(dealKey)) {
+                String extra = row.getRemarks();
+                String current = deal.getRemarks();
+                if (extra != null && !extra.isBlank() && (current == null || !current.contains(extra.trim()))) {
+                    deal.setRemarks(current == null || current.isBlank() ? extra.trim() : current + "\n" + extra.trim());
+                    deal = dealRepository.save(deal);
+                    dealsByKey.put(dealKey, deal);
+                }
             }
 
             Lender lender;
@@ -276,7 +295,7 @@ public class ImportServiceImpl implements ImportService {
                 lender = row.getMatchedLender();
             } else if (row.getLenderRaw() != null && !row.getLenderRaw().isBlank()
                     && !RowResolver.BLANK_LENDER_TOKENS.contains(RowResolver.normalize(row.getLenderRaw()))) {
-                String key = RowResolver.normalize(row.getLenderRaw());
+                String key = RowResolver.lenderKey(row.getLenderRaw());
                 lender = lendersByName.get(key);
                 if (lender == null) {
                     lender = new Lender();
@@ -331,6 +350,16 @@ public class ImportServiceImpl implements ImportService {
                     : row.getMappedStatus();
             ApplicationStatus status = statusName != null ? ApplicationStatus.valueOf(statusName) : DEFAULT_STATUS;
 
+            boolean settled = status == ApplicationStatus.REJECTED || status == ApplicationStatus.CUSTREJ
+                    || status == ApplicationStatus.DISBURSED;
+            if (lender != null && product != null && !settled
+                    && applicationRepository.existsActiveApplication(deal.getId(), lender.getId(), product.getId(),
+                            orgId)) {
+                skipped.add(skippedRow(row, "Duplicate: this deal already has a live file with "
+                        + lender.getName() + " for " + product.getName()));
+                continue;
+            }
+
             Application app = new Application();
             app.setOrganizationId(orgId);
             app.setDeal(deal);
@@ -344,6 +373,10 @@ public class ImportServiceImpl implements ImportService {
             app.setLenderRemarks(row.getRemarksLender());
             app.setNextAction(row.getNextAction());
             app.setNextActionDate(row.getNextActionDate());
+            LocalDate movedOn = row.getOutcomeDate() != null ? row.getOutcomeDate() : row.getLoginDate();
+            if (movedOn != null) {
+                app.setStageAt(movedOn.atStartOfDay(clock.getZone()).toOffsetDateTime());
+            }
             app.setCreatedBy(userId);
             app.setUpdatedBy(userId);
             app = applicationRepository.save(app);
@@ -352,7 +385,14 @@ public class ImportServiceImpl implements ImportService {
             row.setCreatedDeal(deal);
             row.setCreatedApplication(app);
             importRowRepository.save(row);
+
+            leadDealByCompany.putIfAbsent(company.getId(), deal);
+            if (product != null) {
+                leadProductByCompany.putIfAbsent(company.getId(), product);
+            }
         }
+
+        int leadsCreated = createConvertedLeads(org, currentUser, leadDealByCompany, leadProductByCompany);
 
         batch.setStatus(ImportBatchStatus.COMMITTED);
         batch.setCommittedAt(OffsetDateTime.now());
@@ -361,7 +401,7 @@ public class ImportServiceImpl implements ImportService {
         importBatchRepository.save(batch);
 
         return new ImportCommitResponse(batchId, companiesCreated, dealsCreated, applicationsCreated, lendersCreated,
-                productsCreated, skipped.size(), skipped);
+                productsCreated, leadsCreated, skipped.size(), skipped);
     }
 
     @Override
@@ -421,6 +461,7 @@ public class ImportServiceImpl implements ImportService {
         row.setAssignedRaw(parsed.assignedRaw);
         row.setMatchedAssignedUser(resolved.matchedAssignedUser());
         row.setReferredByRaw(parsed.referredByRaw);
+        row.setMandateStatusRaw(parsed.mandateStatusRaw);
 
         row.setRowStatus(resolved.rowStatus());
         row.setIssuesJson(toJson(resolved.issues()));
@@ -454,6 +495,58 @@ public class ImportServiceImpl implements ImportService {
 
     private ImportCommitResponse.SkippedRow skippedRow(ImportRow row, String reason) {
         return new ImportCommitResponse.SkippedRow(row.getId(), row.getRowNumber(), row.getSheetName(), reason);
+    }
+
+    private int createConvertedLeads(Organization org, User currentUser, Map<UUID, Deal> dealByCompany,
+            Map<UUID, Product> productByCompany) {
+        Set<UUID> companiesWithLead = new HashSet<>();
+        Set<String> leadCompanyNames = new HashSet<>();
+        for (Lead lead : leadRepository.findAllByOrganizationId(org.getId())) {
+            if (lead.getConvertedDeal() != null) {
+                companiesWithLead.add(lead.getConvertedDeal().getCompany().getId());
+            }
+            leadCompanyNames.add(RowResolver.normalize(lead.getCompanyName()));
+        }
+
+        int created = 0;
+        for (Map.Entry<UUID, Deal> entry : dealByCompany.entrySet()) {
+            Deal deal = entry.getValue();
+            Company company = deal.getCompany();
+            if (companiesWithLead.contains(entry.getKey())
+                    || leadCompanyNames.contains(RowResolver.normalize(company.getName()))) {
+                continue;
+            }
+            Lead lead = new Lead();
+            lead.setOrganization(org);
+            lead.setName(company.getName());
+            lead.setCompanyName(company.getName());
+            lead.setSource(deal.getReferrer());
+            lead.setProduct(productByCompany.get(entry.getKey()));
+            lead.setStage(LeadStage.CONVERTED);
+            lead.setNote(deal.getRemarks());
+            lead.setConvertedDeal(deal);
+            if (deal.getAssignedTo() != null) {
+                lead.setAssignedTo(deal.getAssignedTo());
+                lead.setAssignedBy(currentUser);
+                lead.setAssignedAt(OffsetDateTime.now());
+            }
+            lead.setCreatedBy(currentUser);
+            lead.setUpdatedBy(currentUser);
+            leadRepository.save(lead);
+            created++;
+        }
+        return created;
+    }
+
+    private static String mandateStatus(String raw) {
+        String value = RowResolver.normalize(raw);
+        if (value.equals("yes") || value.equals("signed")) {
+            return "signed";
+        }
+        if (value.equals("no")) {
+            return "pending";
+        }
+        return null;
     }
 
     private boolean amountsMatch(BigDecimal a, BigDecimal b) {

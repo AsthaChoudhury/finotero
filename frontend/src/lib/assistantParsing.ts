@@ -6,10 +6,7 @@ import { coreName } from './customerMatch';
 
 const WD = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-// Local calendar date. Not toISOString(): that's UTC, which in India is the
-// previous day until 05:30, so every date came out a day early.
 const d2s = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-// new Date(2026, 1, 31) quietly rolls over to 3 March; refuse such dates.
 const isReal = (d: Date, day: number, monthIndex: number) => d.getDate() === day && d.getMonth() === monthIndex;
 
 const lenderNamesFor = (applications: Application[], lenders: Lender[]): string[] => {
@@ -24,7 +21,6 @@ export function parseWhen(txt: string): WhenResult | null {
   const now = new Date();
   let date: string | null = null, time: string | null = null;
 
-  // "4:30pm" or "4.30pm" (how most people here write it)
   const hm = t.match(/\b(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)\b/) || t.match(/\b(\d{1,2}):(\d{2})\b/);
   if (hm) {
     let hh = +hm[1];

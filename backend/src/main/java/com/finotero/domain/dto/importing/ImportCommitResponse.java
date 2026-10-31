@@ -10,6 +10,7 @@ public record ImportCommitResponse(
         int applicationsCreated,
         int lendersCreated,
         int productsCreated,
+        int leadsCreated,
         int rowsSkipped,
         List<SkippedRow> skipped) {
 

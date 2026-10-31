@@ -5,6 +5,8 @@ import { STAGES } from '../types/pipeline';
 
 export const queryKeys = {
   me: ['auth', 'me'] as const,
+  emailStatus: ['communications', 'email-status'] as const,
+  driveStatus: ['deals', 'drive-status'] as const,
   companies: ['companies'] as const,
   deals: ['deals'] as const,
   applications: ['applications'] as const,
@@ -53,7 +55,6 @@ export interface ApiApplication {
   loggedAmount: number | null; sanctionedAmount: number | null; outcomeDate: string | null;
   lenderRemarks: string | null; nextAction: string | null; nextActionDate: string | null;
   snoozeUntil: string | null; createdAt: string; updatedAt: string;
-  // While on hold: the stage it was paused at, the only one it can resume to.
   holdFromStatus: string | null;
 }
 
@@ -212,6 +213,16 @@ export const fetchCreditAnalyses = async () =>
   unwrap((await api.get<ApiEnvelope<ApiCreditAnalysis[]>>('/api/v1/credit-analyses')).data);
 
 export const useCompanies = () => useQuery({ queryKey: queryKeys.companies, queryFn: fetchCompanies });
+export const useEmailStatus = () => useQuery({
+  queryKey: queryKeys.emailStatus,
+  queryFn: async () => unwrap((await api.get<ApiEnvelope<{ enabled: boolean }>>('/api/v1/communications/email/status')).data),
+  staleTime: 10 * 60 * 1000,
+});
+export const useDriveStatus = () => useQuery({
+  queryKey: queryKeys.driveStatus,
+  queryFn: async () => unwrap((await api.get<ApiEnvelope<{ enabled: boolean }>>('/api/v1/deals/drive/status')).data),
+  staleTime: 10 * 60 * 1000,
+});
 export const useDeals = () => useQuery({ queryKey: queryKeys.deals, queryFn: fetchDeals });
 export const useApplications = () => useQuery({ queryKey: queryKeys.applications, queryFn: fetchApplications });
 export const useLenders = () => useQuery({ queryKey: queryKeys.lenders, queryFn: fetchLenders });

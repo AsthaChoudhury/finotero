@@ -58,12 +58,11 @@ public class AuthServiceImpl implements AuthService {
                 this.loginAttempts = loginAttempts;
         }
 
-        // A wrong password still commits: that's what records the failure
-        // (LoginAttemptService.recordFailure) in this same transaction.
         @Override
         @Transactional(noRollbackFor = BadCredentialsException.class)
         public AuthResponse login(LoginRequest loginRequest, HttpServletRequest request) {
-                loginAttempts.checkNotLocked(loginRequest.getEmail());
+                String ip = request != null ? request.getRemoteAddr() : null;
+                loginAttempts.checkNotLocked(loginRequest.getEmail(), ip);
                 Authentication authentication;
                 try {
                         authentication = authenticationManager.authenticate(
@@ -71,7 +70,7 @@ public class AuthServiceImpl implements AuthService {
                                                         loginRequest.getEmail(),
                                                         loginRequest.getPassword()));
                 } catch (BadCredentialsException e) {
-                        loginAttempts.recordFailure(loginRequest.getEmail());
+                        loginAttempts.recordFailure(loginRequest.getEmail(), ip);
                         throw e;
                 }
 
@@ -127,9 +126,6 @@ public class AuthServiceImpl implements AuthService {
                         throw new InvalidTokenException("This account is no longer active");
                 }
 
-                // Rotate: the old refresh token is single-use from here on. A
-                // conditional UPDATE, so of two refreshes racing with the same
-                // token exactly one wins.
                 if (userSessionRepository.revokeIfLive(session.getId(), OffsetDateTime.now()) == 0) {
                         throw new InvalidTokenException("Refresh token is invalid or has been revoked");
                 }
@@ -154,8 +150,6 @@ public class AuthServiceImpl implements AuthService {
                 User user = userRepository.findById(currentUser.getId())
                                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", currentUser.getId()));
 
-                // A 400, not BadCredentialsException's 401: the session is fine,
-                // and the client treats a 401 as an expired session.
                 if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
                         throw new BadRequestException("Current password is incorrect");
                 }
@@ -164,15 +158,12 @@ public class AuthServiceImpl implements AuthService {
                 user.setMustChangePassword(false);
                 userRepository.save(user);
 
-                // A password change ends every other session on this account;
-                // the one making the change stays signed in.
                 UUID keep = currentUser.getSessionId();
                 userSessionRepository.findAllByUserIdAndRevokedAtIsNull(user.getId()).stream()
                                 .filter(session -> !session.getId().equals(keep))
                                 .forEach(session -> session.setRevokedAt(OffsetDateTime.now()));
         }
 
-        // A new sign-in session (refresh token) and an access token tied to it.
         private AuthResponse issueTokens(User user, HttpServletRequest request) {
                 String rawRefreshToken = jwtUtils.generateRefreshToken();
 

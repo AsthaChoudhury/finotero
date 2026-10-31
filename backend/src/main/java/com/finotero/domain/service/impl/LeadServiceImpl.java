@@ -124,7 +124,6 @@ public class LeadServiceImpl implements LeadService {
             if (request.convertedDealId() != null || LeadStage.CONVERTED.name().equals(request.stage())) {
                 throw new AccessDeniedException("Only an admin can convert a lead");
             }
-            // Agents only see leads assigned to them; an unassigned one would vanish.
             request = new LeadRequest(request.name(), request.companyName(), request.phone(), request.email(),
                     request.source(), request.productId(), request.stage(), userId, request.note(), request.nextAt(),
                     null);

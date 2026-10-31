@@ -166,7 +166,7 @@ class LeadServiceImplIntegrationTest {
         ConvertLeadResponse result = leadService.convertLead(lead.id(),
                 new ConvertLeadRequest(EntityType.PARTNERSHIP_FIRM_LLP), org.getId(), admin.getId());
 
-        CompanyResponse company = companyService.getCompanyById(result.companyId(), org.getId());
+        CompanyResponse company = companyService.getCompanyById(result.companyId(), org.getId(), null, true);
         assertThat(company.name()).isEqualTo("Kumar Exports");
         assertThat(company.entityType()).isEqualTo(EntityType.PARTNERSHIP_FIRM_LLP);
         assertThat(company.contactEmail()).isEqualTo("ravi@kumarexports.in");

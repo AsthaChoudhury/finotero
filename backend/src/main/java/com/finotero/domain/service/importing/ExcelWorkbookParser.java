@@ -17,6 +17,11 @@ public class ExcelWorkbookParser {
 
     private static final int MAX_HEADER_SCAN_ROWS = 5;
     private static final DataFormatter FORMATTER = new DataFormatter();
+    private static final Pattern LENDER_SEPARATOR = Pattern.compile("[\\n/]");
+
+    static {
+        FORMATTER.setUseCachedValuesForFormulaCells(true);
+    }
     private static final Pattern FIRST_NUMBER = Pattern.compile("-?\\d[\\d,]*(?:\\.\\d+)?");
 
     public record SheetResult(String sheetName, boolean found, int headerRowIndex, List<ParsedRow> rows) {
@@ -63,6 +68,8 @@ public class ExcelWorkbookParser {
         }
         Row headerRow = sheet.getRow(headerRowIndex);
         Map<ImportField, Integer> fieldColumns = HeaderSynonyms.mapHeaders(headerRow);
+        boolean lendersInFi = !fieldColumns.containsKey(ImportField.LENDER)
+                && fieldColumns.containsKey(ImportField.FI_PLAN);
 
         List<ParsedRow> rows = new ArrayList<>();
         int lastRow = sheet.getLastRowNum();
@@ -71,9 +78,38 @@ public class ExcelWorkbookParser {
             if (row == null || isBlankRow(row)) {
                 continue;
             }
-            rows.add(extractRow(sheet, headerRow, row, fieldColumns, sheetName, r));
+            ParsedRow parsed = extractRow(sheet, headerRow, row, fieldColumns, sheetName, r);
+            if (!fieldColumns.containsKey(ImportField.LOGGED_AMOUNT)) {
+                parsed.loggedAmount = parsed.amountRequested;
+            }
+            if (!lendersInFi) {
+                rows.add(parsed);
+                continue;
+            }
+            List<String> lenders = splitLenders(parsed.fiPlanRaw);
+            parsed.fiPlanRaw = null;
+            if (lenders.isEmpty()) {
+                rows.add(parsed);
+            }
+            for (String lender : lenders) {
+                rows.add(parsed.withLender(lender));
+            }
         }
         return new SheetResult(sheetName, true, headerRowIndex, rows);
+    }
+
+    static List<String> splitLenders(String cell) {
+        List<String> lenders = new ArrayList<>();
+        if (cell == null) {
+            return lenders;
+        }
+        for (String part : LENDER_SEPARATOR.split(cell)) {
+            String lender = part.trim();
+            if (!lender.isEmpty() && lenders.stream().noneMatch(l -> l.equalsIgnoreCase(lender))) {
+                lenders.add(lender);
+            }
+        }
+        return lenders;
     }
 
     private int findBestHeaderRow(Sheet sheet) {
@@ -137,6 +173,7 @@ public class ExcelWorkbookParser {
         parsed.nextActionDate = dateAt(row, fieldColumns, ImportField.NEXT_ACTION_DATE);
         parsed.remarks = textAt(row, fieldColumns, ImportField.REMARKS);
         parsed.remarksLender = textAt(row, fieldColumns, ImportField.REMARKS_LENDER);
+        parsed.mandateStatusRaw = textAt(row, fieldColumns, ImportField.MANDATE_STATUS);
         parsed.mandateFeePct = amountAt(row, fieldColumns, ImportField.MANDATE_FEE_PCT);
         parsed.assignedRaw = textAt(row, fieldColumns, ImportField.ASSIGNED);
         parsed.referredByRaw = textAt(row, fieldColumns, ImportField.REFERRED_BY);
@@ -176,11 +213,15 @@ public class ExcelWorkbookParser {
         return FORMATTER.formatCellValue(cell).trim();
     }
 
+    private CellType valueType(Cell cell) {
+        return cell.getCellType() == CellType.FORMULA ? cell.getCachedFormulaResultType() : cell.getCellType();
+    }
+
     private BigDecimal parseAmount(Cell cell) {
         if (cell == null) {
             return null;
         }
-        if (cell.getCellType() == CellType.NUMERIC) {
+        if (valueType(cell) == CellType.NUMERIC) {
             return BigDecimal.valueOf(cell.getNumericCellValue());
         }
         String raw = text(cell);
@@ -202,7 +243,7 @@ public class ExcelWorkbookParser {
         if (cell == null) {
             return null;
         }
-        if (cell.getCellType() == CellType.NUMERIC && DateUtil.isCellDateFormatted(cell)) {
+        if (valueType(cell) == CellType.NUMERIC && DateUtil.isCellDateFormatted(cell)) {
             return cell.getLocalDateTimeCellValue().toLocalDate();
         }
         String raw = text(cell);

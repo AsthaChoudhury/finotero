@@ -54,14 +54,10 @@ public class UserPrincipal implements UserDetails {
         return principal;
     }
 
-    // Signed in on a temporary password: JwtAuthenticationFilter only lets
-    // them reach the change-password endpoints until they pick their own.
     public boolean isMustChangePassword() {
         return mustChangePassword;
     }
 
-    // The sign-in session behind the access token of the current request
-    // (set by JwtAuthenticationFilter); null when unknown.
     public UUID getSessionId() {
         return sessionId;
     }
@@ -138,10 +134,6 @@ public class UserPrincipal implements UserDetails {
         return true;
     }
 
-    // Too many wrong passwords is LoginAttemptService's lock, checked before
-    // the password; deactivation is isEnabled(), checked after it (see
-    // SecurityConfig.authenticationProvider) so it can't be probed without
-    // the password.
     @Override
     public boolean isAccountNonLocked() {
         return true;

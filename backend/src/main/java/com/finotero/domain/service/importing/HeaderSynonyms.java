@@ -20,7 +20,7 @@ public final class HeaderSynonyms {
         SYNONYMS.put(ImportField.LOGIN_DATE, List.of("login date", "login"));
         SYNONYMS.put(ImportField.PRODUCT, List.of("product"));
         SYNONYMS.put(ImportField.LENDER, List.of("lender", "lender name"));
-        SYNONYMS.put(ImportField.STATUS, List.of("status"));
+        SYNONYMS.put(ImportField.STATUS, List.of("status", "lender status"));
         SYNONYMS.put(ImportField.DECISION_DATE,
                 List.of("sanction/rejected date", "sanction rejected date", "decision date"));
         SYNONYMS.put(ImportField.RENEWAL_DATE, List.of("renewal date"));
@@ -33,6 +33,7 @@ public final class HeaderSynonyms {
                 List.of("next action date", "next follow-up date", "next followup date"));
         SYNONYMS.put(ImportField.REMARKS, List.of("remarks"));
         SYNONYMS.put(ImportField.REMARKS_LENDER, List.of("remarks-lender", "remarks lender"));
+        SYNONYMS.put(ImportField.MANDATE_STATUS, List.of("mandate status"));
         SYNONYMS.put(ImportField.MANDATE_FEE_PCT, List.of("mandate fee %", "mandate fee"));
         SYNONYMS.put(ImportField.ASSIGNED, List.of("assigned", "assigned to"));
         SYNONYMS.put(ImportField.REFERRED_BY, List.of("referred by", "referral", "referrer"));

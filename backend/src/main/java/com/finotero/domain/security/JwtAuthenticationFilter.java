@@ -1,5 +1,9 @@
 package com.finotero.domain.security;
 
+import com.finotero.domain.repository.UserSessionRepository;
+import java.time.OffsetDateTime;
+import java.util.UUID;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.finotero.domain.dto.ApiResponse;
 import jakarta.servlet.FilterChain;
@@ -26,19 +30,20 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private static final Logger log = LoggerFactory.getLogger(JwtAuthenticationFilter.class);
 
-    // All a user on a temporary password may do until they pick their own.
     private static final Set<String> TEMPORARY_PASSWORD_PATHS = Set.of(
             "/api/auth/me", "/api/auth/change-password", "/api/auth/logout");
 
     private final JwtUtils jwtUtils;
     private final UserDetailsServiceImpl userDetailsService;
     private final ObjectMapper objectMapper;
+    private final UserSessionRepository userSessionRepository;
 
     public JwtAuthenticationFilter(JwtUtils jwtUtils, UserDetailsServiceImpl userDetailsService,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper, UserSessionRepository userSessionRepository) {
         this.jwtUtils = jwtUtils;
         this.userDetailsService = userDetailsService;
         this.objectMapper = objectMapper;
+        this.userSessionRepository = userSessionRepository;
     }
 
     @Override
@@ -48,6 +53,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         try {
             String jwt = parseJwt(request);
             if (jwt != null && jwtUtils.validateJwtToken(jwt)) {
+                UUID sessionId = jwtUtils.getSessionIdFromJwtToken(jwt);
+                if (sessionId != null && !userSessionRepository.existsByIdAndRevokedAtIsNullAndExpiresAtAfter(
+                        sessionId, OffsetDateTime.now())) {
+                    filterChain.doFilter(request, response);
+                    return;
+                }
                 String email = jwtUtils.getEmailFromJwtToken(jwt);
 
                 UserDetails userDetails = userDetailsService.loadUserByUsername(email);
@@ -58,7 +69,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 }
                 if (userDetails.isEnabled()) {
                     if (userDetails instanceof UserPrincipal p) {
-                        p.setSessionId(jwtUtils.getSessionIdFromJwtToken(jwt));
+                        p.setSessionId(sessionId);
                     }
                     UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                             userDetails,

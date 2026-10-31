@@ -106,6 +106,9 @@ public class ImportRow {
     @Column(name = "referred_by_raw")
     private String referredByRaw;
 
+    @Column(name = "mandate_status_raw")
+    private String mandateStatusRaw;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "row_status", nullable = false)
     private ImportRowStatus rowStatus = ImportRowStatus.READY;
@@ -351,6 +354,14 @@ public class ImportRow {
 
     public void setReferredByRaw(String referredByRaw) {
         this.referredByRaw = referredByRaw;
+    }
+
+    public String getMandateStatusRaw() {
+        return mandateStatusRaw;
+    }
+
+    public void setMandateStatusRaw(String mandateStatusRaw) {
+        this.mandateStatusRaw = mandateStatusRaw;
     }
 
     public ImportRowStatus getRowStatus() {

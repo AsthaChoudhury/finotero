@@ -35,8 +35,6 @@ public interface DealRepository extends JpaRepository<Deal, UUID> {
             + "AND (u.id = :userId OR u IS NULL)")
     List<Deal> findAllMineOrUnassigned(@Param("orgId") UUID orgId, @Param("userId") UUID userId);
 
-    // Claims an unassigned deal in one statement: of two agents claiming at
-    // once, the second finds assigned_to already set and gets 0 rows.
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = "UPDATE deals SET assigned_to = :userId, assigned_by = :userId, assigned_at = :at, "
             + "updated_by = :userId, updated_at = :at, version = version + 1 "
@@ -45,8 +43,6 @@ public interface DealRepository extends JpaRepository<Deal, UUID> {
     int claimIfUnassigned(@Param("id") UUID id, @Param("orgId") UUID orgId, @Param("userId") UUID userId,
             @Param("at") OffsetDateTime at);
 
-    // Whether this user holds a live deal for the customer (agents may only
-    // edit customers they have a deal with).
     @Query("SELECT count(d) > 0 FROM Deal d WHERE d.company.id = :companyId AND d.organization.id = :orgId "
             + "AND d.assignedTo.id = :userId AND d.deletedAt IS NULL")
     boolean existsAssignedForCompany(@Param("companyId") UUID companyId, @Param("orgId") UUID orgId,

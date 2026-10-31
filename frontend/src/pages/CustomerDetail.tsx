@@ -9,9 +9,10 @@ import { StatusSelect } from '../components/shared/StatusSelect';
 import { DocChips } from '../components/shared/DocChips';
 import type { DocRecord } from '../types/documents';
 import {
-  IconPlus, IconTrash, IconWhatsapp, IconMail, IconSend, IconClock, IconArrow, IconChevR, IconChevD, IconRefresh, IconSpark,
+  IconPlus, IconTrash, IconWhatsapp, IconMail, IconSend, IconClock, IconArrow, IconChevR, IconChevD, IconSpark,
 } from '../components/icons/icon';
 import { CommonActions } from '../components/shared/CommonActions';
+import { ReadNewFiles } from '../components/shared/ReadNewFiles';
 import { LogFileModal } from '../components/customers/LogFileModal';
 import { NewDealModal } from '../components/customers/NewDealModal';
 import { showToast } from '../components/shared/Toast';
@@ -25,10 +26,10 @@ import { useAuth } from '../context/AuthContext';
 import { errorMessage } from '../lib/api';
 import {
   disbursedByApp, disbursedOf, useApplications, useCommunications, useSettings, type ApiCommunication, useChecklistItems, useCompany, useCompanyDocuments, useDeals, useDisbursements,
-  useLenders, useProducts, useUsers, type ApiApplication, type ApiDisbursement, type ApiDeal, type ApiLender, type ApiProduct, type ApiUser, docProgress,
+  useDriveStatus, useLenders, useProducts, useUsers, type ApiApplication, type ApiDisbursement, type ApiDeal, type ApiLender, type ApiProduct, type ApiUser, docProgress,
 } from '../lib/queries';
 import {
-  useChangeApplicationStatus, useClaimDeal, useDeleteApplication, useReleaseDeal, useDeleteCompany, useDeleteDeal, useSetCompanyDocumentStatus,
+  useChangeApplicationStatus, useClaimDeal, useEnsureDriveFolder, useDeleteApplication, useReleaseDeal, useDeleteCompany, useDeleteDeal, useSetCompanyDocumentStatus,
   useUpdateApplication, useUpdateCompany, useUpdateDeal,
   numOrNull, strOrNull,
 } from '../lib/mutations';
@@ -224,7 +225,7 @@ export const CustomerDetail: FC = () => {
                 <h3 style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
                   Documents
                   {need.length > 0 && <span className="mono" style={{ letterSpacing: 0, textTransform: 'none', fontSize: 11, color: 'var(--amber)' }}>{pending.length + query.length} outstanding</span>}
-                  <button className="btn gh" style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--teal)' }}><IconRefresh />Read new files</button>
+                  <ReadNewFiles className="btn gh" style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--teal)' }} />
                 </h3>
                 <div style={{ padding: '0 17px 15px' }}>
                   {need.length ? (
@@ -305,6 +306,8 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
   const deleteApp = useDeleteApplication();
   const claim = useClaimDeal();
   const release = useReleaseDeal();
+  const driveStatus = useDriveStatus();
+  const ensureDrive = useEnsureDriveFolder();
   const onPatchDeal = (changes: Partial<ApiDeal>) => {
     if (!isAdmin && d.assignedToId !== currentUserId) { showToast('Claim this customer first to make changes'); return; }
     updateDeal.mutate({ deal: d, changes });
@@ -657,6 +660,15 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
           {d.driveFolderUrl
             ? <a href={d.driveFolderUrl} target="_blank" rel="noopener noreferrer" style={{ fontSize: 12 }}>Open folder ↗</a>
             : <span style={{ color: 'var(--dim)', fontSize: 12 }}>not linked</span>}
+          {driveStatus.data?.enabled && (
+            <button
+              className="lnk" style={{ fontSize: 12, marginLeft: 10 }} disabled={ensureDrive.isPending}
+              title={d.driveFolderUrl ? 'Add folders for documents added to the checklist since' : 'Make a folder with a subfolder per document and share it with the customer'}
+              onClick={() => ensureDrive.mutate(d.id)}
+            >
+              {ensureDrive.isPending ? 'Working…' : d.driveFolderUrl ? 'Refresh folders' : 'Create Drive folder'}
+            </button>
+          )}
         </span></div>
         <div style={{ margin: '12px 0' }}>
           <div className="lbl" style={{ marginBottom: 5 }}>Remarks</div>

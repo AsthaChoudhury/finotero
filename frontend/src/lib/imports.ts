@@ -31,7 +31,7 @@ export interface ImportResolution {
 
 export interface ApiImportCommit {
   batchId: string; companiesCreated: number; dealsCreated: number; applicationsCreated: number;
-  lendersCreated: number; productsCreated: number; rowsSkipped: number;
+  lendersCreated: number; productsCreated: number; leadsCreated: number; rowsSkipped: number;
   skipped: { rowId: string; rowNumber: number; sheetName: string; reason: string }[];
 }
 

@@ -12,7 +12,7 @@ export const Panel: FC<PanelProps> = ({ title, headerExtra, className, children 
         {title && (
             <h3 style={{ display: 'flex', alignItems: 'center', gap: 9, flexWrap: 'wrap' }}>
                 {title}
-                {headerExtra && <span style={{ marginLeft: 'auto', display: 'flex', gap: 9, alignItems: 'center' }}>{headerExtra}</span>}
+                {headerExtra && <span style={{ marginLeft: 'auto', display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 9, alignItems: 'center', minWidth: 0 }}>{headerExtra}</span>}
             </h3>
         )}
         {children}

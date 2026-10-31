@@ -1,47 +1,110 @@
 package com.finotero.domain.service.impl;
 
 import com.finotero.domain.repository.UserRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.LockedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class LoginAttemptService {
 
     static final int MAX_FAILURES = 5;
     static final Duration LOCK_FOR = Duration.ofMinutes(15);
+    private static final int MAX_TRACKED = 10_000;
 
     private final UserRepository userRepository;
     private final Clock clock;
+    private final int maxFailuresPerIp;
 
-    public LoginAttemptService(UserRepository userRepository, Clock clock) {
+    private final Map<String, Window> failuresByIp = new ConcurrentHashMap<>();
+    private final Map<String, Window> failuresByUnknownEmail = new ConcurrentHashMap<>();
+
+    private record Window(int count, Instant endsAt) {
+    }
+
+    public LoginAttemptService(UserRepository userRepository, Clock clock,
+            @Value("${app.security.login-max-failures-per-ip:20}") int maxFailuresPerIp) {
         this.userRepository = userRepository;
         this.clock = clock;
+        this.maxFailuresPerIp = maxFailuresPerIp;
     }
 
     @Transactional(readOnly = true)
-    public void checkNotLocked(String email) {
-        userRepository.findByEmail(email).ifPresent(u -> {
-            OffsetDateTime now = OffsetDateTime.now(clock);
-            if (u.isLocked(now)) {
-                long mins = Math.max(1, (Duration.between(now, u.getLockedUntil()).toSeconds() + 59) / 60);
-                throw new LockedException("Too many wrong passwords. Try again in " + mins + " minute"
-                        + (mins == 1 ? "" : "s") + ", or ask your admin to reset your password.");
+    public void checkNotLocked(String email, String ip) {
+        Instant now = clock.instant();
+        Window ipWindow = live(failuresByIp, ip, now);
+        if (ipWindow != null && ipWindow.count() >= maxFailuresPerIp) {
+            throw new LockedException("Too many wrong passwords from this network. Try again in "
+                    + minutes(now, ipWindow.endsAt()) + ".");
+        }
+        var user = userRepository.findByEmail(email);
+        if (user.isPresent()) {
+            OffsetDateTime at = OffsetDateTime.now(clock);
+            if (user.get().isLocked(at)) {
+                throw locked(Duration.between(at, user.get().getLockedUntil()));
             }
-        });
+            return;
+        }
+        Window emailWindow = live(failuresByUnknownEmail, normalize(email), now);
+        if (emailWindow != null && emailWindow.count() >= MAX_FAILURES) {
+            throw locked(Duration.between(now, emailWindow.endsAt()));
+        }
     }
 
-    // Joins the caller's transaction, which commits despite the failed
-    // sign-in (AuthServiceImpl.login: noRollbackFor). A REQUIRES_NEW here
-    // made each failed sign-in hold two pooled connections at once, so enough
-    // parallel wrong passwords deadlocked the pool. One UPDATE, so parallel
-    // failures all count.
     @Transactional
-    public void recordFailure(String email) {
-        userRepository.recordFailedLogin(email, MAX_FAILURES, OffsetDateTime.now(clock).plus(LOCK_FOR));
+    public void recordFailure(String email, String ip) {
+        Instant now = clock.instant();
+        bump(failuresByIp, ip, now);
+        int updated = userRepository.recordFailedLogin(email, MAX_FAILURES, OffsetDateTime.now(clock).plus(LOCK_FOR));
+        if (updated == 0) {
+            bump(failuresByUnknownEmail, normalize(email), now);
+        }
+    }
+
+    private LockedException locked(Duration left) {
+        return new LockedException("Too many wrong passwords. Try again in " + minutes(left)
+                + ", or ask your admin to reset your password.");
+    }
+
+    private Window live(Map<String, Window> counters, String key, Instant now) {
+        if (key == null) {
+            return null;
+        }
+        Window w = counters.get(key);
+        return w != null && w.endsAt().isAfter(now) ? w : null;
+    }
+
+    private void bump(Map<String, Window> counters, String key, Instant now) {
+        if (key == null) {
+            return;
+        }
+        if (counters.size() > MAX_TRACKED) {
+            counters.values().removeIf(w -> !w.endsAt().isAfter(now));
+        }
+        counters.compute(key, (k, w) -> w == null || !w.endsAt().isAfter(now)
+                ? new Window(1, now.plus(LOCK_FOR))
+                : new Window(w.count() + 1, w.endsAt()));
+    }
+
+    private static String normalize(String email) {
+        return email == null ? null : email.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private static String minutes(Instant now, Instant until) {
+        return minutes(Duration.between(now, until));
+    }
+
+    private static String minutes(Duration left) {
+        long mins = Math.max(1, (left.toSeconds() + 59) / 60);
+        return mins + " minute" + (mins == 1 ? "" : "s");
     }
 }

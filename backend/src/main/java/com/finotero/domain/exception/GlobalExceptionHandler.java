@@ -88,9 +88,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return new ResponseEntity<>(ApiResponse.error(ex.getMessage()), HttpStatus.CONFLICT);
     }
 
-    // Two people saved the same record at once (@Version on Deal,
-    // Application, Lead), or a concurrent insert hit a unique index. The data
-    // is safe; the loser should reload and retry, not see a server error.
     @ExceptionHandler(OptimisticLockingFailureException.class)
     public ResponseEntity<ApiResponse<Void>> handleOptimisticLock(OptimisticLockingFailureException ex) {
         return new ResponseEntity<>(
@@ -106,19 +103,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 HttpStatus.CONFLICT);
     }
 
-    // Everything Spring MVC itself rejects (malformed or missing body, a bad
-    // id or enum in the path/query, a missing parameter or file, an unknown
-    // route, the wrong content type or method, an oversized upload) comes
-    // through here with its proper 4xx. Wrap it in the same envelope as
-    // everything else, with a message that never echoes internal classes.
     @Override
     protected ResponseEntity<Object> handleExceptionInternal(Exception ex, Object body, HttpHeaders headers,
             HttpStatusCode statusCode, WebRequest request) {
         return ResponseEntity.status(statusCode).headers(headers).body(ApiResponse.error(messageFor(ex, statusCode)));
     }
 
-    // @Valid failures: the first field message (the ones written for users,
-    // e.g. "Use at least 8 characters").
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,
             HttpHeaders headers, HttpStatusCode status, WebRequest request) {
@@ -164,6 +154,18 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         }
         HttpStatus known = HttpStatus.resolve(status.value());
         return known != null ? known.getReasonPhrase() : "Request failed";
+    }
+
+    @ExceptionHandler(EmailSendException.class)
+    public ResponseEntity<ApiResponse<Void>> handleEmailSendFailed(EmailSendException ex) {
+        return new ResponseEntity<>(ApiResponse.error(ex.getMessage()), HttpStatus.BAD_GATEWAY);
+    }
+
+    @ExceptionHandler(GoogleDriveException.class)
+    public ResponseEntity<ApiResponse<Void>> handleDriveFailed(GoogleDriveException ex) {
+        log.warn("Google Drive call failed: {}", ex.getMessage());
+        return new ResponseEntity<>(ApiResponse.error("Google Drive didn't respond as expected. Please try again in a moment."),
+                HttpStatus.BAD_GATEWAY);
     }
 
     @ExceptionHandler(Exception.class)

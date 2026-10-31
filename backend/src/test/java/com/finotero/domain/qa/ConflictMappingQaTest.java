@@ -27,13 +27,6 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-// P0 (BUG-02, BUG-10): the two exceptions a lost race actually produces.
-// Deal, Application and Lead carry @Version, so two people saving the same
-// record at once ends in an optimistic-lock failure; partial unique indexes
-// (one live file per deal/lender/product, one document row per checklist
-// item) end in a constraint violation. Both should reach the client as 409
-// "someone else changed this — reload", not a 500. The races themselves are
-// timing-dependent, so the service is made to throw what the race throws.
 @WebMvcTest(DealController.class)
 @AutoConfigureMockMvc(addFilters = false)
 class ConflictMappingQaTest {
@@ -41,7 +34,9 @@ class ConflictMappingQaTest {
     @Autowired private MockMvc mockMvc;
     @MockBean private UserDetailsServiceImpl userDetailsService;
     @MockBean private JwtUtils jwtUtils;
+    @MockBean private com.finotero.domain.repository.UserSessionRepository userSessionRepository;
     @MockBean private DealService dealService;
+    @MockBean private com.finotero.domain.service.drive.DealDriveService dealDriveService;
 
     @BeforeEach
     void signIn() {

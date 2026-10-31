@@ -22,6 +22,7 @@ import com.finotero.domain.service.DocChecklistItemService;
 import com.finotero.domain.service.LenderDocumentService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -102,6 +103,27 @@ class DocumentServiceImplIntegrationTest {
     }
 
     @Test
+    void upsertCompanyDocument_agentWithoutADealIsRefused() {
+        seed();
+        User agent = new User();
+        agent.setOrganization(org);
+        agent.setName("Test Agent");
+        agent.setEmail("doc-agent-" + UUID.randomUUID() + "@finotero.com");
+        agent.setPasswordHash("x");
+        agent.setRole(UserRole.AGENT);
+        agent.setMustChangePassword(false);
+        User savedAgent = userRepository.save(agent);
+        DocChecklistItemResponse item = checklistItemService.createChecklistItem(
+                new DocChecklistItemRequest("PRIVATE_LIMITED_COMPANY", "KYC", "GST Certificate", 1,
+                        true, true, null, null),
+                org.getId(), admin.getId());
+
+        assertThatThrownBy(() -> companyDocumentService.upsertDocument(company.getId(), item.id(),
+                new CompanyDocumentRequest("RECEIVED", null, null, null), org.getId(), savedAgent.getId(), false))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
     void upsertCompanyDocument_createsThenUpdatesSameRow() {
         seed();
         DocChecklistItemResponse item = checklistItemService.createChecklistItem(
@@ -111,17 +133,17 @@ class DocumentServiceImplIntegrationTest {
 
         CompanyDocumentResponse created = companyDocumentService.upsertDocument(company.getId(), item.id(),
                 new CompanyDocumentRequest("RECEIVED", "UPLOAD", "drive-file-1", "https://drive/1"),
-                org.getId(), admin.getId());
+                org.getId(), admin.getId(), true);
         assertThat(created.status()).isEqualTo("RECEIVED");
         assertThat(created.docName()).isEqualTo("Certificate of Incorporation");
 
         CompanyDocumentResponse updated = companyDocumentService.upsertDocument(company.getId(), item.id(),
                 new CompanyDocumentRequest("SENT", "DRIVE", "drive-file-1", "https://drive/1"),
-                org.getId(), admin.getId());
+                org.getId(), admin.getId(), true);
         assertThat(updated.id()).isEqualTo(created.id());
         assertThat(updated.status()).isEqualTo("SENT");
 
-        assertThat(companyDocumentService.getDocumentsForCompany(company.getId(), org.getId())).hasSize(1);
+        assertThat(companyDocumentService.getDocumentsForCompany(company.getId(), org.getId(), admin.getId(), true)).hasSize(1);
     }
 
     @Test
@@ -163,7 +185,7 @@ class DocumentServiceImplIntegrationTest {
                 .extracting(DocChecklistItemResponse::docName).containsExactly("Payout Grid");
 
         assertThatThrownBy(() -> companyDocumentService.upsertDocument(company.getId(), lenderItem.id(),
-                new CompanyDocumentRequest("RECEIVED", null, null, null), org.getId(), admin.getId()))
+                new CompanyDocumentRequest("RECEIVED", null, null, null), org.getId(), admin.getId(), true))
                 .isInstanceOf(BadRequestException.class);
         assertThatThrownBy(() -> lenderDocumentService.upsertDocument(lender.getId(), customerItem.id(),
                 new LenderDocumentRequest("RECEIVED", null, null, null), org.getId(), admin.getId()))

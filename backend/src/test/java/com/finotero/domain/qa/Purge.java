@@ -4,8 +4,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.UUID;
 
-// Deletes one test organisation and everything under it, children first, for
-// suites that must commit (and so can't lean on @Transactional rollback).
 final class Purge {
 
     private Purge() {
@@ -31,6 +29,7 @@ final class Purge {
                 "DELETE FROM leads WHERE organization_id = ?",
                 "DELETE FROM applications WHERE organization_id = ?",
                 "DELETE FROM deal_assignment_history WHERE deal_id IN (" + DEALS + ")",
+                "DELETE FROM deal_drive_folders WHERE deal_id IN (" + DEALS + ")",
                 "DELETE FROM deals WHERE organization_id = ?",
                 "DELETE FROM company_documents WHERE company_id IN (SELECT id FROM companies WHERE organization_id = ?)",
                 "DELETE FROM companies WHERE organization_id = ?",

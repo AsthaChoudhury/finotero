@@ -21,9 +21,6 @@ public interface ImportBatchRepository extends JpaRepository<ImportBatch, UUID> 
     @Query("SELECT b FROM ImportBatch b WHERE b.organization.id = :orgId ORDER BY b.createdAt DESC")
     List<ImportBatch> findAllByOrganizationId(@Param("orgId") UUID orgId);
 
-    // Moves a batch from one status to another only if it is still in
-    // `from`. Returns 0 when another request got there first: the row lock
-    // makes a concurrent caller wait, then re-check the status.
     @Modifying
     @Query("UPDATE ImportBatch b SET b.status = :to WHERE b.id = :id AND b.organization.id = :orgId AND b.status = :from")
     int moveStatus(@Param("id") UUID id, @Param("orgId") UUID orgId, @Param("from") ImportBatchStatus from,

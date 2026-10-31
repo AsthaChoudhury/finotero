@@ -3,7 +3,9 @@ import { IconMail, IconWhatsapp } from '../icons/icon';
 import { showToast } from './Toast';
 import type { Draft, MessageKind } from '../../lib/messages';
 import { copyText, emailUrl, mailApp, openExternal, setMailApp, waNumber, whatsappUrl, type MailApp } from '../../lib/send';
-import { useLogMessage } from '../../lib/mutations';
+import { useLogMessage, useSendEmail } from '../../lib/mutations';
+import { useEmailStatus } from '../../lib/queries';
+import { errorMessage } from '../../lib/api';
 
 export type Channel = 'whatsapp' | 'email';
 
@@ -44,6 +46,10 @@ export const ComposeModal: FC<Props> = ({
   const [email, setEmail] = useState(targets?.[0]?.email ?? to?.email ?? '');
   const [app, setApp] = useState<MailApp>(mailApp());
   const log = useLogMessage();
+  const sendEmail = useSendEmail();
+  const emailOn = useEmailStatus().data?.enabled === true;
+  const mailVia: MailApp = app === 'finotero' && !emailOn ? 'gmail' : app;
+  const sendsHere = channel === 'email' && mailVia === 'finotero';
 
   const redraft = (k: MessageKind, t: ComposeTarget | undefined) => {
     const d = draft(k, t);
@@ -63,13 +69,26 @@ export const ComposeModal: FC<Props> = ({
     if (channel === 'whatsapp' && !waNumber(phone)) return showToast('Add a WhatsApp number (10-digit mobile)');
     if (channel === 'email' && !email.trim()) return showToast('Add an email address');
     if (!body.trim()) return showToast('The message is empty');
-    openExternal(channel === 'whatsapp' ? whatsappUrl(phone, body) : emailUrl(email.trim(), subject, body, app));
-    log.mutate({
+    const message = {
       channel, kind, recipient: recipient.trim(), subject: channel === 'email' ? subject : null, body,
       companyId: context.companyId, dealId: context.dealId,
       applicationId: target?.applicationId ?? context.applicationId, lenderId: target?.lenderId ?? context.lenderId,
-    });
-    showToast(`${channel === 'whatsapp' ? 'WhatsApp' : app === 'gmail' ? 'Gmail' : 'Mail'} draft opened${kind === 'status' ? ' — logged as today’s update' : ''}`);
+    };
+    if (sendsHere) {
+      sendEmail.mutate(message, {
+        onSuccess: () => {
+          showToast(`Email sent to ${email.trim()}${kind === 'status' ? ' — logged as today’s update' : ''}`);
+          onSent?.();
+          if (!queue) onClose();
+        },
+        onError: (err) => showToast(errorMessage(err, 'The email couldn’t be sent'), 5000),
+      });
+      return;
+    }
+    openExternal(channel === 'whatsapp' ? whatsappUrl(phone, body)
+      : emailUrl(email.trim(), subject, body, mailVia === 'default' ? 'default' : 'gmail'));
+    log.mutate(message);
+    showToast(`${channel === 'whatsapp' ? 'WhatsApp' : mailVia === 'gmail' ? 'Gmail' : 'Mail'} draft opened${kind === 'status' ? ' — logged as today’s update' : ''}`);
     onSent?.();
     if (!queue) onClose();
   };
@@ -141,8 +160,9 @@ export const ComposeModal: FC<Props> = ({
         <div style={{ padding: '11px 18px', borderTop: '1px solid var(--line)', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <span style={{ fontSize: 11, color: 'var(--dim)', flex: '1 1 160px', minWidth: 0 }}>
             {channel === 'whatsapp' ? 'Opens WhatsApp — you press send there' : (
-              <>Opens in{' '}
-                <select value={app} onChange={(e) => { const v = e.target.value as MailApp; setApp(v); setMailApp(v); }} style={{ fontSize: 11 }}>
+              <>{sendsHere ? 'Send' : 'Opens in'}{' '}
+                <select value={mailVia} onChange={(e) => { const v = e.target.value as MailApp; setApp(v); setMailApp(v); }} style={{ fontSize: 11 }}>
+                  {emailOn && <option value="finotero">from Finotero (replies come to you)</option>}
                   <option value="gmail">Gmail (browser)</option>
                   <option value="default">my mail app</option>
                 </select>
@@ -152,7 +172,10 @@ export const ComposeModal: FC<Props> = ({
           {queue && <button className="btn gh" onClick={queue.onSkip}>Skip</button>}
           <button className="btn gh" onClick={onClose}>{queue ? 'Stop' : 'Cancel'}</button>
           <button className="btn" onClick={async () => showToast((await copyText(body)) ? 'Message copied' : 'Copy failed — select the text instead')}>Copy</button>
-          <button className="btn pri" onClick={send}>{channel === 'whatsapp' ? <IconWhatsapp /> : <IconMail />}Open {channel === 'whatsapp' ? 'WhatsApp' : 'email'}</button>
+          <button className="btn pri" onClick={send} disabled={sendEmail.isPending}>
+            {channel === 'whatsapp' ? <IconWhatsapp /> : <IconMail />}
+            {channel === 'whatsapp' ? 'Open WhatsApp' : sendsHere ? (sendEmail.isPending ? 'Sending…' : 'Send email') : 'Open email'}
+          </button>
         </div>
       </div>
     </>

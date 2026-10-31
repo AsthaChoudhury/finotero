@@ -21,10 +21,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.math.BigDecimal;
 import java.util.UUID;
 
-// Shared fixtures for the QA suites: an org with users, a customer, a deal,
-// a lender, a product and a file, built through the real services. Tokens are
-// minted with the app's own JwtUtils, so requests go through the real filter
-// chain without paying for BCrypt on every login.
 abstract class QaTestBase {
 
     @Autowired protected MockMvc mockMvc;
@@ -38,7 +34,6 @@ abstract class QaTestBase {
     @Autowired protected ProductService productService;
     @Autowired protected ApplicationService applicationService;
 
-    // One organisation's book.
     protected class Tenant {
         Organization org;
         User admin;

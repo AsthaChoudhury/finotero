@@ -18,8 +18,6 @@ public class UserDetailsServiceImpl implements UserDetailsService {
     }
 
     @Override
-    // An unknown email surfaces as a wrong password (BadCredentialsException)
-    // to AuthServiceImpl.login, whose transaction must still commit.
     @Transactional(readOnly = true, noRollbackFor = UsernameNotFoundException.class)
     public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
         User user = userRepository.findByEmail(email)
