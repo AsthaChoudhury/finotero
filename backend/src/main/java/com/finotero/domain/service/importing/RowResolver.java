@@ -10,8 +10,12 @@ import com.finotero.domain.enums.ApplicationStatus;
 import com.finotero.domain.enums.ImportRowStatus;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 public final class RowResolver {
 
@@ -116,10 +120,7 @@ public final class RowResolver {
             }
         }
 
-        String key = lenderKey(raw);
-        List<Lender> fuzzyMatches = ctx.lenders().stream()
-                .filter(l -> lenderKey(l.getName()).equals(key))
-                .toList();
+        List<Lender> fuzzyMatches = looseMatches(raw, ctx.lenders());
         if (fuzzyMatches.size() == 1) {
             Lender match = fuzzyMatches.get(0);
             issues.add(new ImportIssue("FUZZY_LENDER",
@@ -143,12 +144,33 @@ public final class RowResolver {
         return s == null ? "" : s.trim().toLowerCase().replaceAll("\\s+", " ");
     }
 
-    public static String lenderKey(String name) {
-        if (name == null) {
-            return "";
+    private static final Set<String> NOISE_WORDS = Set.of("the", "ltd", "limited", "pvt", "private", "co", "company",
+            "enhancement");
+    private static final Set<String> KIND_WORDS = Set.of("bank", "finance", "financial", "capital", "fincorp",
+            "finserv", "credit", "housing", "nbfc");
+
+    private record LenderName(String base, Set<String> kinds) {
+    }
+
+    private static LenderName parseLenderName(String name) {
+        List<String> words = Arrays.stream((name == null ? "" : name).toLowerCase(Locale.ROOT).split("[^a-z0-9]+"))
+                .filter(w -> !w.isEmpty() && !NOISE_WORDS.contains(w))
+                .toList();
+        Set<String> kinds = words.stream().filter(KIND_WORDS::contains).collect(Collectors.toSet());
+        String base = words.stream().filter(w -> !KIND_WORDS.contains(w)).collect(Collectors.joining());
+        return new LenderName(base.isEmpty() ? String.join("", words) : base, kinds);
+    }
+
+    public static boolean sameLender(String a, String b) {
+        LenderName x = parseLenderName(a);
+        LenderName y = parseLenderName(b);
+        if (x.base().isEmpty() || !x.base().equals(y.base())) {
+            return false;
         }
-        String lower = name.toLowerCase();
-        String key = lower.replaceAll("enhancement|\\b(capital|finance|bank)\\b", "").replaceAll("[^a-z0-9]", "");
-        return key.isEmpty() ? lower.replaceAll("[^a-z0-9]", "") : key;
+        return x.kinds().isEmpty() || y.kinds().isEmpty() || x.kinds().equals(y.kinds());
+    }
+
+    public static List<Lender> looseMatches(String raw, Collection<Lender> lenders) {
+        return lenders.stream().filter(l -> sameLender(raw, l.getName())).toList();
     }
 }

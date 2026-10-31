@@ -1,5 +1,6 @@
 package com.finotero.domain.security;
 
+import com.finotero.domain.entity.User;
 import com.finotero.domain.repository.UserSessionRepository;
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -34,14 +35,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             "/api/auth/me", "/api/auth/change-password", "/api/auth/logout");
 
     private final JwtUtils jwtUtils;
-    private final UserDetailsServiceImpl userDetailsService;
     private final ObjectMapper objectMapper;
     private final UserSessionRepository userSessionRepository;
 
-    public JwtAuthenticationFilter(JwtUtils jwtUtils, UserDetailsServiceImpl userDetailsService,
+    public JwtAuthenticationFilter(JwtUtils jwtUtils,
             ObjectMapper objectMapper, UserSessionRepository userSessionRepository) {
         this.jwtUtils = jwtUtils;
-        this.userDetailsService = userDetailsService;
         this.objectMapper = objectMapper;
         this.userSessionRepository = userSessionRepository;
     }
@@ -52,16 +51,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             FilterChain filterChain) throws ServletException, IOException {
         try {
             String jwt = parseJwt(request);
-            if (jwt != null && jwtUtils.validateJwtToken(jwt)) {
-                UUID sessionId = jwtUtils.getSessionIdFromJwtToken(jwt);
-                if (sessionId != null && !userSessionRepository.existsByIdAndRevokedAtIsNullAndExpiresAtAfter(
-                        sessionId, OffsetDateTime.now())) {
-                    filterChain.doFilter(request, response);
-                    return;
-                }
-                String email = jwtUtils.getEmailFromJwtToken(jwt);
-
-                UserDetails userDetails = userDetailsService.loadUserByUsername(email);
+            JwtUtils.TokenClaims claims = jwt == null ? null : jwtUtils.readToken(jwt).orElse(null);
+            User user = claims == null || claims.sessionId() == null ? null
+                    : userSessionRepository.findUserOfLiveSession(claims.sessionId(), OffsetDateTime.now())
+                            .filter(u -> u.getEmail().equalsIgnoreCase(claims.email()))
+                            .orElse(null);
+            if (user != null) {
+                UUID sessionId = claims.sessionId();
+                UserDetails userDetails = UserPrincipal.create(user);
                 if (userDetails.isEnabled() && userDetails instanceof UserPrincipal p && p.isMustChangePassword()
                         && !TEMPORARY_PASSWORD_PATHS.contains(request.getRequestURI())) {
                     refuse(response, "Choose a new password to continue");

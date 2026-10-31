@@ -19,7 +19,10 @@ public interface UserSessionRepository extends JpaRepository<UserSession, UUID> 
     @Query("SELECT s FROM UserSession s WHERE s.refreshTokenHash = :hash AND s.revokedAt IS NULL")
     Optional<UserSession> findByRefreshTokenHashAndRevokedAtIsNull(@Param("hash") String hash);
 
-    boolean existsByIdAndRevokedAtIsNullAndExpiresAtAfter(UUID id, OffsetDateTime now);
+    @Query("SELECT u FROM UserSession s JOIN s.user u WHERE s.id = :id AND s.revokedAt IS NULL "
+            + "AND s.expiresAt > :now AND u.deletedAt IS NULL")
+    Optional<com.finotero.domain.entity.User> findUserOfLiveSession(@Param("id") UUID id,
+            @Param("now") OffsetDateTime now);
 
     @Query("SELECT s FROM UserSession s WHERE s.user.id = :userId AND s.revokedAt IS NULL")
     List<UserSession> findAllByUserIdAndRevokedAtIsNull(@Param("userId") UUID userId);

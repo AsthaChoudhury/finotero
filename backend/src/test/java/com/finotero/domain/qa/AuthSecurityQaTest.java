@@ -69,7 +69,8 @@ class AuthSecurityQaTest extends QaTestBase {
 
     @Test
     void missingMalformedForgedOrExpiredTokens_are401() throws Exception {
-        String good = jwtUtils.generateJwtToken(com.finotero.domain.security.UserPrincipal.create(t.admin));
+        String good = jwtUtils.generateJwtToken(com.finotero.domain.security.UserPrincipal.create(t.admin),
+                liveSession(t.admin));
         String[] parts = good.split("\\.");
         byte[] key = Decoders.BASE64.decode(jwtSecret);
 
@@ -98,6 +99,13 @@ class AuthSecurityQaTest extends QaTestBase {
         as("Bearer " + swappedPayload, get("/api/v1/companies")).andExpect(status().isUnauthorized());
         as("Bearer " + tamperedSig, get("/api/v1/companies")).andExpect(status().isUnauthorized());
         as("Bearer " + unknownUser, get("/api/v1/companies")).andExpect(status().isUnauthorized());
+        String noSession = Jwts.builder().subject(t.admin.getEmail())
+                .expiration(new Date(System.currentTimeMillis() + 60_000))
+                .signWith(Keys.hmacShaKeyFor(key)).compact();
+        as("Bearer " + noSession, get("/api/v1/companies")).andExpect(status().isUnauthorized());
+        String someoneElsesSession = jwtUtils.generateJwtToken(
+                com.finotero.domain.security.UserPrincipal.create(t.agent), liveSession(t.admin));
+        as("Bearer " + someoneElsesSession, get("/api/v1/companies")).andExpect(status().isUnauthorized());
         as("Bearer " + good, get("/api/v1/companies")).andExpect(status().isOk());
     }
 

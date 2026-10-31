@@ -20,6 +20,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 class CustomerVisibilityQaTest extends QaTestBase {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.finotero.domain.repository.DocChecklistItemRepository checklistItemRepository;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.finotero.domain.repository.CompanyDocumentRepository companyDocumentRepository;
+
     @Test
     void anAgentSeesOnlyTheirOwnAndClaimableCustomers() throws Exception {
         Tenant t = tenant("Visibility");
@@ -53,6 +58,24 @@ class CustomerVisibilityQaTest extends QaTestBase {
                         "Agent Added Pvt Ltd")));
         mockMvc.perform(get("/api/v1/companies/" + someoneElses).header("Authorization", bearer(t.admin)))
                 .andExpect(status().isOk());
+
+        com.finotero.domain.entity.DocChecklistItem item = new com.finotero.domain.entity.DocChecklistItem();
+        item.setOrganization(t.org);
+        item.setEntityType(EntityType.PRIVATE_LIMITED_COMPANY);
+        item.setDocName("GST certificate");
+        item = checklistItemRepository.save(item);
+        for (UUID c : new UUID[] { t.companyId, someoneElses, claimable, noDeal, ownNew }) {
+            companyDocumentRepository.ensureRow(c, item.getId());
+        }
+        mockMvc.perform(get("/api/v1/company-documents").header("Authorization", bearer(t.agent)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].companyId").value(containsInAnyOrder(
+                        t.companyId.toString(), claimable.toString(), ownNew.toString())));
+        mockMvc.perform(get("/api/v1/company-documents").header("Authorization", bearer(t.admin)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].companyId").value(containsInAnyOrder(
+                        t.companyId.toString(), someoneElses.toString(), claimable.toString(), noDeal.toString(),
+                        ownNew.toString())));
     }
 
     private UUID company(Tenant t, String name) {

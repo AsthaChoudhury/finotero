@@ -179,8 +179,10 @@ public class ImportServiceImpl implements ImportService {
             companiesByName.put(RowResolver.normalize(c.getName()), c);
         }
         Map<String, Lender> lendersByName = new HashMap<>();
+        List<Lender> knownLenders = new ArrayList<>();
         for (Lender l : lenderRepository.findAllByOrganizationId(orgId)) {
-            lendersByName.put(RowResolver.lenderKey(l.getName()), l);
+            lendersByName.put(RowResolver.normalize(l.getName()), l);
+            knownLenders.add(l);
         }
         Set<String> existingAliasTexts = new HashSet<>();
         for (LenderAlias a : lenderAliasRepository.findAllByOrganizationId(orgId)) {
@@ -295,8 +297,12 @@ public class ImportServiceImpl implements ImportService {
                 lender = row.getMatchedLender();
             } else if (row.getLenderRaw() != null && !row.getLenderRaw().isBlank()
                     && !RowResolver.BLANK_LENDER_TOKENS.contains(RowResolver.normalize(row.getLenderRaw()))) {
-                String key = RowResolver.lenderKey(row.getLenderRaw());
+                String key = RowResolver.normalize(row.getLenderRaw());
                 lender = lendersByName.get(key);
+                if (lender == null) {
+                    List<Lender> loose = RowResolver.looseMatches(row.getLenderRaw(), knownLenders);
+                    lender = loose.size() == 1 ? loose.get(0) : null;
+                }
                 if (lender == null) {
                     lender = new Lender();
                     lender.setOrganization(org);
@@ -305,6 +311,7 @@ public class ImportServiceImpl implements ImportService {
                     lender.setUpdatedBy(currentUser);
                     lender = lenderRepository.save(lender);
                     lendersByName.put(key, lender);
+                    knownLenders.add(lender);
                     lendersCreated++;
                 }
             } else {

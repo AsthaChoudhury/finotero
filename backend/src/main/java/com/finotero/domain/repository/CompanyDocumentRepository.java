@@ -25,6 +25,10 @@ public interface CompanyDocumentRepository extends JpaRepository<CompanyDocument
             + "WHERE c.organization.id = :orgId AND c.deletedAt IS NULL")
     List<CompanyDocument> findAllByOrganizationId(@Param("orgId") UUID orgId);
 
+    @Query("SELECT d FROM CompanyDocument d JOIN FETCH d.checklistItem JOIN FETCH d.company c "
+            + "WHERE c.organization.id = :orgId AND c.deletedAt IS NULL AND " + CompanyRepository.AGENT_CAN_SEE)
+    List<CompanyDocument> findAllVisibleToAgent(@Param("orgId") UUID orgId, @Param("userId") UUID userId);
+
     @Modifying
     @Query(value = "INSERT INTO company_documents (company_id, checklist_item_id) VALUES (:companyId, :checklistItemId) "
             + "ON CONFLICT (company_id, checklist_item_id) DO NOTHING", nativeQuery = true)

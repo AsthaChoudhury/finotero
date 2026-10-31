@@ -8,7 +8,6 @@ import com.finotero.domain.config.LocalDatabase;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
@@ -18,6 +17,7 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Date;
+import java.util.Optional;
 import java.util.UUID;
 
 @Component
@@ -37,14 +37,6 @@ public class JwtUtils {
     @Value("${app.jwt.expiration-ms}")
     private long jwtExpirationMs;
 
-    public String generateJwtToken(Authentication authentication) {
-        return generateJwtToken((UserPrincipal) authentication.getPrincipal());
-    }
-
-    public String generateJwtToken(UserPrincipal userPrincipal) {
-        return generateJwtToken(userPrincipal, null);
-    }
-
     public String generateJwtToken(UserPrincipal userPrincipal, UUID sessionId) {
         return Jwts.builder()
                 .subject(userPrincipal.getUsername())
@@ -52,36 +44,25 @@ public class JwtUtils {
                 .claim("orgId",
                         userPrincipal.getOrganizationId() != null ? userPrincipal.getOrganizationId().toString() : null)
                 .claim("role", userPrincipal.getRole().name())
-                .claim("sid", sessionId != null ? sessionId.toString() : null)
+                .claim("sid", java.util.Objects.requireNonNull(sessionId, "sessionId").toString())
                 .issuedAt(new Date())
                 .expiration(new Date((new Date()).getTime() + jwtExpirationMs))
                 .signWith(getSigningKey())
                 .compact();
     }
 
-    public String getEmailFromJwtToken(String token) {
-        return Jwts.parser()
-                .verifyWith(getSigningKey())
-                .build()
-                .parseSignedClaims(token)
-                .getPayload()
-                .getSubject();
+    public record TokenClaims(String email, UUID sessionId) {
     }
 
-    public UUID getSessionIdFromJwtToken(String token) {
-        String sid = Jwts.parser().verifyWith(getSigningKey()).build().parseSignedClaims(token).getPayload()
-                .get("sid", String.class);
-        return sid != null ? UUID.fromString(sid) : null;
-    }
-
-    public boolean validateJwtToken(String authToken) {
+    public Optional<TokenClaims> readToken(String token) {
         try {
-            Jwts.parser().verifyWith(getSigningKey()).build().parseSignedClaims(authToken);
-            return true;
+            Claims claims = Jwts.parser().verifyWith(getSigningKey()).build().parseSignedClaims(token).getPayload();
+            String sid = claims.get("sid", String.class);
+            return Optional.of(new TokenClaims(claims.getSubject(), sid != null ? UUID.fromString(sid) : null));
         } catch (JwtException | IllegalArgumentException e) {
             log.error("Invalid JWT token: {}", e.getMessage());
+            return Optional.empty();
         }
-        return false;
     }
 
     public String generateRefreshToken() {

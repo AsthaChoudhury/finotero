@@ -28,6 +28,7 @@ abstract class QaTestBase {
     @Autowired protected PasswordEncoder passwordEncoder;
     @Autowired protected OrganizationRepository organizationRepository;
     @Autowired protected UserRepository userRepository;
+    @Autowired protected com.finotero.domain.repository.UserSessionRepository userSessionRepository;
     @Autowired protected CompanyService companyService;
     @Autowired protected DealService dealService;
     @Autowired protected LenderService lenderService;
@@ -84,7 +85,15 @@ abstract class QaTestBase {
     }
 
     protected String bearer(User u) {
-        return "Bearer " + jwtUtils.generateJwtToken(UserPrincipal.create(u));
+        return "Bearer " + jwtUtils.generateJwtToken(UserPrincipal.create(u), liveSession(u));
+    }
+
+    protected UUID liveSession(User u) {
+        com.finotero.domain.entity.UserSession s = new com.finotero.domain.entity.UserSession();
+        s.setUser(u);
+        s.setRefreshTokenHash(jwtUtils.hashToken(UUID.randomUUID().toString()));
+        s.setExpiresAt(java.time.OffsetDateTime.now().plusDays(1));
+        return userSessionRepository.save(s).getId();
     }
 
     protected static LenderRequest lenderRequest(String name) {

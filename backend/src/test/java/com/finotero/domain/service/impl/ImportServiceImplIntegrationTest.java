@@ -241,6 +241,52 @@ class ImportServiceImplIntegrationTest {
         assertThat(importService.commit(again.id(), org.getId(), admin.getId()).leadsCreated()).isZero();
     }
 
+    @Test
+    void commit_keepsLendersWithTheSameBrandApart_butJoinsTheSameLenderWrittenTwoWays() throws Exception {
+        Organization org = new Organization();
+        org.setName("Import Test Org " + UUID.randomUUID());
+        org = organizationRepository.save(org);
+        User admin = new User();
+        admin.setOrganization(org);
+        admin.setName("Import Tester");
+        admin.setEmail("import-tester-" + UUID.randomUUID() + "@finotero.com");
+        admin.setPasswordHash("x");
+        admin.setRole(UserRole.ADMIN);
+        admin.setMustChangePassword(false);
+        admin = userRepository.save(admin);
+
+        byte[] workbook;
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            Sheet sheet = wb.createSheet("Tech dump");
+            String[] headers = { "Name", "AMT", "FI", "Product", "Lender", "Status", "Assigned", "Referred By" };
+            Row header = sheet.createRow(0);
+            for (int i = 0; i < headers.length; i++) {
+                header.createCell(i).setCellValue(headers[i]);
+            }
+            writeRow(sheet, 1, "Alpha Textiles", 2, "Direct", "TL", "Axis Bank", "Meeting Pending", "", "");
+            writeRow(sheet, 2, "Beta Foods", 2, "Direct", "TL", "Axis Finance", "Meeting Pending", "", "");
+            writeRow(sheet, 3, "Gamma Steel", 2, "Direct", "TL", "HDFC Bank", "Meeting Pending", "", "");
+            writeRow(sheet, 4, "Delta Pharma", 2, "Direct", "TL", "HDFC", "Meeting Pending", "", "");
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            wb.write(out);
+            workbook = out.toByteArray();
+        }
+
+        ImportBatchResponse batch = importService.preview(org.getId(), admin.getId(), "lenders.xlsx",
+                new ByteArrayInputStream(workbook));
+        ImportCommitResponse result = importService.commit(batch.id(), org.getId(), admin.getId());
+
+        assertThat(result.lendersCreated()).isEqualTo(3);
+        java.util.Map<String, String> lenderByCompany = applicationRepository
+                .findAllByOrganizationIdAndDeletedAtIsNull(org.getId(), Pageable.unpaged()).stream()
+                .collect(java.util.stream.Collectors.toMap(a -> a.getDeal().getCompany().getName(),
+                        a -> a.getLender().getName()));
+        assertThat(lenderByCompany).containsEntry("Alpha Textiles", "Axis Bank")
+                .containsEntry("Beta Foods", "Axis Finance")
+                .containsEntry("Gamma Steel", "HDFC Bank")
+                .containsEntry("Delta Pharma", "HDFC Bank");
+    }
+
     private byte[] buildWorkbook() throws Exception {
         try (XSSFWorkbook wb = new XSSFWorkbook()) {
             Sheet sheet = wb.createSheet("Tech dump");

@@ -22,8 +22,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
 import java.util.UUID;
 
 @Service
@@ -102,13 +100,10 @@ public class CompanyDocumentServiceImpl implements CompanyDocumentService {
     @Override
     @Transactional(readOnly = true)
     public List<CompanyDocumentResponse> getDocumentsForOrganization(UUID orgId, UUID userId, boolean isAdmin) {
-        Set<UUID> visible = isAdmin ? null
-                : companyRepository.findAllVisibleToAgent(orgId, userId).stream().map(Company::getId)
-                        .collect(Collectors.toSet());
-        return companyDocumentRepository.findAllByOrganizationId(orgId).stream()
-                .filter(d -> visible == null || visible.contains(d.getCompany().getId()))
-                .map(this::mapToResponse)
-                .toList();
+        List<CompanyDocument> docs = isAdmin
+                ? companyDocumentRepository.findAllByOrganizationId(orgId)
+                : companyDocumentRepository.findAllVisibleToAgent(orgId, userId);
+        return docs.stream().map(this::mapToResponse).toList();
     }
 
     private CompanyDocumentResponse mapToResponse(CompanyDocument document) {
