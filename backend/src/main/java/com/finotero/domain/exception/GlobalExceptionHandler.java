@@ -141,7 +141,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             return missing.getRequestPartName() + " is required";
         }
         if (ex instanceof MaxUploadSizeExceededException) {
-            return "That file is too large";
+            return "That file is too large. The limit is 10 MB.";
         }
         if (ex instanceof HttpRequestMethodNotSupportedException) {
             return ex.getMessage();

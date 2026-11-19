@@ -155,3 +155,26 @@ describe('api session handling', () => {
     expect(errorMessage(new Error(''), 'fallback')).toBe('fallback');
   });
 });
+
+describe('errorMessage', () => {
+  const axiosError = (status: number, data: unknown) => {
+    const config = { headers: {} } as InternalAxiosRequestConfig;
+    return new AxiosError(`Request failed with status code ${status}`, String(status), config, null,
+      { status, data, statusText: '', headers: {}, config });
+  };
+
+  it('explains a CORS rejection instead of a bare 403', async () => {
+    installStorage();
+    vi.stubGlobal('window', { location: { origin: 'https://crm.example.com' } });
+    const { errorMessage } = await openTab();
+    const msg = errorMessage(axiosError(403, 'Invalid CORS request'));
+    expect(msg).toContain('CORS_ALLOWED_ORIGINS');
+    expect(msg).toContain('https://crm.example.com');
+  });
+
+  it('still prefers the server message for an ordinary 403', async () => {
+    installStorage();
+    const { errorMessage } = await openTab();
+    expect(errorMessage(axiosError(403, { message: 'Access denied' }))).toBe('Access denied');
+  });
+});
