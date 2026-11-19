@@ -91,6 +91,13 @@ export const errorMessage = (err: unknown, fallback = 'Something went wrong.'): 
     const msg = (err.response?.data as { message?: string } | undefined)?.message;
     if (msg) return msg;
     if (!err.response) return 'Cannot reach the server. Is the backend running?';
+    // Spring answers a blocked CORS request with a plain-text 403 "Invalid CORS request".
+    if (err.response.status === 413) return 'That file is too large. The limit is 10 MB.';
+    const body = err.response.data;
+    if (err.response.status === 403 && typeof body === 'string' && /cors/i.test(body)) {
+      return `The server is not accepting requests from ${window.location.origin}. `
+        + `Set CORS_ALLOWED_ORIGINS on the server to ${window.location.origin} and restart it.`;
+    }
   }
   return err instanceof Error && err.message ? err.message : fallback;
 };

@@ -58,10 +58,14 @@ export const useImportRows = (id: string) => useQuery({
 
 const fail = (what: string) => (err: unknown) => showToast(`${what}: ${errorMessage(err)}`, 6000);
 
+// Matches spring.servlet.multipart.max-file-size in the backend's application.yml.
+export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+
 export const useUploadWorkbook = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (file: File) => {
+      if (file.size > MAX_UPLOAD_BYTES) throw new Error('That file is too large. The limit is 10 MB.');
       const form = new FormData();
       form.append('file', file);
       return unwrap((await api.post<ApiEnvelope<ApiImportBatch>>('/api/v1/imports/preview', form)).data);

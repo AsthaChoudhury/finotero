@@ -46,8 +46,15 @@ public class DataInitializer implements CommandLineRunner {
     @Override
     @Transactional
     public void run(String... args) {
-        if (userRepository.findByEmail(adminEmail).isPresent()) {
-            log.info("Admin user already exists. Skipping bootstrap seeding.");
+        // Seed only into an empty database. Checking for the admin's email instead would create a
+        // second, empty workspace whenever ADMIN_EMAIL is changed after the first launch.
+        if (organizationRepository.count() > 0) {
+            if (userRepository.findByEmail(adminEmail).isEmpty()) {
+                log.warn("ADMIN_EMAIL is {} but no such user exists. It is only used when the database is empty, "
+                        + "so nothing was created. Add this person from the Team page instead.", adminEmail);
+            } else {
+                log.info("Workspace already set up. Skipping bootstrap seeding.");
+            }
             return;
         }
 
