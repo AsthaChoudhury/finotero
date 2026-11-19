@@ -16,7 +16,7 @@ server {
     ssl_certificate_key /etc/letsencrypt/live/crm.example.com/privkey.pem;
 
     root /var/www/finotero;              # contents of frontend/dist
-    client_max_body_size 10m;            # nginx defaults to 1 MB; Excel imports allow up to 10 MB
+    client_max_body_size 12m;            # nginx defaults to 1 MB; the app allows 10 MB files, plus headroom
 
     add_header Strict-Transport-Security "max-age=31536000" always;
     add_header X-Frame-Options "DENY" always;
