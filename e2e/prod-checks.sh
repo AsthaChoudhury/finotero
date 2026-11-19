@@ -10,7 +10,7 @@ ok()   { echo "PASS  $1" | tee -a "$REPORT"; PASS=$((PASS+1)); }
 bad()  { echo "FAIL  $1  -> ${2:-}" | tee -a "$REPORT"; FAIL=$((FAIL+1)); }
 psqlq(){ PGPASSWORD=finotero_dev_password psql -h 127.0.0.1 -U finotero -d "$1" -tAc "$2"; }
 
-GOOD_SECRET=$(openssl rand -base64 64)
+GOOD_SECRET=$(openssl rand -base64 48)
 base_env() {
   export SPRING_PROFILES_ACTIVE=prod DB_URL="jdbc:postgresql://dbhost:5432/$1" DB_USERNAME=finotero \
          DB_PASSWORD=finotero_dev_password JWT_SECRET="$GOOD_SECRET" CORS_ALLOWED_ORIGINS=https://crm.example.com

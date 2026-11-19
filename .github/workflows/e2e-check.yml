@@ -48,7 +48,8 @@ jobs:
       - name: Start nginx in front (same-origin, like production)
         run: |
           which nginx || (sudo apt-get update -q && sudo apt-get install -yq nginx)
-          sed "s#__DIST__#$PWD/frontend/dist#" e2e/nginx.conf > /tmp/nginx-e2e.conf
+          rm -rf /tmp/finotero-dist && cp -r frontend/dist /tmp/finotero-dist && chmod -R a+rX /tmp/finotero-dist
+          sed "s#__DIST__#/tmp/finotero-dist#" e2e/nginx.conf > /tmp/nginx-e2e.conf
           sudo nginx -c /tmp/nginx-e2e.conf
           sleep 1; curl -fsI localhost:8081/ && curl -fsI localhost:8081/customers/123
 
