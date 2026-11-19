@@ -1,0 +1,113 @@
+name: E2E check
+
+on:
+  push:
+    branches: [e2e-check]
+  workflow_dispatch:
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: finotero
+          POSTGRES_USER: finotero
+          POSTGRES_PASSWORD: finotero_dev_password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U finotero"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21", cache: maven }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+
+      - name: Build backend jar
+        working-directory: backend
+        run: ./mvnw -B -q package -DskipTests && ls -la target/*.jar
+
+      - name: Build frontend
+        working-directory: frontend
+        run: npm ci && npm run build
+
+      - name: Excel fixtures
+        run: pip install -q openpyxl && python3 e2e/make_fixtures.py
+
+      - name: Start backend (demo profile)
+        run: |
+          JAR=$(ls backend/target/*.jar | grep -v plain | head -1)
+          nohup java -jar "$JAR" --spring.profiles.active=demo > e2e-results/backend-demo.log 2>&1 &
+          for i in $(seq 1 120); do curl -fs localhost:8080/actuator/health && break; sleep 1; done
+          curl -fs localhost:8080/actuator/health
+
+      - name: Start nginx in front (same-origin, like production)
+        run: |
+          which nginx || (sudo apt-get update -q && sudo apt-get install -yq nginx)
+          sed "s#__DIST__#$PWD/frontend/dist#" e2e/nginx.conf > /tmp/nginx-e2e.conf
+          sudo nginx -c /tmp/nginx-e2e.conf
+          sleep 1; curl -fsI localhost:8081/ && curl -fsI localhost:8081/customers/123
+
+      - name: API end-to-end
+        id: api
+        continue-on-error: true
+        run: BASE=http://localhost:8081 node e2e/api-e2e.mjs
+
+      - name: Browser end-to-end
+        id: browser
+        continue-on-error: true
+        run: |
+          npm i --no-save --prefix /tmp/pw playwright@1 >/dev/null
+          NODE_PATH=/tmp/pw/node_modules /tmp/pw/node_modules/.bin/playwright install --with-deps chromium >/dev/null
+          cp e2e/browser-e2e.mjs /tmp/pw/ && cd /tmp/pw && BASE=http://localhost:8081 ADMIN_PW=E2e-Strong-Pass-1 node browser-e2e.mjs
+          cp -r /tmp/pw/e2e-results/* $GITHUB_WORKSPACE/e2e-results/
+
+      - name: Server errors logged during the run
+        if: always()
+        run: |
+          grep -nE " ERROR |Exception" e2e-results/backend-demo.log | grep -v "Invalid JWT token" | head -80 > e2e-results/backend-errors.txt || true
+          echo "lines: $(wc -l < e2e-results/backend-errors.txt)"; cat e2e-results/backend-errors.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: e2e-results, path: e2e-results }
+
+      - name: Result
+        if: always()
+        run: |
+          echo "api=${{ steps.api.outcome }} browser=${{ steps.browser.outcome }}"
+          [ "${{ steps.api.outcome }}" = success ] && [ "${{ steps.browser.outcome }}" = success ]
+
+  prod-profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: finotero
+          POSTGRES_USER: finotero
+          POSTGRES_PASSWORD: finotero_dev_password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U finotero"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21", cache: maven }
+      - name: Build backend jar
+        working-directory: backend
+        run: ./mvnw -B -q package -DskipTests
+      - name: Prod-profile checks
+        run: |
+          echo "127.0.0.1 dbhost" | sudo tee -a /etc/hosts
+          chmod +x e2e/prod-checks.sh
+          e2e/prod-checks.sh "$(ls backend/target/*.jar | grep -v plain | head -1)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: prod-results, path: e2e-results }
