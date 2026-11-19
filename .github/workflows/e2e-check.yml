@@ -41,7 +41,7 @@ jobs:
       - name: Start backend (demo profile)
         run: |
           JAR=$(ls backend/target/*.jar | grep -v plain | head -1)
-          nohup java -jar "$JAR" --spring.profiles.active=demo > e2e-results/backend-demo.log 2>&1 &
+          CORS_ALLOWED_ORIGINS=http://localhost:8081 nohup java -jar "$JAR" --spring.profiles.active=demo > e2e-results/backend-demo.log 2>&1 &
           for i in $(seq 1 120); do curl -fs localhost:8080/actuator/health && break; sleep 1; done
           curl -fs localhost:8080/actuator/health
 
