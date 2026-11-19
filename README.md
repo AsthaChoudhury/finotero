@@ -54,6 +54,6 @@ Run the backend with `SPRING_PROFILES_ACTIVE=prod`. The prod profile has no defa
 
 The frontend calls the API at the same address it is served from (`/api/...`), and its Content-Security-Policy only allows that. So serve `frontend/dist` and the backend from one domain, with a reverse proxy forwarding `/api/` (and `/actuator/health`) to the backend on port 8080, and every other path falling back to `index.html`. [deploy/nginx.conf.example](deploy/nginx.conf.example) does this. Hosting the frontend on a separate domain needs a code change.
 
-- Excel uploads are capped at 10 MB. Allow at least that through the proxy (nginx's default is 1 MB: `client_max_body_size 10m`).
+- Excel uploads are capped at 10 MB. Allow at least that through the proxy (nginx's default is 1 MB; the example uses `client_max_body_size 12m` so the app, not nginx, explains oversized files).
 - Run a single backend instance: sign-in lockout counters are kept in memory and the Drive poller runs on every instance.
 - `GET /actuator/health` returns `{"status":"UP"}` for load-balancer health checks.

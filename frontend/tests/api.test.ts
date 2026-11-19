@@ -172,6 +172,12 @@ describe('errorMessage', () => {
     expect(msg).toContain('https://crm.example.com');
   });
 
+  it('explains a 413 from the proxy', async () => {
+    installStorage();
+    const { errorMessage } = await openTab();
+    expect(errorMessage(axiosError(413, '<html>413 Request Entity Too Large</html>'))).toContain('10 MB');
+  });
+
   it('still prefers the server message for an ordinary 403', async () => {
     installStorage();
     const { errorMessage } = await openTab();
