@@ -40,6 +40,7 @@ async function session(label, email, password, routes, viewport = { width: 1440,
   await page.locator('input[type=email]').fill(email);
   await page.locator('input[type=password]').fill(password);
   await page.locator('button.btn.pri').click();
+  await page.waitForFunction(() => !document.querySelector('input[type=email]') || /incorrect|invalid|too many|wrong|cannot reach/i.test(document.body.innerText), null, { timeout: 15000 }).catch(() => { });
   await page.waitForLoadState('networkidle');
   const forced = await page.locator('input[autocomplete=new-password]').count();
   if (forced) {
@@ -50,7 +51,7 @@ async function session(label, email, password, routes, viewport = { width: 1440,
     record(`${label}: forced password change via UI`, (await page.locator('input[autocomplete=new-password]').count()) === 0);
   }
   const signedIn = (await page.locator('input[type=email]').count()) === 0;
-  record(`${label}: signs in through the UI`, signedIn, page.url());
+  record(`${label}: signs in through the UI`, signedIn, `${page.url()} :: ${(await page.locator('body').innerText()).slice(0, 300)} :: ${problems.join(' | ')}`);
   await page.screenshot({ path: `${OUT}/${label}-after-login.png`, fullPage: true });
   if (!signedIn) { await browser.close(); return; }
   record(`${label}: sign-in screen had no errors`, problems.length === 0, problems.join(' | '));
