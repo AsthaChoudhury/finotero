@@ -16,6 +16,12 @@ spring:
     flyway:
         enabled: true
         locations: classpath:db/migration
+    servlet:
+        multipart:
+            # Spring's default is 1 MB, which rejects ordinary Excel trackers.
+            # Keep in step with MAX_UPLOAD_BYTES in frontend/src/lib/imports.ts and the proxy's body limit.
+            max-file-size: 10MB
+            max-request-size: 10MB
     mail:
         host: ${MAIL_HOST:}
         port: ${MAIL_PORT:587}
