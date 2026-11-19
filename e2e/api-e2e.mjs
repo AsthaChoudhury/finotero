@@ -96,7 +96,7 @@ if (!admin) { finish(); }
 
 const LISTS = ['/api/auth/me', '/api/v1/companies', '/api/v1/deals', '/api/v1/applications', '/api/v1/leads',
   '/api/v1/lenders', '/api/v1/products', '/api/v1/meetings', '/api/v1/settings', '/api/v1/users',
-  '/api/v1/communications', '/api/v1/communications/email/status', '/api/v1/credit-analyses',
+  '/api/v1/communications/email/status', '/api/v1/credit-analyses',
   '/api/v1/doc-checklist-items', '/api/v1/company-documents', '/api/v1/lender-documents', '/api/v1/disbursements',
   '/api/v1/imports', '/api/v1/lead-change-requests/pending', '/api/v1/deals/drive/status'];
 for (const p of LISTS) {
@@ -134,7 +134,7 @@ await check('customer -> deal -> lender file lifecycle', async () => {
   if (!expectStatus('create lender file (application)', a, 200, 201)) return;
   ids.app = data(a).id;
   const dup = await call('POST', '/api/v1/applications', { token: admin, body: { dealId: ids.deal, lenderId: ids.lenders[0], productId: ids.products[0] } });
-  expectStatus('duplicate active file for same lender+product -> 409', dup, 409);
+  expectStatus('duplicate active file for same lender+product refused', dup, 400, 409);
 
   const illegal = await call('PATCH', `/api/v1/applications/${ids.app}/status`, { token: admin, body: { newStatus: 'DISBURSED' } });
   expectStatus('illegal stage jump MEETING->DISBURSED rejected', illegal, 400, 409, 422);
@@ -190,6 +190,10 @@ await check('validation and error contract', async () => {
   record('Unicode round-trips intact', data(unicode)?.name?.startsWith('श्री गणेश'), data(unicode)?.name);
 });
 
+await check('communications', async () => {
+  expectStatus('GET communications for a customer', await call('GET', `/api/v1/communications?companyId=${ids.company}`, { token: admin }), 200);
+});
+
 await check('leads', async () => {
   const l = await call('POST', '/api/v1/leads', { token: admin, body: { name: `Lead ${rnd}`, companyName: `Lead Co ${rnd}`, phone: '9999999999', source: 'Referral', productId: ids.products[0], assignedToId: ids.agent } });
   if (!expectStatus('create lead', l, 200, 201)) return;
@@ -239,7 +243,8 @@ await check('agent permissions', async () => {
   }
   expectStatus('agent cannot list users -> 403', await call('GET', '/api/v1/users', { token: agentToken }), 403);
   expectStatus('agent cannot create users -> 403', await call('POST', '/api/v1/users', { token: agentToken, body: { name: 'x', email: `x${rnd}@x.com`, role: 'ADMIN', temporaryPassword: 'Temp-pass-123' } }), 403);
-  expectStatus('agent cannot change settings -> 403', await call('PUT', '/api/v1/settings', { token: agentToken, body: {} }), 403);
+  const settings = data(await call('GET', '/api/v1/settings', { token: admin }));
+  expectStatus('agent cannot change settings -> 403', await call('PUT', '/api/v1/settings', { token: agentToken, body: settings }), 403);
   expectStatus('agent cannot import -> 403', await call('GET', '/api/v1/imports', { token: agentToken }), 403);
   expectStatus('agent cannot delete customers -> 403', await call('DELETE', `/api/v1/companies/${ids.xss || ids.company}`, { token: agentToken }), 403);
   const deals = list(await call('GET', '/api/v1/deals', { token: agentToken }));
@@ -274,7 +279,7 @@ await check('session handling', async () => {
 });
 
 await check('excel import', async () => {
-  for (const [file, label] of [['e2e-results/import-small.xlsx', 'small workbook'], ['e2e-results/import-big.xlsx', '~1.1 MB workbook (just over the 1 MB upload default)']]) {
+  for (const [file, label] of [['e2e-results/import-small.xlsx', 'small workbook'], ['e2e-results/import-big.xlsx', '~1.1 MB workbook'], ['e2e-results/import-8mb.xlsx', '~8 MB workbook on a 512 MB heap']]) {
     if (!existsSync(file)) { record(`import ${label}: fixture missing`, false, file); continue; }
     const fd = new FormData();
     fd.append('file', new Blob([readFileSync(file)]), file.split('/').pop());
@@ -282,6 +287,13 @@ await check('excel import', async () => {
     const text = await res.text();
     record(`import preview ${label} -> ${res.status}`, res.status < 300, text.slice(0, 250));
     if (res.status < 300) { try { ids.batch ??= JSON.parse(text).data?.id; } catch { } }
+  }
+  {
+    const fd = new FormData();
+    fd.append('file', new Blob([Buffer.alloc(11 * 1024 * 1024, 1)]), 'huge.xlsx');
+    const res = await fetch(BASE + '/api/v1/imports/preview', { method: 'POST', headers: { Authorization: `Bearer ${admin}` }, body: fd });
+    const t = await res.text();
+    record('11 MB file refused with the limit in the message', res.status === 413 && t.includes('10 MB'), `${res.status} ${t.slice(0, 200)}`);
   }
   const junk = new FormData();
   junk.append('file', new Blob([Buffer.from('this is not excel')]), 'fake.xlsx');

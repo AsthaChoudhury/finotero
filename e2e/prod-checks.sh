@@ -41,6 +41,8 @@ base_env prod1; export JWT_SECRET=$(openssl rand -base64 16); expect_fail "JWT_S
 base_env prod1; export JWT_SECRET='not base64 !!!';            expect_fail "JWT_SECRET not base64" e2e-results/prod-badjwt.log
 base_env prod1; unset DB_PASSWORD;          expect_fail "missing DB_PASSWORD" e2e-results/prod-nodbpw.log
 base_env prod1; unset CORS_ALLOWED_ORIGINS; expect_fail "missing CORS_ALLOWED_ORIGINS" e2e-results/prod-nocors.log
+base_env prod1; export CORS_ALLOWED_ORIGINS=crm.example.com; expect_fail "CORS origin without https://" e2e-results/prod-corsnoscheme.log
+grep -q "CORS_ALLOWED_ORIGINS has an invalid entry" e2e-results/prod-corsnoscheme.log && ok "bad CORS value explained in the log" || bad "bad CORS value explained in the log" "$(grep -m1 -i cors e2e-results/prod-corsnoscheme.log)"
 base_env prod1; export DB_PASSWORD=wrong;   expect_fail "wrong DB password" e2e-results/prod-wrongdb.log
 
 # 2. Correct config on an empty database
@@ -57,6 +59,7 @@ if start e2e-results/prod-boot.log; then
   [ -z "$evil" ] && ok "CORS refuses unknown origin" || bad "CORS refuses unknown origin" "$evil"
   good=$(curl -s -D - -o /dev/null -X OPTIONS -H 'Origin: https://crm.example.com' -H 'Access-Control-Request-Method: POST' localhost:8080/api/auth/login | grep -i '^access-control-allow-origin' || true)
   [ -n "$good" ] && ok "CORS allows configured origin" || bad "CORS allows configured origin" "no header"
+  grep -q "Blocked a browser request from origin https://evil.example" e2e-results/prod-boot.log && ok "blocked origin is named in the log" || bad "blocked origin is named in the log" "no log line"
   body=$(curl -s localhost:8080/api/v1/nope)
   echo "$body" | grep -qiE 'exception|\.java|stack' && bad "errors don't leak stack traces" "$body" || ok "errors don't leak stack traces"
   h=$(curl -s localhost:8080/actuator/health); echo "$h" | grep -q components && bad "health hides details" "$h" || ok "health hides details"
@@ -78,11 +81,14 @@ if start e2e-results/prod-restart.log; then
 fi
 
 # 4. ADMIN_EMAIL changed after first deploy (a common real-world mistake)
-base_env prod2; export ADMIN_EMAIL=founder@finotero.com
+base_env prod2; export ADMIN_EMAIL=founder@finotero.com CORS_ALLOWED_ORIGINS=" https://CRM.example.com/ "
 if start e2e-results/prod-adminemail.log; then
   n=$(psqlq prod2 "select count(*) from organizations")
   [ "$n" = 1 ] && ok "changing ADMIN_EMAIL later doesn't create a second organisation" \
                || bad "changing ADMIN_EMAIL later doesn't create a second organisation" "organisations now: $n (new admin sees an empty CRM)"
+  grep -q "no such user exists" e2e-results/prod-adminemail.log && ok "ADMIN_EMAIL mismatch warned in the log" || bad "ADMIN_EMAIL mismatch warned in the log" "no warning"
+  c=$(curl -s -D - -o /dev/null -X OPTIONS -H 'Origin: https://crm.example.com' -H 'Access-Control-Request-Method: POST' localhost:8080/api/auth/login | grep -ci '^access-control-allow-origin')
+  [ "$c" -ge 1 ] && ok "CORS value with spaces/caps/trailing slash still works" || bad "CORS value with spaces/caps/trailing slash still works" "blocked"
   stop
 fi
 

@@ -22,3 +22,4 @@ def build(path, n, pad=0):
 
 build("e2e-results/import-small.xlsx", 25)
 build("e2e-results/import-big.xlsx", 4000, pad=200)
+build("e2e-results/import-8mb.xlsx", 26000, pad=200)
