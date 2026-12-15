@@ -28,13 +28,13 @@ export const CommandPalette: FC<CommandPaletteProps> = ({ open, onClose, compani
   const [i, setI] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const lenderNameById = useMemo(() => new Map(lenders.map((l) => [l.id, l.name])), [lenders]);
-  const lenderNameFor = (id: string | null) => (id && lenderNameById.get(id)) || 'Unassigned';
 
   useEffect(() => {
     if (open) { setQ(''); setI(0); setTimeout(() => inputRef.current?.focus(), 0); }
   }, [open]);
 
   const results = useMemo<Result[]>(() => {
+    const lenderNameFor = (id: string | null) => (id && lenderNameById.get(id)) || 'Unassigned';
     const s = q.trim().toLowerCase();
     const out: Result[] = [];
 
@@ -84,7 +84,7 @@ export const CommandPalette: FC<CommandPaletteProps> = ({ open, onClose, compani
     }
 
     return out.slice(0, 9);
-  }, [q, companies, deals, applications, lenders, navigate]);
+  }, [q, companies, deals, applications, lenders, lenderNameById, navigate]);
 
   const run = (r: Result) => { r.onRun(); onClose(); };
 

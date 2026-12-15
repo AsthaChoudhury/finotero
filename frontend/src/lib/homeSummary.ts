@@ -1,4 +1,5 @@
 import { defaultSources, type Source } from '../components/shared/SourcesBar';
+import { localIsoDate } from './date';
 import { PHASES, isSettled } from '../types/pipeline';
 import {
   disbursedByApp, docProgress, type ApiApplication, type ApiChecklistItem, type ApiCompany, type ApiCompanyDocument,
@@ -38,7 +39,7 @@ export interface HomeSummary {
 }
 
 const DAY = 86400000;
-const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+const isoDay = (d: Date) => localIsoDate(d);
 const daysBetween = (a: string, b: string) => Math.round((new Date(b.slice(0, 10)).getTime() - new Date(a.slice(0, 10)).getTime()) / DAY);
 const monthKey = (iso: string | null | undefined) => (iso ? iso.slice(0, 7) : '');
 const num = (v: number | null | undefined) => Number(v) || 0;

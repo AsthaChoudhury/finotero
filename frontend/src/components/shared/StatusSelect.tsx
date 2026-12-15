@@ -6,11 +6,12 @@ interface StatusSelectProps {
   status: string;
   list: StatusOption[];
   compact?: boolean;
+  disabled?: boolean;
   title?: string;
   onChange: (next: string) => void;
 }
 
-export const StatusSelect: FC<StatusSelectProps> = ({ status, list, compact, title, onChange }) => {
+export const StatusSelect: FC<StatusSelectProps> = ({ status, list, compact, disabled, title, onChange }) => {
   const cur = status || list[0]?.id;
   const m = list.find((x) => x.id === cur) || list[0];
   const opts = list.filter((x) => x.manual || x.id === cur);
@@ -18,6 +19,7 @@ export const StatusSelect: FC<StatusSelectProps> = ({ status, list, compact, tit
     <select
       className="q"
       title={title}
+      disabled={disabled}
       value={cur}
       style={{
         color: m.c,

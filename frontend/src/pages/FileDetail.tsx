@@ -4,7 +4,8 @@ import axios from 'axios';
 import { fmtA, fmtD, MANDATE_ST, stg } from '../types/pipeline';
 import { LAGR_ST } from '../types/lender';
 import { StageSelect } from '../components/customers/Stageselect';
-import { IconArrow, IconBank, IconFile, IconMail, IconClock, IconPlus, IconTrash, IconWhatsapp } from '../components/icons/icon';
+import { IconArrow, IconBank, IconMail, IconClock, IconPlus, IconTrash, IconWhatsapp } from '../components/icons/icon';
+import { localIsoDate } from '../lib/date';
 import { useAuth } from '../context/AuthContext';
 import { CommonActions } from '../components/shared/CommonActions';
 import { CustomerComposer, LenderComposer } from '../components/shared/Composers';
@@ -31,7 +32,7 @@ const NEXT_STEPS: Record<string, { label: string; to: string }[]> = {
 const tomorrowISO = () => {
   const d = new Date();
   d.setDate(d.getDate() + 1);
-  return d.toISOString().slice(0, 10);
+  return localIsoDate(d);
 };
 
 export const FileDetail: FC = () => {
@@ -99,7 +100,7 @@ export const FileDetail: FC = () => {
   const mand = MANDATE_ST.find((m) => m.id === deal.mandateStatus) || MANDATE_ST[0];
   const agr = LAGR_ST.find((m) => m.id === (l?.agrStatus || 'pending')) || LAGR_ST[0];
   const steps = (NEXT_STEPS[a.status] || []).filter((s) => canTransition(a.status, s.to, a.holdFromStatus));
-  const snoozed = a.snoozeUntil && a.snoozeUntil >= new Date().toISOString().slice(0, 10);
+  const snoozed = a.snoozeUntil && a.snoozeUntil >= localIsoDate();
 
   const patch = (changes: Parameters<typeof updateApp.mutate>[0]['changes']) => updateApp.mutate({ app: a, changes });
   const canWork = currentUser?.role === 'ADMIN' || deal.assignedToId === currentUser?.id;
@@ -168,8 +169,7 @@ export const FileDetail: FC = () => {
               <div className="ps">{l?.spoc || 'no SPOC on record'}{l?.payoutPct ? ` · ${l.payoutPct}% payout` : ''}</div>
               <div className="ps" style={{ marginTop: 5, color: agr.c }}>Empanelment {agr.s.toLowerCase()}</div>
               <div className="pairActs">
-                <button className="pAct" onClick={(e) => { e.stopPropagation(); l && navigate(`/lenders/${encodeURIComponent(l.name)}`); }}><IconBank />Lender page</button>
-                <button className="pAct" onClick={(e) => e.stopPropagation()}><IconFile />Agreement</button>
+                <button className="pAct" disabled={!l} onClick={(e) => { e.stopPropagation(); if (l) navigate(`/lenders/${encodeURIComponent(l.name)}`); }}><IconBank />Lender page</button>
                 <button className="pAct" disabled={!canWork} onClick={(e) => { e.stopPropagation(); setLenderMsg('file_to_lender'); }}><IconMail />Email docs to {lenderName}</button>
                 <button className="pAct" disabled={!canWork} onClick={(e) => { e.stopPropagation(); setLenderMsg('lender_status'); }}><IconClock />Status update to {lenderName}</button>
                 <button className="pAct" onClick={(e) => { e.stopPropagation(); navigate(`/customers/${deal.companyId}`); }}><IconPlus />Another lender</button>
@@ -184,7 +184,7 @@ export const FileDetail: FC = () => {
                 <button
                   key={s.to}
                   className={s.to === 'disbursed' ? 'step go' : ['rejected', 'custrej'].includes(s.to) ? 'step no' : 'step'}
-                  disabled={changeStatus.isPending}
+                  disabled={changeStatus.isPending || !canWork}
                   onClick={() => move(s.to)}
                 >
                   {s.label}
@@ -193,7 +193,7 @@ export const FileDetail: FC = () => {
               <span style={{ marginLeft: 'auto', display: 'flex', gap: 6, alignItems: 'center' }}>
                 {snoozed && <span style={{ fontSize: 11, color: 'var(--dim)' }}>hidden until {fmtD(a.snoozeUntil)}</span>}
                 <button
-                  className="quiet" title="Not today — hide until tomorrow" aria-label="Not today — hide until tomorrow"
+                  className="quiet" disabled={!canWork} title="Not today — hide until tomorrow" aria-label="Not today — hide until tomorrow"
                   onClick={() => patch({ snoozeUntil: tomorrowISO() })}
                 ><IconClock /></button>
               </span>
@@ -201,7 +201,7 @@ export const FileDetail: FC = () => {
             <div style={{ padding: '0 17px 15px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 9 }}>
               <label style={{ display: 'block' }}>
                 <div className="lbl">Stage</div>
-                <div style={{ marginTop: 4 }}><StageSelect status={a.status} onChange={move} /></div>
+                <div style={{ marginTop: 4 }}><StageSelect status={a.status} disabled={!canWork} onChange={move} /></div>
               </label>
               <label style={{ display: 'block' }}>
                 <div className="lbl">Product</div>
@@ -224,7 +224,7 @@ export const FileDetail: FC = () => {
               <label style={{ display: 'block' }}>
                 <div className="lbl">Logged amount</div>
                 <input
-                  key={`log-${a.loggedAmount}`} type="number" defaultValue={a.loggedAmount ?? ''}
+                  key={`log-${a.loggedAmount}`} type="number" defaultValue={a.loggedAmount ?? ''} disabled={!canWork}
                   onBlur={(e) => { const v = numOrNull(e.target.value); if (v !== a.loggedAmount) patch({ loggedAmount: v }); }}
                   style={{ width: '100%', marginTop: 4 }}
                 />
@@ -232,7 +232,7 @@ export const FileDetail: FC = () => {
               <label style={{ display: 'block' }}>
                 <div className="lbl">Sanctioned</div>
                 <input
-                  key={`sanc-${a.sanctionedAmount}`} type="number" defaultValue={a.sanctionedAmount ?? ''}
+                  key={`sanc-${a.sanctionedAmount}`} type="number" defaultValue={a.sanctionedAmount ?? ''} disabled={!canWork}
                   onBlur={(e) => { const v = numOrNull(e.target.value); if (v !== a.sanctionedAmount) patch({ sanctionedAmount: v }); }}
                   style={{ width: '100%', marginTop: 4 }}
                 />
@@ -248,20 +248,20 @@ export const FileDetail: FC = () => {
               <label style={{ display: 'block' }}>
                 <div className="lbl">Next action</div>
                 <input
-                  key={`na-${a.nextAction ?? ''}`} defaultValue={a.nextAction ?? ''} placeholder="what moves this forward"
+                  key={`na-${a.nextAction ?? ''}`} defaultValue={a.nextAction ?? ''} disabled={!canWork} placeholder="what moves this forward"
                   onBlur={(e) => { const v = strOrNull(e.target.value); if (v !== a.nextAction) patch({ nextAction: v }); }}
                   style={{ width: '100%', marginTop: 4 }}
                 />
               </label>
               <label style={{ display: 'block' }}>
                 <div className="lbl">On</div>
-                <input type="date" value={a.nextActionDate ?? ''} onChange={(e) => patch({ nextActionDate: strOrNull(e.target.value) })} style={{ width: '100%', marginTop: 4 }} />
+                <input type="date" disabled={!canWork} value={a.nextActionDate ?? ''} onChange={(e) => patch({ nextActionDate: strOrNull(e.target.value) })} style={{ width: '100%', marginTop: 4 }} />
               </label>
               <div style={{ gridColumn: '1 / -1' }}>
                 <label style={{ display: 'block' }}>
                   <div className="lbl">What the lender said</div>
                   <textarea
-                    key={`rem-${a.lenderRemarks ?? ''}`} rows={3} defaultValue={a.lenderRemarks ?? ''} placeholder="queries, conditions, why they passed"
+                    key={`rem-${a.lenderRemarks ?? ''}`} rows={3} defaultValue={a.lenderRemarks ?? ''} disabled={!canWork} placeholder="queries, conditions, why they passed"
                     onBlur={(e) => { const v = strOrNull(e.target.value); if (v !== a.lenderRemarks) patch({ lenderRemarks: v }); }}
                     style={{ width: '100%', marginTop: 4, resize: 'vertical' }}
                   />
@@ -286,7 +286,7 @@ export const FileDetail: FC = () => {
                     Marked disbursed on {fmtD(a.stageAt)} — {fmtA(disbursed)}, with no tranches on record.
                   </div>
                 )}
-                <Tranches app={a} tranches={tranches} emptyText={disbursed > 0 ? '' : undefined} />
+                <Tranches app={a} tranches={tranches} disabled={!canWork} emptyText={disbursed > 0 ? '' : undefined} />
               </div>
             </div>
 

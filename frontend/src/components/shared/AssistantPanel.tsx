@@ -6,6 +6,7 @@ import {
   type Meeting, type Suggestion,
 } from '../../lib/assistantParsing';
 import { escapeHtml as esc, parseInstruction, runIntent } from '../../lib/assistantIntents';
+import { localIsoDate } from '../../lib/date';
 import { openMeeting } from '../../lib/meetingBus';
 import { openCompose } from '../../lib/composeBus';
 import { docProgress, useAllCompanyDocuments, useApplications, useChecklistItems, useCompanies, useDeals } from '../../lib/queries';
@@ -35,7 +36,7 @@ interface AssistantPanelProps {
   onEditMeeting: (id: string) => void;
 }
 
-const todayISO = () => new Date().toISOString().slice(0, 10);
+const todayISO = () => localIsoDate();
 
 export const AssistantPanel: FC<AssistantPanelProps> = ({
   open, onClose, companies, deals, applications, lenders, disbursements, meetings, docsByCompany, onAddMeeting, onDeleteMeeting, onEditMeeting,

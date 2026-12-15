@@ -1,4 +1,4 @@
-import { useState, type FC, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FC, type FormEvent, type ReactNode } from 'react';
 import { showToast } from '../shared/Toast';
 import type { ApiDeal, ApiLender, ApiProduct, ApiUser } from '../../lib/queries';
 import { numOrNull, strOrNull, useCreateDeal } from '../../lib/mutations';
@@ -25,6 +25,17 @@ export const NewDealModal: FC<Props> = ({
   const [referrer, setReferrer] = useState('');
   const [assignedToId, setAssignedToId] = useState('');
   const create = useCreateDeal();
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !create.isPending) {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose, create.isPending]);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();

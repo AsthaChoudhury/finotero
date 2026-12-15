@@ -35,7 +35,11 @@ export const DG_FIELDS: { title: string; fields: [DgNumField, string, string][] 
 
 const n = (v: unknown) => { const x = parseFloat(String(v)); return isNaN(x) ? 0 : x; };
 export const has = (v: unknown) => v !== '' && v !== undefined && v !== null && !isNaN(parseFloat(String(v)));
-export const cr = (v: number | null | undefined, dp = 1) => (v === null || v === undefined || isNaN(v) ? '—' : `₹${v.toFixed(dp)} Cr`);
+export const cr = (v: number | null | undefined, dp = 1) => {
+  if (v === null || v === undefined || isNaN(v)) return '—';
+  const abs = Math.abs(v).toFixed(dp);
+  return v < 0 && Number(abs) > 0 ? `-₹${abs} Cr` : `₹${abs} Cr`;
+};
 export const days = (v: number | null | undefined) => (v === null || v === undefined || isNaN(v) || !isFinite(v) ? '—' : `${Math.round(v)}d`);
 export const pct = (v: number | null | undefined, dp = 1) => (v === null || v === undefined || isNaN(v) || !isFinite(v) ? '—' : `${v.toFixed(dp)}%`);
 
@@ -66,9 +70,9 @@ export function analyse(f: DgFigures): Diagnosis | null {
   const dio = cogs > 0 ? (inv / cogs) * 365 : 0;
   const dpo = cogs > 0 ? (ap / cogs) * 365 : 0;
   const ccc = dso + dio - dpo;
-  const dsoP = revP > 0 ? (arP / revP) * 365 : null;
-  const dioP = cogsP > 0 ? (invP / cogsP) * 365 : null;
-  const dpoP = cogsP > 0 ? (apP / cogsP) * 365 : null;
+  const dsoP = revP > 0 && has(f.arPrior) ? (arP / revP) * 365 : null;
+  const dioP = cogsP > 0 && has(f.invPrior) ? (invP / cogsP) * 365 : null;
+  const dpoP = cogsP > 0 && has(f.apPrior) ? (apP / cogsP) * 365 : null;
   const gstAnnual = has(f.gstMonthly) ? n(f.gstMonthly) * 12 : null;
   const growthAudit = revP > 0 ? (rev / revP - 1) * 100 : null;
   const growthSinceAudit = gstAnnual ? (gstAnnual / rev - 1) * 100 : null;
@@ -180,10 +184,12 @@ export function analyse(f: DgFigures): Diagnosis | null {
       ['Export factoring', 'PCFC', 'Post-shipment credit']);
   }
   sig.sort((a, b) => b.sev - a.sev);
+  const dsoCut = Math.min(10, Math.max(0, dso));
+  const dioCut = Math.min(10, Math.max(0, dio));
   const levers: Lever[] = [
-    { label: 'Collect 10 days faster', from: days(dso), to: days(dso - 10), amt: perDayRev * 10 },
+    { label: 'Collect 10 days faster', from: days(dso), to: days(dso - dsoCut), amt: perDayRev * dsoCut },
     { label: 'Extend payables 15 days', from: days(dpo), to: days(dpo + 15), amt: perDayCogs * 15 },
-    { label: 'Turn stock 10 days quicker', from: days(dio), to: days(dio - 10), amt: perDayCogs * 10 },
+    { label: 'Turn stock 10 days quicker', from: days(dio), to: days(dio - dioCut), amt: perDayCogs * dioCut },
   ];
   if (cof !== null && cof > 11) {
     levers.push({ label: 'Refinance 250 bps lower', from: pct(cof), to: pct(cof - 2.5), amt: (avgDebt * 2.5) / 100, annual: true });

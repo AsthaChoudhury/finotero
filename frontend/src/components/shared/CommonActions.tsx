@@ -16,9 +16,9 @@ export const CommonActions: FC<CommonActionsProps> = ({ onAssistant = openAssist
   const refresh = onRefresh ?? (async () => { await qc.invalidateQueries(); showToast('Up to date'); });
   return (
     <>
-      <button className="btn" title="Assistant — ⌘J" onClick={onAssistant}><IconSpark />Assistant</button>
-      <button className="btn" title="Reload the latest from the server" onClick={refresh}><IconRefresh />Refresh</button>
-      <button className="btn pri" onClick={onNewCustomer}><IconPlus />New customer</button>
+      <button type="button" className="btn gh" title="Assistant — ⌘J" onClick={onAssistant}><IconSpark />Assistant</button>
+      <button type="button" className="btn" title="Reload the latest from the server" onClick={refresh}><IconRefresh />Refresh</button>
+      <button type="button" className="btn pri" onClick={onNewCustomer}><IconPlus />New customer</button>
     </>
   );
 };

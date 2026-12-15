@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { api, unwrap, errorMessage, type ApiEnvelope } from './api';
+import { localIsoDate } from './date';
 import {
   fetchDisbursements, fetchSettings, queryKeys, type ApiApplication, type ApiCompany, type ApiCompanyDocument, type ApiDeal, type ApiLead,
   type ApiLender, type ApiLenderDocument, type ApiUser, type ApiDisbursement, type ApiMeeting,
@@ -173,7 +174,7 @@ export const useChangeApplicationStatus = () => {
       if (!amount || (tranches ?? []).some((d) => d.applicationId === app.id)) return;
       try {
         await api.post(`/api/v1/applications/${app.id}/disbursements`, {
-          disbursedOn: new Date().toISOString().slice(0, 10), amount, reference: null,
+          disbursedOn: localIsoDate(), amount, reference: null,
         });
       } catch (err) {
         onFail('Marked disbursed, but the tranche wasn’t recorded')(err);
@@ -192,19 +193,31 @@ export const useChangeApplicationStatus = () => {
 export const useSetCompanyDocumentStatus = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ companyId, checklistItemId, status, existing }: {
+    mutationFn: async ({ companyId, checklistItemId, status, existing, source, driveFileUrl }: {
       companyId: string; checklistItemId: string; status: string; existing?: ApiCompanyDocument;
-    }) => unwrap((await api.put<ApiEnvelope<ApiCompanyDocument>>(
-      `/api/v1/companies/${companyId}/documents/${checklistItemId}`,
-      {
-        status: status.toUpperCase(), source: existing?.source ?? null,
-        driveFileId: existing?.driveFileId ?? null, driveFileUrl: existing?.driveFileUrl ?? null,
-      },
-    )).data),
-    onMutate: ({ companyId, status, existing }) => {
+      source?: string | null; driveFileUrl?: string | null;
+    }) => {
+      const nextSource = source !== undefined ? source : (existing?.source ?? null);
+      const nextUrl = driveFileUrl !== undefined ? driveFileUrl : (existing?.driveFileUrl ?? null);
+      return unwrap((await api.put<ApiEnvelope<ApiCompanyDocument>>(
+        `/api/v1/companies/${companyId}/documents/${checklistItemId}`,
+        {
+          status: status.toUpperCase(),
+          source: nextSource ? nextSource.toUpperCase() : null,
+          driveFileId: existing?.driveFileId ?? null,
+          driveFileUrl: nextUrl || null,
+        },
+      )).data);
+    },
+    onMutate: ({ companyId, status, existing, source, driveFileUrl }) => {
       if (!existing) return undefined;
-      const undoOne = patchList<ApiCompanyDocument>(qc, queryKeys.companyDocuments(companyId), existing.id, { status });
-      const undoAll = patchList<ApiCompanyDocument>(qc, queryKeys.allCompanyDocuments, existing.id, { status });
+      const patch: Partial<ApiCompanyDocument> = {
+        status,
+        ...(source !== undefined ? { source } : {}),
+        ...(driveFileUrl !== undefined ? { driveFileUrl } : {}),
+      };
+      const undoOne = patchList<ApiCompanyDocument>(qc, queryKeys.companyDocuments(companyId), existing.id, patch);
+      const undoAll = patchList<ApiCompanyDocument>(qc, queryKeys.allCompanyDocuments, existing.id, patch);
       return () => { undoOne(); undoAll(); };
     },
     onError: (err, _v, rollback) => { rollback?.(); onFail('Could not update document')(err); },

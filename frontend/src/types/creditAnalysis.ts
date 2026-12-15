@@ -119,7 +119,7 @@ export function anlCompute(d: ParsedReport): Computed {
   if (rev && pay !== null) o.dpoCalc = Math.round((pay / rev) * 365);
   if (o.dsoCalc !== undefined && o.dioCalc !== undefined && o.dpoCalc !== undefined)
     o.cccCalc = o.dsoCalc + o.dioCalc - o.dpoCalc;
-  if (rev && ca !== null && cl !== null) o.wcToRev = ((ca - cl) / rev) * 100;
+  if (rev && o.wcGap !== undefined) o.wcToRev = (o.wcGap / rev) * 100;
   if (nw && (st !== null || lt !== null)) o.deCalc = ((st || 0) + (lt || 0)) / nw;
   return o;
 }

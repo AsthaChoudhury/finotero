@@ -1,4 +1,4 @@
-import { useState, type FC } from 'react';
+import { useEffect, useState, type FC } from 'react';
 import { IconMail, IconWhatsapp } from '../icons/icon';
 import { showToast } from './Toast';
 import type { Draft, MessageKind } from '../../lib/messages';
@@ -63,6 +63,17 @@ export const ComposeModal: FC<Props> = ({
   };
 
   const hadContact = channel === 'whatsapp' ? !!(target?.phone ?? to?.whatsapp) : !!(target?.email ?? to?.email);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !sendEmail.isPending) {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose, sendEmail.isPending]);
 
   const send = () => {
     const recipient = channel === 'whatsapp' ? phone : email;

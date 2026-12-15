@@ -33,6 +33,7 @@ export const LenderDetail: FC = () => {
   const setDocStatus = useSetLenderDocumentStatus();
   const [agrOpen, setAgrOpen] = useState(false);
   const [fileMsg, setFileMsg] = useState<{ dealId: string; applicationId: string } | null>(null);
+  const [nowTs] = useState(() => Date.now());
 
   const lender = lendersQ.data?.find((l) => l.name === name);
   const files = useMemo(() => (lender ? (appsQ.data ?? []).filter((a) => a.lenderId === lender.id) : []), [appsQ.data, lender]);
@@ -101,7 +102,7 @@ export const LenderDetail: FC = () => {
   const kpis: [string, string | number, string, string?][] = [
     ['Files', files.length, `${live.length} live now`],
     ['Logged', fmtA(logged), 'value you have put in front of them'],
-    ['Sanctioned', fmtA(sanc), `${won} won · ${lost} lost`, '#9C8420'],
+    ['Sanctioned', fmtA(sanc), `${won} won · ${lost} lost`, 'var(--decision)'],
     ['Disbursed', fmtA(disb), 'money actually released', 'var(--gold)'],
     ['Avg TAT', tat != null ? `${tat}d` : '—', 'login to outcome', tat != null && tat > 30 ? 'var(--red)' : undefined],
     ['Agreement', st.s, lender.payoutPct ? `${lender.payoutPct}% payout` : 'no payout agreed yet', st.c],
@@ -219,7 +220,7 @@ export const LenderDetail: FC = () => {
                     {lender.agrDate && lender.agrValidityM && (() => {
                       const exp = new Date(lender.agrDate);
                       exp.setMonth(exp.getMonth() + lender.agrValidityM);
-                      const dl = Math.round((exp.getTime() - Date.now()) / DAY);
+                      const dl = Math.round((exp.getTime() - nowTs) / DAY);
                       return (
                         <div className="mono" style={{ fontSize: 11, marginTop: 8, color: dl < 0 ? 'var(--red)' : dl <= 30 ? 'var(--gold)' : 'var(--dim)' }}>
                           {dl < 0 ? `Agreement expired ${-dl}d ago` : `Agreement valid — ${dl}d left`}

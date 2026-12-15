@@ -1,4 +1,4 @@
-import { useMemo, useState, type FC } from 'react';
+import { useEffect, useMemo, useState, type FC } from 'react';
 import { IconCheck } from '../icons/icon';
 import { showToast } from '../shared/Toast';
 import type { ApiApplication, ApiDeal, ApiLender, ApiProduct } from '../../lib/queries';
@@ -68,6 +68,17 @@ export const LogFileModal: FC<Props> = ({ deal, companyName, applications, lende
   };
 
   const busy = logFiles.isPending || createLender.isPending;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !busy) {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose, busy]);
 
   return (
     <>

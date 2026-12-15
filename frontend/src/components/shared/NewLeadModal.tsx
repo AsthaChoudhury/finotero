@@ -1,4 +1,4 @@
-import { useState, type FC, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useState, type FC, type InputHTMLAttributes, type ReactNode } from 'react';
 import { LEAD_STAGES } from '../../types/lead';
 import { showToast } from './Toast';
 import { toNextAt, type ApiLead, type ApiProduct, type ApiUser } from '../../lib/queries';
@@ -23,6 +23,17 @@ export const NewLeadModal: FC<Props> = ({ isAdmin, currentUserId, agents, produc
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((p) => ({ ...p, [k]: e.target.value }));
   const createLead = useCreateLead();
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !createLead.isPending) {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose, createLead.isPending]);
+
   const submit = () => {
     if (!f.name.trim()) return showToast('A lead needs a name');
     if (f.email.trim() && !EMAIL_RE.test(f.email.trim())) return showToast('That email doesn’t look right');
@@ -36,7 +47,6 @@ export const NewLeadModal: FC<Props> = ({ isAdmin, currentUserId, agents, produc
     });
   };
 
-  const row = { display: 'flex', gap: 10, padding: '0 18px 10px' } as const;
   const cell = (label: string, el: ReactNode) => (
     <label style={{ flex: 1, minWidth: 0 }}><div className="lbl">{label}</div><div style={{ marginTop: 4 }}>{el}</div></label>
   );
@@ -47,22 +57,22 @@ export const NewLeadModal: FC<Props> = ({ isAdmin, currentUserId, agents, produc
     <>
       <div className="overlay" onClick={createLead.isPending ? undefined : onClose} />
       <form
-        className="modal" role="dialog" aria-label="New lead"
+        className="modal ldsNewModal" role="dialog" aria-modal="true" aria-label="New lead"
         onSubmit={(e) => { e.preventDefault(); submit(); }}
       >
-        <div style={{ padding: '15px 18px 11px' }}>
+        <div className="ldsNewHead">
           <div className="lbl">New lead</div>
-          <div style={{ fontSize: 15, fontWeight: 600, marginTop: 2 }}>Someone worth a call</div>
+          <div className="ldsNewTitle">Someone worth a call</div>
         </div>
-        <div style={row}>
+        <div className="ldsModalRow">
           {cell('Name *', input('name', { autoFocus: true, required: true }))}
           {cell('Company', input('companyName'))}
         </div>
-        <div style={row}>
+        <div className="ldsModalRow">
           {cell('Phone', input('phone', { type: 'tel' }))}
           {cell('Email', input('email', { type: 'email' }))}
         </div>
-        <div style={row}>
+        <div className="ldsModalRow">
           {cell('Source', input('source', { placeholder: 'e.g. referral, IndiaMART' }))}
           {cell('Product', (
             <select value={f.productId} onChange={set('productId')} style={{ width: '100%' }}>
@@ -71,7 +81,7 @@ export const NewLeadModal: FC<Props> = ({ isAdmin, currentUserId, agents, produc
             </select>
           ))}
         </div>
-        <div style={row}>
+        <div className="ldsModalRow">
           {cell('Stage', (
             <select value={f.stage} onChange={set('stage')} style={{ width: '100%' }}>
               {LEAD_STAGES.filter(([id]) => id !== 'converted').map(([id, label]) => <option key={id} value={id}>{label}</option>)}
@@ -80,7 +90,7 @@ export const NewLeadModal: FC<Props> = ({ isAdmin, currentUserId, agents, produc
           {cell('Follow up', input('nextDate', { type: 'date' }))}
         </div>
         {isAdmin && (
-          <div style={row}>
+          <div className="ldsModalRow">
             {cell('Assign to', (
               <select value={f.assignedToId} onChange={set('assignedToId')} style={{ width: '100%' }}>
                 <option value="">Unassigned</option>
@@ -90,11 +100,11 @@ export const NewLeadModal: FC<Props> = ({ isAdmin, currentUserId, agents, produc
             ))}
           </div>
         )}
-        <div style={{ padding: '0 18px 12px' }}>
+        <div className="ldsModalNoteRow">
           {cell('Comment', <textarea value={f.note} onChange={set('note')} rows={2} style={{ width: '100%', resize: 'vertical' }} />)}
         </div>
-        <div style={{ padding: '12px 18px', borderTop: '1px solid var(--line)', display: 'flex', gap: 8, alignItems: 'center' }}>
-          {!isAdmin && <span style={{ fontSize: 12, color: 'var(--dim)' }}>It’ll be assigned to you</span>}
+        <div className="ldsModalFoot">
+          {!isAdmin && <span className="ldsSelfNote">It’ll be assigned to you</span>}
           <button type="button" className="btn gh" disabled={createLead.isPending} onClick={onClose} style={{ marginLeft: 'auto' }}>Cancel</button>
           <button type="submit" className="btn pri" disabled={createLead.isPending || !f.name.trim()}>
             {createLead.isPending ? 'Adding…' : 'Add lead'}

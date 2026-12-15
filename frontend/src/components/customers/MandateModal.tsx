@@ -1,4 +1,4 @@
-import { useState, type FC } from 'react';
+import { useEffect, useState, type FC } from 'react';
 import { fmtD } from '../../types/pipeline';
 import { showToast } from '../shared/Toast';
 import { mandateLetter } from '../../lib/messages';
@@ -21,6 +21,17 @@ export const MandateModal: FC<Props> = ({ deal, company, productName, mode, canE
   const [text, setText] = useState(mode === 'view' && deal.mandateText ? deal.mandateText : fromTerms());
   const update = useUpdateDeal();
   const missing = [deal.mandateFeePct == null && 'fee %', deal.mandateValidityMonths == null && 'validity'].filter(Boolean);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !update.isPending) {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose, update.isPending]);
 
   const save = (after?: () => void) => update.mutate({
     deal,

@@ -1,92 +1,255 @@
-import { useMemo, useState, type FC } from 'react';
+import { useMemo, useRef, useState, type FC } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Panel } from '../components/shared/Panel';
+import { fmtA, stg } from '../types/pipeline';
 import {
   parseCredMatrix, anlCompute, anlInsights, fmtCr, SEV,
   type ParsedReport, type Computed, type Insight,
 } from '../types/creditAnalysis';
 import { CommonActions } from '../components/shared/CommonActions';
+import { IconCheck, IconClock, IconFile, IconX } from '../components/icons/icon';
 import { DiagnosticBoard, DiagnosticEditor } from '../components/analytics/Diagnostic';
 import { isDiag } from '../lib/diagnostic';
+import { fileToLines } from '../lib/statementReader';
 import { errorMessage } from '../lib/api';
-import { useCreditAnalyses, useDeals, useProducts, type ApiCreditAnalysis } from '../lib/queries';
+import { useAuth } from '../context/AuthContext';
+import { useApplications, useCreditAnalyses, useDeals, useProducts, type ApiCreditAnalysis } from '../lib/queries';
 import { useDeleteCreditAnalysis, useSaveCreditAnalysis } from '../lib/mutations';
 
 type StoredAnalysis = ApiCreditAnalysis<ParsedReport, Computed, Insight[]>;
 const toAnalysis = (a: StoredAnalysis): Analysis => ({
-  id: a.id, name: a.name, customerId: a.companyId, at: a.createdAt, d: a.parsedData, c: a.computed, ins: a.insights ?? [],
+  id: a.id,
+  name: a.name,
+  customerId: a.companyId,
+  createdById: a.createdById,
+  at: a.createdAt,
+  d: a.parsedData,
+  c: a.computed,
+  ins: a.insights ?? [],
 });
 
 interface Analysis {
   id: string;
   name: string;
   customerId: string | null;
+  createdById: string;
   at: string;
   d: ParsedReport;
   c: Computed;
   ins: Insight[];
 }
 
-const KV: FC<{ k: string; v: string; sub?: string }> = ({ k, v, sub }) => (
-  <div className="panel" style={{ padding: '11px 13px', flex: 1, minWidth: 132 }}>
-    <div style={{ fontSize: 11, color: 'var(--dim)' }}>{k}</div>
-    <div style={{ fontSize: 17, fontWeight: 600, marginTop: 2 }}>{v}</div>
-    {sub && <div style={{ fontSize: 10, color: 'var(--dim)', marginTop: 2 }}>{sub}</div>}
+const REPORT_NUMERIC_KEYS: (keyof ParsedReport)[] = [
+  'revenue', 'ebitda', 'ebitdaMargin', 'pat', 'netWorth', 'de', 'tolTnw', 'icr',
+  'totalDebt', 'ltDebt', 'stDebt', 'financeCost', 'ebit', 'ca', 'cl', 'inventory',
+  'receivables', 'payables', 'cash', 'currentRatio', 'quickRatio', 'debtorDays',
+  'invDays', 'credDays', 'wcCycle', 'roce', 'roe', 'netMargin', 'ocf',
+];
+
+const countReportMetrics = (d: ParsedReport): number =>
+  REPORT_NUMERIC_KEYS.filter((k) => {
+    const v = d[k];
+    return typeof v === 'number' && !Number.isNaN(v);
+  }).length;
+
+const formatFileSize = (n: number) =>
+  n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+
+const AnlKpi: FC<{ k: string; v: string; sub?: string }> = ({ k, v, sub }) => (
+  <div className="panel anlKpiCard">
+    <div className="k">{k}</div>
+    <div className="v mono">{v}</div>
+    {sub ? <div className="s">{sub}</div> : null}
   </div>
 );
 
-const num = (v: number | null | undefined, suf?: string) =>
-  v === null || v === undefined || isNaN(Number(v)) ? '—' : fmtCr(Number(v)) + (suf || '');
+const hasVal = (v: unknown): v is number => v !== null && v !== undefined && v !== '' && !Number.isNaN(Number(v));
+const num = (v: number | null | undefined, suf?: string) => (!hasVal(v) ? '—' : fmtCr(Number(v)) + (suf || ''));
+const fmtMoneyCr = (v: number | null | undefined) => {
+  if (!hasVal(v)) return '—';
+  const n = Number(v);
+  const abs = fmtCr(Math.abs(n));
+  return n < 0 && Math.abs(n) > 0 ? `-₹${abs} Cr` : `₹${abs} Cr`;
+};
+const fmtMult = (v: number | null | undefined) => (!hasVal(v) ? '—' : `${fmtCr(Number(v))}x`);
+const fmtDays = (v: number | null | undefined) => (!hasVal(v) ? '—' : `${fmtCr(Number(v))} days`);
 
-const CreditReads: FC = () => {
+const CreditReads: FC<{ onOpenDiagForCustomer: (companyId: string) => void }> = ({ onOpenDiagForCustomer }) => {
+  const navigate = useNavigate();
+  const { currentUser } = useAuth();
+  const isAdmin = currentUser?.role === 'ADMIN';
   const analysesQ = useCreditAnalyses();
   const dealsQ = useDeals();
+  const appsQ = useApplications();
   const productsQ = useProducts();
   const saveAnalysis = useSaveCreditAnalysis();
   const deleteAnalysis = useDeleteCreditAnalysis();
-  const analyses = useMemo(() => (analysesQ.data ?? []).filter((a) => !isDiag(a)).map((a) => toAnalysis(a as StoredAnalysis)), [analysesQ.data]);
+  const analyses = useMemo(
+    () => (analysesQ.data ?? []).filter((a) => !isDiag(a)).map((a) => toAnalysis(a as StoredAnalysis)),
+    [analysesQ.data],
+  );
   const [current, setCurrent] = useState<Analysis | null>(null);
   const [pasted, setPasted] = useState('');
   const [name, setName] = useState('');
   const [dealId, setDealId] = useState('');
+  const [parseErr, setParseErr] = useState('');
+  const [dragOver, setDragOver] = useState(false);
+  const [stagedFile, setStagedFile] = useState<{
+    name: string;
+    size: number;
+    status: 'reading' | 'ok' | 'err';
+    err?: string;
+  } | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
 
-  const dealOptions = useMemo(() => (dealsQ.data ?? []).map((d) => ({
-    id: d.id, label: [d.companyName, productsQ.data?.find((p) => p.id === d.productId)?.name].filter(Boolean).join(' · '),
-  })).sort((a, b) => a.label.localeCompare(b.label)), [dealsQ.data, productsQ.data]);
+  const dealOptions = useMemo(() => {
+    const liveStageByDeal = new Map<string, string>();
+    (appsQ.data ?? []).forEach((a) => {
+      if (!liveStageByDeal.has(a.dealId)) liveStageByDeal.set(a.dealId, stg(a.status).short);
+    });
+    return (dealsQ.data ?? [])
+      .map((d) => {
+        const prod = productsQ.data?.find((p) => p.id === d.productId)?.name;
+        const amt = d.amountRequested ? `₹${fmtA(d.amountRequested)} Cr` : null;
+        const st = liveStageByDeal.get(d.id);
+        const dt = d.createdAt ? d.createdAt.slice(0, 10) : null;
+        return {
+          id: d.id,
+          label: [d.companyName, prod, amt, st, dt].filter(Boolean).join(' · '),
+        };
+      })
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [dealsQ.data, productsQ.data, appsQ.data]);
+
+  const onReportFile = async (file: File | undefined) => {
+    if (!file) return;
+    setParseErr('');
+    if (file.size > 28 * 1024 * 1024) {
+      setStagedFile({ name: file.name, size: file.size, status: 'err', err: 'File is over 28 MB.' });
+      return;
+    }
+    setStagedFile({ name: file.name, size: file.size, status: 'reading' });
+    try {
+      const lines = await fileToLines(file);
+      const text = lines.join('\n').trim();
+      if (!text) throw new Error('No readable text found in that file.');
+      setPasted((prev) => (prev.trim() ? `${prev.trim()}\n\n${text}` : text));
+      setStagedFile({ name: file.name, size: file.size, status: 'ok' });
+    } catch (e) {
+      setStagedFile({
+        name: file.name,
+        size: file.size,
+        status: 'err',
+        err: e instanceof Error ? e.message : 'Could not read that file.',
+      });
+    } finally {
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  };
+
+  const clearUpload = () => {
+    setPasted('');
+    setName('');
+    setDealId('');
+    setParseErr('');
+    setStagedFile(null);
+  };
 
   const runAnalysis = () => {
     if (!pasted.trim()) return;
     const d = parseCredMatrix(pasted);
+    if (countReportMetrics(d) < 2) {
+      setParseErr('Could not extract enough financial figures from that text. Paste a CredMatrix credit report or financial ratios table with at least 2 recognized figures.');
+      return;
+    }
+    setParseErr('');
     const c = anlCompute(d);
     const ins = anlInsights(d, c);
     const linked = dealsQ.data?.find((x) => x.id === dealId);
     saveAnalysis.mutate({
-      name: name || d.company || linked?.companyName || 'Untitled', dealId: dealId || null,
-      parsedData: d, computed: c, insights: ins,
-      badCount: ins.filter((i) => i.sev === 'bad').length, warnCount: ins.filter((i) => i.sev === 'warn').length,
+      name: name.trim() || d.company || linked?.companyName || 'Untitled',
+      dealId: dealId || null,
+      parsedData: d,
+      computed: c,
+      insights: ins,
+      badCount: ins.filter((i) => i.sev === 'bad').length,
+      warnCount: ins.filter((i) => i.sev === 'warn').length,
     }, {
-      onSuccess: (saved) => { setCurrent(toAnalysis(saved as StoredAnalysis)); setPasted(''); setName(''); setDealId(''); },
+      onSuccess: (saved) => {
+        setCurrent(toAnalysis(saved as StoredAnalysis));
+        clearUpload();
+      },
     });
   };
 
   if (current) {
     const { d, c, ins } = current;
+    const wcGapPct = hasVal(c.wcGap) && hasVal(d.revenue) && Number(d.revenue) !== 0
+      ? (Number(c.wcGap) / Number(d.revenue)) * 100
+      : undefined;
+    const riskColor = /high/i.test(d.severity || '')
+      ? 'var(--red)'
+      : /moderate|medium/i.test(d.severity || '')
+        ? 'var(--amb)'
+        : d.severity
+          ? 'var(--grn)'
+          : undefined;
+    const excessVal = hasVal(c.stVsMpbf) ? Number(c.stVsMpbf) : null;
+
     return (
       <>
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
-            <button className="btn gh" onClick={() => setCurrent(null)}>‹ All reads</button>
-            <div style={{ fontWeight: 600, fontSize: 16, flex: 1 }}>{current.name || 'Credit read'}</div>
+          <div className="anlHdrRow">
+            <button type="button" className="btn gh" onClick={() => setCurrent(null)}>‹ All reads</button>
+            <div className="anlHdrTitleWrap">
+              <div style={{ fontWeight: 600, fontSize: 16 }}>
+                {current.name || 'Credit read'}
+                <span style={{ fontWeight: 400, fontSize: 12, color: 'var(--dim)' }}> · read {current.at.slice(0, 10)}</span>
+              </div>
+              {(d.severity || d.score || d.limit || d.rating) && (
+                <div className="anlHdrChips">
+                  {d.severity && (
+                    <span className="anlChip" style={riskColor ? { color: riskColor, borderColor: riskColor } : undefined}>
+                      Severity: {d.severity}
+                    </span>
+                  )}
+                  {d.score && <span className="anlChip">CredMatrix score {d.score}</span>}
+                  {d.limit && <span className="anlChip">Suggested limit ₹{d.limit} Cr</span>}
+                  {d.rating && <span className="anlChip">{d.rating.trim()}</span>}
+                </div>
+              )}
+            </div>
+            {current.customerId && (
+              <div className="anlHdrActs">
+                <button
+                  type="button"
+                  className="btn pri"
+                  style={{ fontSize: 12 }}
+                  onClick={() => onOpenDiagForCustomer(current.customerId!)}
+                >
+                  Financing diagnostic
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  style={{ fontSize: 12 }}
+                  onClick={() => navigate(`/customers/${current.customerId}`)}
+                >
+                  Open customer
+                </button>
+              </div>
+            )}
           </div>
 
-          <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap', marginBottom: 12 }}>
-            <KV k="Revenue" v={`₹${num(d.revenue)} Cr`} />
-            <KV k="EBITDA" v={`₹${num(d.ebitda)} Cr`} sub={d.ebitdaMargin ? `${num(d.ebitdaMargin)}% margin` : undefined} />
-            <KV k="PAT" v={`₹${num(d.pat)} Cr`} />
-            <KV k="Net worth" v={`₹${num(d.netWorth)} Cr`} />
-            <KV k="Debt / equity" v={`${num(d.de)}x`} />
-            <KV k="Interest cover" v={`${num(c.icrCalc !== undefined ? c.icrCalc : d.icr)}x`} />
-            <KV k="Current ratio" v={`${num(c.crNow ?? d.currentRatio)}x`} sub="benchmark 1.33" />
-            <KV k="Quick ratio" v={`${num(c.quick !== undefined ? c.quick : d.quickRatio)}x`} sub={c.quickBasis} />
+          <div className="anlKpis">
+            <AnlKpi k="Revenue" v={fmtMoneyCr(d.revenue)} />
+            <AnlKpi k="EBITDA" v={fmtMoneyCr(d.ebitda)} sub={hasVal(d.ebitdaMargin) ? `${num(d.ebitdaMargin)}% margin` : undefined} />
+            <AnlKpi k="PAT" v={fmtMoneyCr(d.pat)} />
+            <AnlKpi k="Net worth" v={fmtMoneyCr(d.netWorth)} />
+            <AnlKpi k="Debt / equity" v={fmtMult(d.de)} />
+            <AnlKpi k="Interest cover" v={fmtMult(c.icrCalc ?? d.icr)} />
+            <AnlKpi k="Current ratio" v={fmtMult(c.crNow ?? d.currentRatio)} sub="benchmark 1.33" />
+            <AnlKpi k="Quick ratio" v={fmtMult(c.quick ?? d.quickRatio)} sub={c.quickBasis} />
           </div>
 
           <Panel title="What the banker will compute">
@@ -95,37 +258,50 @@ const CreditReads: FC = () => {
                 Tandon Method II is the standard above small limits: 75% of current assets, less current
                 liabilities other than bank borrowings. It is built to leave the borrower at a 1.33 current ratio.
               </div>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-                <tbody>
-                  {[
-                    ['Current assets', `₹${num(d.ca)} Cr`],
-                    ['Current liabilities', `₹${num(d.cl)} Cr`],
-                    ['Less: existing short-term bank borrowing', `₹${num(d.stDebt)} Cr`],
-                    ['Other current liabilities (the MPBF base)', `₹${num(c.ocl)} Cr`],
-                    ['Working capital gap', `₹${num(c.wcGap)} Cr`],
-                    ['Promoter margin required (25% of current assets)', `₹${num(c.margin25)} Cr`],
-                    ['MPBF, Method II', `₹${num(c.mpbf2)} Cr`],
-                    ['Method I, for comparison', `₹${num(c.mpbf1)} Cr`],
-                    ['Against drawings of', `₹${num(d.stDebt)} Cr`],
-                    [(c.stVsMpbf || 0) > 0 ? 'Excess over the ceiling' : 'Headroom', `₹${num(Math.abs(c.stVsMpbf || 0))} Cr`],
-                  ].map(([label, val], i) => (
-                    <tr key={i} style={{ borderTop: '1px solid var(--line)' }}>
-                      <td style={{ padding: '6px 10px', color: 'var(--mut)' }}>{label}</td>
-                      <td className="mono" style={{ padding: '6px 10px', textAlign: 'right' }}>{val}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <div style={{ overflowX: 'auto' }}>
+                <table className="anlT">
+                  <tbody>
+                    {[
+                      { label: 'Current assets', val: fmtMoneyCr(d.ca) },
+                      { label: 'Current liabilities', val: fmtMoneyCr(d.cl) },
+                      { label: 'Less: existing short-term bank borrowing', val: fmtMoneyCr(d.stDebt) },
+                      { label: 'Other current liabilities (the MPBF base)', val: fmtMoneyCr(c.ocl) },
+                      { label: 'Working capital gap', val: fmtMoneyCr(c.wcGap) },
+                      { label: 'Promoter margin required (25% of current assets)', val: fmtMoneyCr(c.margin25) },
+                      { label: 'MPBF, Method II', val: fmtMoneyCr(c.mpbf2), bold: true },
+                      { label: 'Method I, for comparison', val: fmtMoneyCr(c.mpbf1) },
+                      { label: 'Against drawings of', val: fmtMoneyCr(d.stDebt) },
+                      {
+                        label: excessVal === null ? 'Headroom / excess' : excessVal > 0 ? 'Excess over the ceiling' : 'Headroom',
+                        val: excessVal === null ? '—' : fmtMoneyCr(Math.abs(excessVal)),
+                        bold: true,
+                        color: excessVal === null ? undefined : excessVal > 0 ? 'var(--red)' : 'var(--grn)',
+                      },
+                    ].map((row) => (
+                      <tr key={row.label} className={row.bold ? 'tot' : undefined}>
+                        <td style={{ color: row.bold ? 'var(--text)' : 'var(--mut)' }}>{row.label}</td>
+                        <td className="mono" style={row.color ? { color: row.color } : undefined}>{row.val}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </Panel>
 
           <Panel title="The cash cycle you are funding">
-            <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap', padding: '0 16px 16px' }}>
-              <KV k="Debtor days" v={num(d.debtorDays ?? c.dsoCalc)} />
-              <KV k="Inventory days" v={num(d.invDays ?? c.dioCalc)} />
-              <KV k="Creditor days" v={num(d.credDays ?? c.dpoCalc)} />
-              <KV k="Net cycle" v={`${num(d.wcCycle ?? c.cccCalc)} days`} />
-              <KV k="Working capital" v={`₹${num(c.wcGap)} Cr`} sub={c.wcToRev !== undefined ? `${num(c.wcToRev)}% of revenue` : undefined} />
+            <div style={{ padding: '0 16px 16px' }}>
+              <div className="anlKpis five">
+                <AnlKpi k="Debtor days" v={num(d.debtorDays ?? c.dsoCalc)} />
+                <AnlKpi k="Inventory days" v={num(d.invDays ?? c.dioCalc)} />
+                <AnlKpi k="Creditor days" v={num(d.credDays ?? c.dpoCalc)} />
+                <AnlKpi k="Net cycle" v={fmtDays(d.wcCycle ?? c.cccCalc)} />
+                <AnlKpi
+                  k="Working capital gap"
+                  v={fmtMoneyCr(c.wcGap)}
+                  sub={hasVal(wcGapPct) ? `${num(wcGapPct)}% of revenue` : undefined}
+                />
+              </div>
             </div>
           </Panel>
 
@@ -169,44 +345,135 @@ const CreditReads: FC = () => {
           <div style={{ padding: 18 }}>
             <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 3 }}>Read a credit report</div>
             <div style={{ fontSize: 12, color: 'var(--mut)', marginBottom: 11, maxWidth: 640, lineHeight: 1.7 }}>
-              Paste a CredMatrix report — the credit report, the financial ratios report, or both one after
-              the other. The figures are pulled out and run through the working-capital and coverage maths a
-              credit officer applies, so you know where the file will be questioned before it is submitted.
+              Drop a CredMatrix report or paste the credit report / financial ratios below — the figures are pulled out
+              and run through the working-capital and coverage maths a credit officer applies, so you know where the
+              file will be questioned before it is submitted.
             </div>
-            <textarea
-              className="mono" placeholder="Paste the report text here"
-              style={{ width: '100%', height: 150, fontSize: 11 }}
-              value={pasted} onChange={(e) => setPasted(e.target.value)}
+            <input
+              id="anl-file-input"
+              name="reportFile"
+              ref={fileRef}
+              type="file"
+              accept=".txt,.csv,.pdf,.xlsx,.xlsm,.docx"
+              style={{ display: 'none' }}
+              onChange={(e) => void onReportFile(e.target.files?.[0])}
             />
+            <button
+              type="button"
+              className={`anlZone${dragOver ? ' over' : ''}`}
+              onClick={() => fileRef.current?.click()}
+              onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragOver(false);
+                void onReportFile(e.dataTransfer.files?.[0]);
+              }}
+            >
+              <span className="anlDropSvg"><IconFile /></span>
+              <span style={{ fontWeight: 600, fontSize: 13, color: 'var(--text)' }}>Drop a report file here, or choose file</span>
+              <span style={{ fontSize: 11, color: 'var(--dim)' }}>
+                PDF, Excel (.xlsx), Word (.docx) or text — extracts report text into the box below.
+              </span>
+            </button>
+            {stagedFile && (
+              <div className={`anlFile${stagedFile.status === 'err' ? ' err' : ''}`} style={{ marginTop: 9 }}>
+                <span style={{ color: stagedFile.status === 'ok' ? 'var(--teal)' : stagedFile.status === 'err' ? 'var(--red)' : 'var(--dim)' }}>
+                  {stagedFile.status === 'ok' ? <IconCheck /> : stagedFile.status === 'err' ? <IconX /> : <IconClock />}
+                </span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 600, fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{stagedFile.name}</div>
+                  <div style={{ fontSize: 11, color: stagedFile.status === 'err' ? 'var(--red)' : 'var(--dim)' }}>
+                    {stagedFile.status === 'reading' ? 'Reading…' : stagedFile.status === 'err' ? stagedFile.err : 'Text extracted below'} · {formatFileSize(stagedFile.size)}
+                  </div>
+                </div>
+                <button type="button" className="lnk" aria-label={`Remove ${stagedFile.name}`} onClick={() => setStagedFile(null)}>
+                  <IconX />
+                </button>
+              </div>
+            )}
+            <textarea
+              id="anl-report-text"
+              name="credMatrixText"
+              aria-label="CredMatrix report text"
+              className="mono"
+              placeholder="Paste the report text here"
+              style={{ width: '100%', height: 150, fontSize: 11, marginTop: 10 }}
+              value={pasted}
+              onChange={(e) => {
+                setPasted(e.target.value);
+                if (parseErr) setParseErr('');
+              }}
+            />
+            {parseErr && (
+              <div className="dgErr" role="alert" style={{ marginTop: 8, marginBottom: 0 }}>
+                {parseErr}
+              </div>
+            )}
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 9, flexWrap: 'wrap' }}>
-              <input placeholder="Company name (optional)" style={{ fontSize: 12, minWidth: 200 }} value={name} onChange={(e) => setName(e.target.value)} />
-              <select style={{ fontSize: 12, maxWidth: 280 }} value={dealId} onChange={(e) => setDealId(e.target.value)}>
-                <option value="">Not linked to a customer</option>
+              <input
+                id="anl-company-name"
+                name="companyName"
+                aria-label="Company name"
+                placeholder="Company name (optional)"
+                style={{ fontSize: 12, minWidth: 200 }}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+              <select
+                id="anl-deal-select"
+                name="dealId"
+                aria-label="Link to customer deal"
+                style={{ fontSize: 12, maxWidth: 280 }}
+                value={dealId}
+                disabled={dealsQ.isPending || dealsQ.isError}
+                onChange={(e) => setDealId(e.target.value)}
+              >
+                <option value="">{dealsQ.isPending ? 'Loading customers…' : 'Not linked to a customer'}</option>
                 {dealOptions.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
               </select>
-              <button className="btn pri" onClick={runAnalysis} disabled={!pasted.trim() || saveAnalysis.isPending}>
+              <button
+                type="button"
+                className="btn pri"
+                onClick={runAnalysis}
+                disabled={!pasted.trim() || saveAnalysis.isPending || stagedFile?.status === 'reading'}
+              >
                 {saveAnalysis.isPending ? 'Saving…' : 'Analyse'}
               </button>
+              {(pasted || name || dealId || stagedFile) && (
+                <button type="button" className="btn gh" onClick={clearUpload}>Clear</button>
+              )}
             </div>
+            {dealsQ.isError && (
+              <div className="dgStateRow" style={{ padding: '8px 0 0' }} role="alert">
+                <span className="dgStateErr">Couldn’t load deals for customer linking: {errorMessage(dealsQ.error)}</span>
+                <button type="button" className="btn gh" onClick={() => void dealsQ.refetch()}>Retry</button>
+              </div>
+            )}
           </div>
         </Panel>
 
         {analysesQ.isError && (
-          <div className="empty" style={{ color: 'var(--red)' }}>
-            Couldn't load earlier reads: {errorMessage(analysesQ.error)}{' '}
-            <button className="btn gh" style={{ fontSize: 11 }} onClick={() => analysesQ.refetch()}>Retry</button>
-          </div>
+          <Panel>
+            <div className="dgStateRow" role="alert">
+              <span className="dgStateErr">Couldn’t load earlier reads: {errorMessage(analysesQ.error)}</span>
+              <button type="button" className="btn" onClick={() => void analysesQ.refetch()}>Retry</button>
+            </div>
+          </Panel>
         )}
-        {analyses.length > 0 && (
-          <Panel title="Earlier reads">
-            <div style={{ overflowX: 'auto', padding: '0 16px 16px' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        {analysesQ.isPending && !analysesQ.isError && (
+          <div className="skel" style={{ height: 150 }} />
+        )}
+        {!analysesQ.isPending && analyses.length > 0 && (
+          <Panel className="anlPanelOverflow" title="Earlier reads">
+            <div className="anlTableWrap" style={{ padding: '0 16px 16px' }}>
+              <table className="anlT" style={{ minWidth: 540 }}>
                 <thead>
-                  <tr style={{ textAlign: 'left', fontSize: 11, color: 'var(--dim)' }}>
-                    <th style={{ padding: '6px 10px' }}>Company</th>
-                    <th style={{ padding: '6px 10px' }}>Revenue</th>
-                    <th style={{ padding: '6px 10px' }}>Flags</th>
-                    <th style={{ padding: '6px 10px' }}>Read on</th>
+                  <tr>
+                    <th>Company</th>
+                    <th>Revenue</th>
+                    <th style={{ textAlign: 'left' }}>Flags</th>
+                    <th style={{ textAlign: 'left' }}>Read on</th>
                     <th />
                   </tr>
                 </thead>
@@ -214,19 +481,31 @@ const CreditReads: FC = () => {
                   {analyses.map((a) => {
                     const bad = a.ins.filter((i) => i.sev === 'bad').length;
                     const warn = a.ins.filter((i) => i.sev === 'warn').length;
+                    const canDelete = isAdmin || a.createdById === currentUser?.id;
                     return (
-                      <tr key={a.id} style={{ borderTop: '1px solid var(--line)' }}>
-                        <td style={{ padding: '8px 10px' }}>
-                          <button className="lnk" style={{ fontWeight: 600 }} onClick={() => setCurrent(a)}>{a.name || 'Untitled'}</button>
+                      <tr key={a.id}>
+                        <td>
+                          <button type="button" className="lnk" style={{ fontWeight: 600 }} onClick={() => setCurrent(a)}>{a.name || 'Untitled'}</button>
                         </td>
-                        <td className="mono" style={{ padding: '8px 10px', fontSize: 12 }}>{a.d.revenue ? `₹${fmtCr(a.d.revenue)} Cr` : '—'}</td>
-                        <td style={{ padding: '8px 10px', fontSize: 12 }}>
+                        <td className="mono">
+                          {hasVal(a.d.revenue) ? `₹${fmtCr(a.d.revenue)} Cr` : '—'}
+                        </td>
+                        <td style={{ textAlign: 'left' }}>
                           {bad > 0 && <span style={{ color: 'var(--red)' }}>{bad} act</span>} {warn > 0 && <span style={{ color: 'var(--amb)' }}>{warn} watch</span>}
                           {!bad && !warn && '—'}
                         </td>
-                        <td style={{ padding: '8px 10px', fontSize: 12, color: 'var(--mut)' }}>{a.at.slice(0, 10)}</td>
-                        <td style={{ padding: '8px 10px' }}>
-                          <button className="btn gh" style={{ fontSize: 11 }} onClick={() => { if (window.confirm(`Delete the read for ${a.name || 'this company'}?`)) deleteAnalysis.mutate(a.id); }}>Delete</button>
+                        <td style={{ textAlign: 'left', color: 'var(--mut)' }}>{a.at.slice(0, 10)}</td>
+                        <td style={{ textAlign: 'right' }}>
+                          {canDelete && (
+                            <button
+                              type="button"
+                              className="btn gh"
+                              style={{ fontSize: 11 }}
+                              onClick={() => { if (window.confirm(`Delete the read for ${a.name || 'this company'}?`)) deleteAnalysis.mutate(a.id); }}
+                            >
+                              Delete
+                            </button>
+                          )}
                         </td>
                       </tr>
                     );
@@ -247,23 +526,50 @@ export const Analytics: FC = () => {
   const analysesQ = useCreditAnalyses();
   const [tab, setTab] = useState<'diag' | 'reads'>('diag');
   const [dg, setDg] = useState<DgTarget | null>(null);
+  const [dgDirty, setDgDirty] = useState(false);
   const reads = (analysesQ.data ?? []).filter((a) => !isDiag(a)).length;
+
+  const switchTab = (next: 'diag' | 'reads') => {
+    if (next === tab) return;
+    if (tab === 'diag' && dg && dgDirty && !window.confirm('Leave without saving your diagnostic changes?')) {
+      return;
+    }
+    if (tab === 'diag' && dgDirty) {
+      setDg(null);
+      setDgDirty(false);
+    }
+    setTab(next);
+  };
+
+  const openDiagForCustomer = (companyId: string) => {
+    const existing = (analysesQ.data ?? []).filter(isDiag).find((a) => a.companyId === companyId);
+    setDg(existing ? { id: existing.id } : { companyId });
+    setDgDirty(false);
+    setTab('diag');
+  };
+
   return (
     <>
       <div className="top">
         <div><h1>Analytics</h1><div className="subT">{tab === 'diag' ? 'Where each customer’s funding gap is, and what to sell into it' : 'Credit report reader'}</div></div>
         <div style={{ display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap' }}>
           <div className="tabs">
-            <button className={`tab${tab === 'diag' ? ' on' : ''}`} onClick={() => setTab('diag')}>Financing diagnostic</button>
-            <button className={`tab${tab === 'reads' ? ' on' : ''}`} onClick={() => setTab('reads')}>Credit report reads{reads ? ` (${reads})` : ''}</button>
+            <button type="button" className={`tab${tab === 'diag' ? ' on' : ''}`} onClick={() => switchTab('diag')}>Financing diagnostic</button>
+            <button type="button" className={`tab${tab === 'reads' ? ' on' : ''}`} onClick={() => switchTab('reads')}>Credit report reads{reads ? ` (${reads})` : ''}</button>
           </div>
           <CommonActions />
         </div>
       </div>
       <div className="body">
-        {tab === 'reads' ? <CreditReads />
-          : dg && analysesQ.data ? <DiagnosticEditor key={JSON.stringify(dg)} {...dg} onBack={() => setDg(null)} />
-            : <DiagnosticBoard onOpen={setDg} />}
+        {tab === 'reads' ? <CreditReads onOpenDiagForCustomer={openDiagForCustomer} />
+          : dg && analysesQ.data ? (
+            <DiagnosticEditor
+              key={JSON.stringify(dg)}
+              {...dg}
+              onBack={() => { setDg(null); setDgDirty(false); }}
+              onDirtyChange={setDgDirty}
+            />
+          ) : <DiagnosticBoard onOpen={setDg} />}
       </div>
     </>
   );

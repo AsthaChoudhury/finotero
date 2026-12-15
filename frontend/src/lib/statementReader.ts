@@ -69,17 +69,36 @@ const TO_CRORE: Record<Unit, number> = { rupees: 1e-7, thousand: 1e-4, lakh: 0.0
 const unitKey = (u: string): Unit => (/lakh|lac/i.test(u) ? 'lakh' : /crore/i.test(u) ? 'crore' : /thousand|000/i.test(u) ? 'thousand' : /million/i.test(u) ? 'million' : 'rupees');
 
 const NUM_TOKEN = /\(?-?[\d,]+(?:\.\d+)?\)?|(?<=\s)[-–—](?=\s|$)/g;
-function numbersIn(rest: string): number[] {
+function extractTokens(rest: string): { nums: number[]; toks: string[] } {
   const toks = rest.match(NUM_TOKEN) ?? [];
-  const nums = toks.map((t) => {
-    if (/^[-–—]$/.test(t)) return 0;
+  const nums: number[] = [];
+  const cleanToks: string[] = [];
+  toks.forEach((t) => {
+    if (/^[-–—]$/.test(t)) {
+      nums.push(0);
+      cleanToks.push(t);
+      return;
+    }
     const neg = t.startsWith('(') && t.endsWith(')');
     const v = parseFloat(t.replace(/[(),]/g, ''));
-    return isNaN(v) ? NaN : neg ? -v : v;
-  }).filter((v) => !isNaN(v));
-  if (nums.length >= 3 && Number.isInteger(nums[0]) && nums[0] > 0 && nums[0] < 60 && !/[,.]/.test(toks[0] ?? '')) nums.shift();
-  return nums;
+    if (!isNaN(v)) {
+      nums.push(neg ? -v : v);
+      cleanToks.push(t);
+    }
+  });
+  return { nums, toks: cleanToks };
 }
+
+const isNoteToken = (tok: string, val: number) =>
+  Number.isInteger(val) && val > 0 && val < 60 && !/[,.(-]/.test(tok);
+
+const isSubtotalLabel = (label: string) =>
+  /^(total\b|profit\b|\(?loss\)?\b|net\s+(profit|loss|worth|cash)\b|sub[- ]?total\b)/i.test(label.trim());
+
+const looksLikeNoteHeader = (line: string) =>
+  /\bnotes?(?:\s*no\.?)?\b/i.test(line) &&
+  line.length < 110 &&
+  (/particulars|description|line item/i.test(line) || /\b(?:as at|march|31|fy|20\d\d|rupees|rs\.?|₹|inr|lakhs?|lacs?|crores?)\b/i.test(line));
 
 type Section = 'nca' | 'ca' | 'ncl' | 'cl' | 'eq' | 'pl' | 'cf' | '';
 const SECTIONS: [RegExp, Section][] = [
@@ -99,17 +118,23 @@ export function extractFigures(lines: string[], unit?: Unit): ReadResult {
   const scale = TO_CRORE[k];
 
   let section: Section = '';
-  const rows: { label: string; nums: number[]; section: Section }[] = [];
+  let headerHasNote = false;
+  const rows: { label: string; nums: number[]; toks: string[]; section: Section }[] = [];
   lines.forEach((raw) => {
     const line = raw.replace(/\s+/g, ' ').trim();
     if (!line) return;
+    if (looksLikeNoteHeader(line)) headerHasNote = true;
     const sec = SECTIONS.find(([re]) => re.test(line));
     if (sec) section = sec[1];
-    if (/^[(\d-–—]/.test(line)) { rows.push({ label: '', nums: numbersIn(' ' + line), section }); return; }
+    if (/^[(\d-–—]/.test(line)) {
+      const parsed = extractTokens(' ' + line);
+      rows.push({ label: '', nums: parsed.nums, toks: parsed.toks, section });
+      return;
+    }
     const m = line.match(/^([^\d(₹-][^\d]*?)\s+(?=[(\d-–—])/);
     const label = (m ? m[1] : line).replace(/[:.]+$/, '').trim();
-    const nums = m ? numbersIn(' ' + line.slice(m[0].length - 1)) : [];
-    rows.push({ label, nums, section });
+    const parsed = m ? extractTokens(' ' + line.slice(m[0].length - 1)) : { nums: [], toks: [] };
+    rows.push({ label, nums: parsed.nums, toks: parsed.toks, section });
   });
   rows.forEach((r, i) => {
     if (!r.nums.length) return;
@@ -117,6 +142,35 @@ export function extractFigures(lines: string[], unit?: Unit): ReadResult {
     const after = !r.label && rows[i + 1] && !rows[i + 1].nums.length ? rows[i + 1].label : '';
     r.label = [before && !r.label.match(/^[A-Z(]/) ? before : !r.label ? before : '', r.label, after].filter(Boolean).join(' ');
   });
+  let sawThreeColNote = false;
+  rows.forEach((r) => {
+    if (r.nums.length >= 3 && isNoteToken(r.toks[0] ?? '', r.nums[0])) {
+      r.nums.shift();
+      r.toks.shift();
+      sawThreeColNote = true;
+    }
+  });
+  const subtotalWithTwoCols = rows.some((r) => isSubtotalLabel(r.label) && r.nums.length === 2);
+  const subtotalWithOneCol = rows.some((r) => isSubtotalLabel(r.label) && r.nums.length === 1);
+  const twoColNoteCandidates = rows.filter(
+    (r) =>
+      r.nums.length === 2 &&
+      !isSubtotalLabel(r.label) &&
+      isNoteToken(r.toks[0] ?? '', r.nums[0]) &&
+      (/[,.(-]/.test(r.toks[1] ?? '') || r.nums[1] === 0 || Math.abs(r.nums[1]) >= 60),
+  ).length;
+  const stripTwoColNotes =
+    sawThreeColNote ||
+    headerHasNote ||
+    (subtotalWithOneCol && !subtotalWithTwoCols && twoColNoteCandidates >= 2);
+  if (stripTwoColNotes) {
+    rows.forEach((r) => {
+      if (r.nums.length === 2 && !isSubtotalLabel(r.label) && isNoteToken(r.toks[0] ?? '', r.nums[0])) {
+        r.nums.shift();
+        r.toks.shift();
+      }
+    });
+  }
   const find = (re: RegExp, within?: Section[]): Hit | undefined => {
     const r = rows.find((x) => re.test(x.label) && x.nums.length > 0 && (!within || within.includes(x.section)));
     return r ? { cur: r.nums[0] * scale, prior: r.nums.length > 1 ? r.nums[1] * scale : undefined } : undefined;

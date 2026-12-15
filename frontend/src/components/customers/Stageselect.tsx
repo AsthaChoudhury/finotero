@@ -4,10 +4,11 @@ import { PARKED, STAGES, stg } from '../../types/pipeline';
 interface StageSelectProps {
     status: string;
     short?: boolean;
+    disabled?: boolean;
     onChange: (next: string) => void;
 }
 
-export const StageSelect: FC<StageSelectProps> = ({ status, short, onChange }) => {
+export const StageSelect: FC<StageSelectProps> = ({ status, short, disabled, onChange }) => {
     const s = stg(status);
     return (
         <span className="st">
@@ -15,6 +16,7 @@ export const StageSelect: FC<StageSelectProps> = ({ status, short, onChange }) =
             <select
                 className="q"
                 value={status}
+                disabled={disabled}
                 style={{ color: s.c, fontWeight: 500 }}
                 onChange={(e) => onChange(e.target.value)}
             >

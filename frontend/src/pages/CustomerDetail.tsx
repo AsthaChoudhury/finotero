@@ -56,6 +56,7 @@ export const CustomerDetail: FC = () => {
   const settingsQ = useSettings();
   const [newDealOpen, setNewDealOpen] = useState(false);
   const [compose, setCompose] = useState<{ kind: 'docs' | 'status' | 'nudge'; channel: 'whatsapp' | 'email' } | null>(null);
+  const [nowTs] = useState(() => Date.now());
   const commsQ = useCommunications(id);
 
   const updateCompany = useUpdateCompany();
@@ -132,6 +133,7 @@ export const CustomerDetail: FC = () => {
     });
   };
 
+  const canEditCompany = isAdmin || companyDeals.some((d) => d.assignedToId === currentUser?.id);
   const entityLabel = ENTITY_TYPE_LABELS[company.entityType];
   const totalRequirement = companyDeals.reduce((s, d) => s + (d.amountRequested || 0), 0);
   const totalSanctioned = allApps.reduce((s, a) => s + (a.sanctionedAmount || 0), 0);
@@ -139,11 +141,11 @@ export const CustomerDetail: FC = () => {
   const totalDisbursed = allApps.reduce((s, a) => s + disbursedOf(a, disbByApp), 0);
   const liveApps = allApps.filter((a) => !isSettled(a.status));
   const earliestDeal = companyDeals.reduce<ApiDeal | null>((m, d) => (!m || d.createdAt < m.createdAt ? d : m), null);
-  const inBook = earliestDeal ? Math.round((Date.now() - new Date(earliestDeal.createdAt).getTime()) / DAY) : null;
+  const inBook = earliestDeal ? Math.round((nowTs - new Date(earliestDeal.createdAt).getTime()) / DAY) : null;
 
   const kpis: [string, string, string, string?][] = [
     ['Requirement', fmtA(totalRequirement), `${companyDeals.length} deal${companyDeals.length === 1 ? '' : 's'}`],
-    ['Sanctioned', fmtA(totalSanctioned), `${liveApps.length} live of ${allApps.length} files`, '#9C8420'],
+    ['Sanctioned', fmtA(totalSanctioned), `${liveApps.length} live of ${allApps.length} files`, 'var(--decision)'],
     ['Disbursed', fmtA(totalDisbursed), totalDisbursed ? 'money has landed' : 'nothing yet', 'var(--gold)'],
     ['Documents', need.length ? `${inHand.length}/${need.length}` : '—', need.length ? `${pending.length + query.length} outstanding` : 'no checklist set up', query.length ? 'var(--red)' : undefined],
   ];
@@ -192,7 +194,7 @@ export const CustomerDetail: FC = () => {
                 onClose={() => setNewDealOpen(false)} onCreated={() => setNewDealOpen(false)}
               />
             )}
-            <button className="btn" style={{ color: '#1E8E5A' }} onClick={() => setCompose({ kind: 'status', channel: 'whatsapp' })}><IconWhatsapp />WhatsApp</button>
+            <button className="btn" style={{ color: 'var(--wa)' }} onClick={() => setCompose({ kind: 'status', channel: 'whatsapp' })}><IconWhatsapp />WhatsApp</button>
             <button className="btn" onClick={() => setCompose({ kind: 'status', channel: 'email' })}><IconMail />Email</button>
             {compose && <CustomerComposer companyId={company.id} kind={compose.kind} channel={compose.channel} onClose={() => setCompose(null)} />}
           </div>
@@ -237,14 +239,14 @@ export const CustomerDetail: FC = () => {
                         Tick or cross to set a status; click a name to open its file.
                       </div>
                       <DocChips
-                        need={needNames} records={records} onSetStatus={onSetDocStatus} listName={`${company.name} documents`}
+                        need={needNames} records={records} disabled={!canEditCompany} onSetStatus={onSetDocStatus} listName={`${company.name} documents`}
                         driveLink={companyDeals.find((d) => d.driveFolderUrl)?.driveFolderUrl ?? null}
                       />
                       {pending.length > 0 && (
                         <div className="docHint" style={{ marginTop: 11 }}>
                           <IconMail />
                           <div style={{ flex: 1 }}>{pending.length} document{pending.length > 1 ? 's' : ''} still with the customer.</div>
-                          <button className="btn gh" style={{ color: '#1E8E5A' }} onClick={() => setCompose({ kind: 'docs', channel: 'whatsapp' })}><IconWhatsapp />Chase</button>
+                          <button className="btn gh" style={{ color: 'var(--wa)' }} onClick={() => setCompose({ kind: 'docs', channel: 'whatsapp' })}><IconWhatsapp />Chase</button>
                         </div>
                       )}
                     </>
@@ -257,16 +259,16 @@ export const CustomerDetail: FC = () => {
               <div className="panel">
                 <h3 style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
                   Details
-                  <span style={{ marginLeft: 'auto', fontSize: 11, fontWeight: 400, color: 'var(--dim)' }}>click any value to edit</span>
+                  {canEditCompany && <span style={{ marginLeft: 'auto', fontSize: 11, fontWeight: 400, color: 'var(--dim)' }}>click any value to edit</span>}
                 </h3>
                 <div style={{ padding: '0 18px 16px' }}>
                   <div className="dRow"><span className="dK">Entity type</span><span className="dV">
-                    <select className="q" value={company.entityType} onChange={(e) => updateCompany.mutate({ company, changes: { entityType: e.target.value as EntityType } })}>
+                    <select className="q" disabled={!canEditCompany} value={company.entityType} onChange={(e) => updateCompany.mutate({ company, changes: { entityType: e.target.value as EntityType } })}>
                       {Object.entries(ENTITY_TYPE_LABELS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
                     </select>
                   </span></div>
-                  <div className="dRow"><span className="dK">Email</span><span className="dV"><EditableCell value={company.contactEmail} placeholder="add email — every mail action uses it" width={220} onCommit={(v) => updateCompany.mutate({ company, changes: { contactEmail: strOrNull(v) } })} /></span></div>
-                  <div className="dRow"><span className="dK">Phone</span><span className="dV"><EditableCell value={company.contactPhone} placeholder="add phone — WhatsApp uses it" width={170} onCommit={(v) => updateCompany.mutate({ company, changes: { contactPhone: strOrNull(v) } })} /></span></div>
+                  <div className="dRow"><span className="dK">Email</span><span className="dV"><EditableCell disabled={!canEditCompany} value={company.contactEmail} placeholder="add email — every mail action uses it" width={220} onCommit={(v) => updateCompany.mutate({ company, changes: { contactEmail: strOrNull(v) } })} /></span></div>
+                  <div className="dRow"><span className="dK">Phone</span><span className="dV"><EditableCell disabled={!canEditCompany} value={company.contactPhone} placeholder="add phone — WhatsApp uses it" width={170} onCommit={(v) => updateCompany.mutate({ company, changes: { contactPhone: strOrNull(v) } })} /></span></div>
                 </div>
               </div>
             </div>
@@ -301,6 +303,7 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
   const [lenderMsg, setLenderMsg] = useState<'file_to_lender' | 'lender_status' | null>(null);
   const [mandateView, setMandateView] = useState<'draft' | 'view' | null>(null);
   const [mandateSend, setMandateSend] = useState<{ kind: 'mandate' | 'mandate_forward'; letter: string } | null>(null);
+  const [nowTs] = useState(() => Date.now());
 
   const updateDeal = useUpdateDeal();
   const updateApp = useUpdateApplication();
@@ -401,6 +404,7 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
           {lenderMsg && <LenderComposer dealId={d.id} kind={lenderMsg} onClose={() => setLenderMsg(null)} />}
           <button
             className="btn gh" style={{ marginLeft: 'auto' }}
+            disabled={!canLog || !live.length}
             onClick={() => live.forEach((a) => changeStatus.mutate({ app: a, to: 'hold', reason: 'Parked all on hold' }))}
           >
             Park all on hold
@@ -452,17 +456,17 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
                             ? <PickCell value={a.productId} options={productOpts} placeholder={appProduct(a) || '—'} title="Change the product on this file" onPick={(v) => v && onPatchApp(a, { productId: v })} />
                             : appProduct(a) || '—'}
                         </td>
-                        <td onClick={(e) => e.stopPropagation()}><StageSelect status={a.status} short onChange={(v) => changeStatus.mutate({ app: a, to: v })} /></td>
+                        <td onClick={(e) => e.stopPropagation()}><StageSelect status={a.status} short disabled={!canLog} onChange={(v) => changeStatus.mutate({ app: a, to: v })} /></td>
                         <td className="mono" style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
-                          <EditableCell value={a.loggedAmount} type="num" onCommit={(v) => onPatchApp(a, { loggedAmount: numOrNull(v) })} />
+                          <EditableCell disabled={!canLog} value={a.loggedAmount} type="num" onCommit={(v) => onPatchApp(a, { loggedAmount: numOrNull(v) })} />
                         </td>
                         <td className="mono" style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
-                          <EditableCell value={a.sanctionedAmount} type="num" onCommit={(v) => onPatchApp(a, { sanctionedAmount: numOrNull(v) })} />
+                          <EditableCell disabled={!canLog} value={a.sanctionedAmount} type="num" onCommit={(v) => onPatchApp(a, { sanctionedAmount: numOrNull(v) })} />
                         </td>
                         <td className="mono" style={{ textAlign: 'right', color: d2 ? 'var(--gold)' : 'var(--dim)' }}>{fmtA(d2)}</td>
                         <td onClick={(e) => e.stopPropagation()}>
-                          <EditableCell value={a.nextAction} placeholder="add a step" muted width={130} onCommit={(v) => onPatchApp(a, { nextAction: strOrNull(v) })} />
-                          {a.nextAction && <EditableCell value={a.nextActionDate} type="date" muted onCommit={(v) => onPatchApp(a, { nextActionDate: strOrNull(v) })} />}
+                          <EditableCell disabled={!canLog} value={a.nextAction} placeholder="add a step" muted width={130} onCommit={(v) => onPatchApp(a, { nextAction: strOrNull(v) })} />
+                          {a.nextAction && <EditableCell disabled={!canLog} value={a.nextActionDate} type="date" muted onCommit={(v) => onPatchApp(a, { nextActionDate: strOrNull(v) })} />}
                         </td>
                         <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
                           <button className="rowOpen" title="Open this file" onClick={() => navigate(`/file/${a.id}`)}>Open<IconArrow /></button>
@@ -485,11 +489,11 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
                             </div>
                             <div style={{ marginBottom: 8 }}>
                               <span className="lbl">What the lender said </span>
-                              <EditableCell value={a.lenderRemarks} placeholder="add a note" muted width={300} onCommit={(v) => onPatchApp(a, { lenderRemarks: strOrNull(v) })} />
+                              <EditableCell disabled={!canLog} value={a.lenderRemarks} placeholder="add a note" muted width={300} onCommit={(v) => onPatchApp(a, { lenderRemarks: strOrNull(v) })} />
                             </div>
                             <div>
                               <div className="lbl" style={{ marginBottom: 3 }}>Tranches</div>
-                              <Tranches compact app={a} tranches={tranches.filter((t) => t.applicationId === a.id)} />
+                              <Tranches compact disabled={!canLog} app={a} tranches={tranches.filter((t) => t.applicationId === a.id)} />
                             </div>
                             {canLog && (
                               <button
@@ -522,7 +526,7 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
                 <span className="mono" style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--dim)' }}>{fmtA(a.loggedAmount)}</span>
               </div>
               <div style={{ fontSize: 11, color: 'var(--mut)', marginTop: 3, lineHeight: 1.5 }} onClick={(e) => e.stopPropagation()}>
-                <EditableCell value={a.lenderRemarks} placeholder="why did they pass?" muted width={300} onCommit={(v) => onPatchApp(a, { lenderRemarks: strOrNull(v) })} />
+                <EditableCell disabled={!canLog} value={a.lenderRemarks} placeholder="why did they pass?" muted width={300} onCommit={(v) => onPatchApp(a, { lenderRemarks: strOrNull(v) })} />
               </div>
             </div>
           ))}
@@ -539,7 +543,7 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
         {mandOpen && (
           <div style={{ padding: '0 17px 15px' }}>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 9 }}>
-              <StatusSelect status={d.mandateStatus ?? 'pending'} list={MANDATE_ST} onChange={(v) => onPatchDeal({ mandateStatus: v })} />
+              <StatusSelect disabled={!canLog} status={d.mandateStatus ?? 'pending'} list={MANDATE_ST} onChange={(v) => onPatchDeal({ mandateStatus: v })} />
               {d.mandateText ? (
                 <>
                   <button className="btn" onClick={() => setMandateView('view')}>View</button>
@@ -583,29 +587,29 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9 }}>
               <label style={{ display: 'block' }}>
                 <div className="lbl">Fee %</div>
-                <input key={`fee-${d.mandateFeePct}`} type="number" step={0.05} defaultValue={d.mandateFeePct ?? ''} onBlur={blurNum('mandateFeePct')} style={{ width: '100%', marginTop: 4 }} />
+                <input disabled={!canLog} key={`fee-${d.mandateFeePct}`} type="number" step={0.05} defaultValue={d.mandateFeePct ?? ''} onBlur={blurNum('mandateFeePct')} style={{ width: '100%', marginTop: 4 }} />
               </label>
               <label style={{ display: 'block' }}>
                 <div className="lbl">Signed on</div>
-                <input type="date" value={d.mandateDate ?? ''} onChange={(e) => onPatchDeal({ mandateDate: strOrNull(e.target.value) })} style={{ width: '100%', marginTop: 4 }} />
+                <input disabled={!canLog} type="date" value={d.mandateDate ?? ''} onChange={(e) => onPatchDeal({ mandateDate: strOrNull(e.target.value) })} style={{ width: '100%', marginTop: 4 }} />
               </label>
               <label style={{ display: 'block' }}>
                 <div className="lbl">Validity (months)</div>
-                <input key={`val-${d.mandateValidityMonths}`} type="number" defaultValue={d.mandateValidityMonths ?? ''} onBlur={blurNum('mandateValidityMonths')} style={{ width: '100%', marginTop: 4 }} />
+                <input disabled={!canLog} key={`val-${d.mandateValidityMonths}`} type="number" defaultValue={d.mandateValidityMonths ?? ''} onBlur={blurNum('mandateValidityMonths')} style={{ width: '100%', marginTop: 4 }} />
               </label>
               <label style={{ display: 'block' }}>
                 <div className="lbl">Minimum fee</div>
-                <input key={`min-${d.mandateMinFee}`} type="number" defaultValue={d.mandateMinFee ?? ''} onBlur={blurNum('mandateMinFee')} style={{ width: '100%', marginTop: 4 }} />
+                <input disabled={!canLog} key={`min-${d.mandateMinFee}`} type="number" defaultValue={d.mandateMinFee ?? ''} onBlur={blurNum('mandateMinFee')} style={{ width: '100%', marginTop: 4 }} />
               </label>
               <label style={{ display: 'block' }}>
                 <div className="lbl">Fee payable on</div>
-                <select value={d.mandateTrigger || 'disbursement'} onChange={(e) => onPatchDeal({ mandateTrigger: e.target.value })} style={{ width: '100%', marginTop: 4 }}>
+                <select disabled={!canLog} value={d.mandateTrigger || 'disbursement'} onChange={(e) => onPatchDeal({ mandateTrigger: e.target.value })} style={{ width: '100%', marginTop: 4 }}>
                   {MAND_TRIG.map((t) => <option key={t}>{t}</option>)}
                 </select>
               </label>
               <label style={{ display: 'block' }}>
                 <div className="lbl">Scope</div>
-                <select value={d.mandateExclusive || 'Non-exclusive'} onChange={(e) => onPatchDeal({ mandateExclusive: e.target.value })} style={{ width: '100%', marginTop: 4 }}>
+                <select disabled={!canLog} value={d.mandateExclusive || 'Non-exclusive'} onChange={(e) => onPatchDeal({ mandateExclusive: e.target.value })} style={{ width: '100%', marginTop: 4 }}>
                   {MAND_EXCL.map((t) => <option key={t}>{t}</option>)}
                 </select>
               </label>
@@ -613,7 +617,7 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
             {d.mandateDate && d.mandateValidityMonths && (() => {
               const exp = new Date(d.mandateDate!);
               exp.setMonth(exp.getMonth() + d.mandateValidityMonths!);
-              const dl = Math.round((exp.getTime() - Date.now()) / DAY);
+              const dl = Math.round((exp.getTime() - nowTs) / DAY);
               return (
                 <div className="mono" style={{ fontSize: 11, marginTop: 8, color: dl < 0 ? 'var(--red)' : dl <= 30 ? 'var(--gold)' : 'var(--dim)' }}>
                   {dl < 0 ? `Mandate expired ${-dl}d ago` : `Mandate valid — ${dl}d left`}
@@ -626,15 +630,16 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
 
       <div style={{ borderTop: '1px solid var(--line)', padding: '10px 17px 4px' }}>
         <h3 style={{ fontSize: 12, marginBottom: 6 }}>Details</h3>
-        <div className="dRow"><span className="dK">Requirement</span><span className="dV"><EditableCell value={d.amountRequested} type="num" placeholder="add amount" onCommit={(v) => onPatchDeal({ amountRequested: numOrNull(v) })} /></span></div>
+        <div className="dRow"><span className="dK">Requirement</span><span className="dV"><EditableCell disabled={!canLog} value={d.amountRequested} type="num" placeholder="add amount" onCommit={(v) => onPatchDeal({ amountRequested: numOrNull(v) })} /></span></div>
         <div className="dRow"><span className="dK">Product</span><span className="dV">
-          <select className="q" value={d.productId ?? ''} onChange={(e) => onPatchDeal({ productId: e.target.value || null })}>
+          <select className="q" disabled={!canLog} value={d.productId ?? ''} onChange={(e) => onPatchDeal({ productId: e.target.value || null })}>
             <option value="">—</option>
             {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </span></div>
         <div className="dRow"><span className="dK">Existing lender</span><span className="dV">
           <PickCell
+            disabled={!canLog}
             value={d.existingLenderId} options={lenderOpts} placeholder="none on file" blankLabel="None"
             title="Who the customer banks with today" onPick={(v) => onPatchDeal({ existingLenderId: v })}
           />
@@ -642,9 +647,9 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
             <button className="lnk" style={{ fontSize: 11, marginLeft: 6 }} onClick={() => navigate(`/lenders/${encodeURIComponent(existingLenderName)}`)}>open</button>
           )}
         </span></div>
-        <div className="dRow"><span className="dK">Referred by</span><span className="dV"><EditableCell value={d.referrer} placeholder="add source" width={150} onCommit={(v) => onPatchDeal({ referrer: strOrNull(v) })} /></span></div>
+        <div className="dRow"><span className="dK">Referred by</span><span className="dV"><EditableCell disabled={!canLog} value={d.referrer} placeholder="add source" width={150} onCommit={(v) => onPatchDeal({ referrer: strOrNull(v) })} /></span></div>
         <div className="dRow"><span className="dK">Update cadence</span><span className="dV">
-          <select className="q" value={d.cadence || 'off'} onChange={(e) => onPatchDeal({ cadence: e.target.value })}>
+          <select className="q" disabled={!canLog} value={d.cadence || 'off'} onChange={(e) => onPatchDeal({ cadence: e.target.value })}>
             {CADENCE.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>
           <span style={{ fontSize: 11, color: 'var(--dim)', marginLeft: 6 }}>
@@ -653,8 +658,8 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
           </span>
         </span></div>
         <div className="dRow"><span className="dK">Renewal</span><span className="dV">
-          <EditableCell value={d.renewalDate} type="date" placeholder="add date" onCommit={(v) => onPatchDeal({ renewalDate: strOrNull(v) })} />
-          <select className="q" style={{ fontSize: 12, marginLeft: 6 }} value={d.renewalStatus ?? ''} onChange={(e) => onPatchDeal({ renewalStatus: e.target.value || null })}>
+          <EditableCell disabled={!canLog} value={d.renewalDate} type="date" placeholder="add date" onCommit={(v) => onPatchDeal({ renewalDate: strOrNull(v) })} />
+          <select className="q" disabled={!canLog} style={{ fontSize: 12, marginLeft: 6 }} value={d.renewalStatus ?? ''} onChange={(e) => onPatchDeal({ renewalStatus: e.target.value || null })}>
             <option value="">—</option>
             {REN_ST.map((p) => <option key={p}>{p}</option>)}
           </select>
@@ -663,7 +668,7 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
           {d.driveFolderUrl
             ? <a href={d.driveFolderUrl} target="_blank" rel="noopener noreferrer" style={{ fontSize: 12 }}>Open folder ↗</a>
             : <span style={{ color: 'var(--dim)', fontSize: 12 }}>not linked</span>}
-          {driveStatus.data?.enabled && (
+          {driveStatus.data?.enabled && canLog && (
             <button
               className="lnk" style={{ fontSize: 12, marginLeft: 10 }} disabled={ensureDrive.isPending}
               title={d.driveFolderUrl ? 'Add folders for documents added to the checklist since' : 'Make a folder with a subfolder per document and share it with the customer'}
@@ -676,6 +681,7 @@ const DealSection: FC<DealSectionProps> = ({ deal: d, applications: list, lender
         <div style={{ margin: '12px 0' }}>
           <div className="lbl" style={{ marginBottom: 5 }}>Remarks</div>
           <textarea
+            disabled={!canLog}
             key={`rem-${d.remarks ?? ''}`} rows={3} defaultValue={d.remarks ?? ''}
             placeholder="what you need to remember about this deal" style={{ width: '100%', resize: 'vertical', fontSize: 12 }}
             onBlur={(e) => { const v = strOrNull(e.target.value); if (v !== d.remarks) onPatchDeal({ remarks: v }); }}

@@ -1,6 +1,11 @@
-import { useMemo, useState, type FC } from 'react';
+import { useMemo, useRef, useState, type FC } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { STAGES, fmtA, isSettled, stg } from '../types/pipeline';
+import {
+  fmtA,
+  isSettled,
+  stg,
+  type Stage,
+} from '../types/pipeline';
 import { CommonActions } from '../components/shared/CommonActions';
 import { useApplications, type ApiApplication } from '../lib/queries';
 import { canTransition, useChangeApplicationStatus } from '../lib/mutations';
@@ -9,76 +14,413 @@ import { errorMessage } from '../lib/api';
 
 type DealApp = ApiApplication;
 
-const fyStartISO = () => {
-  const now = new Date();
-  return new Date(now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1, 3, 1).toISOString().slice(0, 10);
+type BoardGroup = {
+  id: string;
+  name: string;
+  stages: Stage[];
+  parked?: boolean;
 };
 
-const ageOf = (a: DealApp): number => {
-  const ref = a.stageAt || a.loginDate;
-  if (!ref) return 0;
-  return Math.floor((Date.now() - new Date(ref).getTime()) / 86400000);
+const BOARD_GROUPS: BoardGroup[] = [
+  {
+    id: 'meeting',
+    name: 'Meeting',
+    stages: [stg('meeting')],
+  },
+  {
+    id: 'docs',
+    name: 'Docs',
+    stages: [stg('mandate'), stg('docs')],
+  },
+  {
+    id: 'lender',
+    name: 'Lender stage',
+    stages: [stg('login'), stg('feedback'), stg('queries')],
+  },
+  {
+    id: 'pd',
+    name: 'PD & credit',
+    stages: [stg('pd'), stg('legal')],
+  },
+  {
+    id: 'sanction',
+    name: 'Sanction & term sheet',
+    stages: [stg('sanction'), stg('ts')],
+  },
+  {
+    id: 'disbursement',
+    name: 'Disbursement',
+    stages: [stg('disbpend'), stg('disbursed')],
+  },
+  {
+    id: 'rejected',
+    name: 'Rejected',
+    parked: true,
+    stages: [stg('rejected'), stg('custrej')],
+  },
+  {
+    id: 'hold',
+    name: 'Hold',
+    parked: true,
+    stages: [stg('hold')],
+  },
+];
+
+const GROUP_C: Record<string, string> = {
+  meeting: '#6B7684',
+  docs: '#2C7E9B',
+  lender: '#0E8A80',
+  pd: '#4E9A56',
+  sanction: '#9C8420',
+  disbursement: '#C06510',
+  rejected: '#B23B3B',
+  hold: '#8A7B5C',
 };
 
-const cols = STAGES.slice(3);
+const LANE_LABELS: Record<string, string> = {
+  meeting: 'Meeting Pending',
+  mandate: 'Mandate Sign',
+  docs: 'Docs Pending',
+  login: 'Login',
+  feedback: 'Lender Feedback Awaited',
+  queries: 'Queries Revert Pending',
+  pd: 'PD Call',
+  legal: 'Legal Vet',
+  sanction: 'Sanction Awaited',
+  ts: 'TS Acceptance Pending',
+  disbpend: 'Disbursement Pending',
+  disbursed: 'Disbursed',
+  rejected: 'Rejected',
+  custrej: 'Customer Rejected',
+  hold: 'Hold',
+};
 
-const MIN_VAL_TABS: [number, string][] = [[0, 'All'], [1, '≥ 1 Cr'], [5, '≥ 5 Cr'], [25, '≥ 25 Cr']];
+const PARK_CAP = 6;
+
+const MIN_VAL_TABS: [number, string][] = [
+  [0, 'All'],
+  [1, '≥ 1 Cr'],
+  [5, '≥ 5 Cr'],
+  [25, '≥ 25 Cr'],
+];
 
 const ZOOMS = [0.5, 0.65, 0.8, 1];
+
+const fyStartISO = () => {
+  const now = new Date();
+  const year =
+    now.getMonth() >= 3
+      ? now.getFullYear()
+      : now.getFullYear() - 1;
+
+  return `${year}-04-01`;
+};
+
+const amountOf = (app: DealApp) =>
+  Number(app.sanctionedAmount || app.loggedAmount) || 0;
+
+const ageOf = (app: DealApp): number => {
+  const ref = app.stageAt || app.loginDate;
+  if (!ref) return 0;
+
+  const timestamp = new Date(ref).getTime();
+  if (!Number.isFinite(timestamp)) return 0;
+
+  return Math.max(
+    0,
+    Math.floor((Date.now() - timestamp) / 86400000)
+  );
+};
+
+const groupByCustomer = (list: DealApp[]): DealApp[][] => {
+  const map = new Map<string, DealApp[]>();
+  list.forEach((app) => {
+    const key = app.companyId;
+    const bucket = map.get(key);
+    if (bucket) bucket.push(app);
+    else map.set(key, [app]);
+  });
+  return [...map.values()];
+};
 
 export const Deals: FC = () => {
   const navigate = useNavigate();
   const appsQ = useApplications();
   const changeStatus = useChangeApplicationStatus();
-  const [zoom, setZoomState] = useState(() => {
-    try { const v = Number(localStorage.getItem('finotero.dealZoom')); return ZOOMS.includes(v) ? v : 1; } catch { return 1; }
-  });
-  const setZoom = (z: number) => {
-    setZoomState(z);
-    try { localStorage.setItem('finotero.dealZoom', String(z)); } catch { }
-  };
-  const stepZoom = (dir: 1 | -1) => setZoom(ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(zoom) + dir))]);
+  const boardRef = useRef<HTMLDivElement>(null);
+
   const [minVal, setMinVal] = useState(0);
   const [dragId, setDragId] = useState<string | null>(null);
+  const [overStage, setOverStage] = useState<string | null>(null);
+  const [overGroup, setOverGroup] = useState<string | null>(null);
+  const [expandedStacks, setExpandedStacks] = useState<Record<string, boolean>>({});
+  const [expandedParked, setExpandedParked] = useState<Record<string, boolean>>({});
 
-  const val = (a: DealApp) => Number(a.sanctionedAmount || a.loggedAmount) || 0;
-
-  const columns = useMemo(() => cols.map((s) => {
-    const apps = appsQ.data ?? [];
-    let list = apps.filter((a) => a.status === s.id && val(a) >= minVal);
-    if (s.id === 'disbursed') {
-      const fy = fyStartISO();
-      list = list.filter((a) => (a.stageAt ?? a.outcomeDate ?? '').slice(0, 10) >= fy);
+  const [zoom, setZoomState] = useState(() => {
+    try {
+      const saved = Number(localStorage.getItem('finotero.dealZoom'));
+      return Number.isFinite(saved) && saved >= 0.3 && saved <= 1
+        ? Math.round(saved * 100) / 100
+        : 1;
+    } catch {
+      return 1;
     }
-    list = list.sort((a, b) => val(b) - val(a));
-    const tot = list.reduce((sum, a) => sum + val(a), 0);
-    return { stage: s, list, tot };
-  }), [appsQ.data, minVal]);
+  });
 
-  const handleDrop = (stageId: string) => {
-    const a = appsQ.data?.find((x) => x.id === dragId);
+  const setZoom = (value: number) => {
+    const clamped = Math.max(0.3, Math.min(1, Math.round(value * 100) / 100));
+    setZoomState(clamped);
+
+    try {
+      localStorage.setItem('finotero.dealZoom', String(clamped));
+    } catch {
+      // Ignore unavailable localStorage.
+    }
+  };
+
+  const stepZoom = (direction: 1 | -1) => {
+    const next =
+      direction > 0
+        ? ZOOMS.find((z) => z > zoom + 0.001)
+        : [...ZOOMS].reverse().find((z) => z < zoom - 0.001);
+
+    setZoom(next ?? zoom);
+  };
+
+  const fitZoom = () => {
+    const measureAndSet = (currentZoom: number): number | null => {
+      const board = boardRef.current;
+      if (!board) return null;
+      const cols = board.querySelectorAll('.dcol');
+      if (!cols.length) return null;
+
+      const first = cols[0].getBoundingClientRect();
+      const last = cols[cols.length - 1].getBoundingClientRect();
+      const room = board.getBoundingClientRect().right - first.left - 6;
+      const used = last.right - first.left;
+
+      if (room <= 0 || used <= 0) return null;
+      if (used <= room && currentZoom < 1 && used > room * 0.97) return null;
+
+      const next = Math.max(
+        0.3,
+        Math.min(1, Math.floor((currentZoom * room / used) * 100) / 100)
+      );
+      setZoom(next);
+      return next;
+    };
+
+    const nextZoom = measureAndSet(zoom);
+    if (nextZoom != null) {
+      requestAnimationFrame(() => {
+        measureAndSet(nextZoom);
+      });
+    }
+  };
+
+  const applications = useMemo(() => appsQ.data ?? [], [appsQ.data]);
+
+  // Preserve the existing amount filter and financial-year filter.
+  const filteredApplications = useMemo(() => {
+    const fy = fyStartISO();
+
+    return applications.filter((app) => {
+      if (amountOf(app) < minVal) return false;
+
+      if (app.status === 'disbursed') {
+        const date = (
+          app.outcomeDate ??
+          app.stageAt ??
+          ''
+        ).slice(0, 10);
+
+        if (!date || date < fy) return false;
+      }
+
+      return true;
+    });
+  }, [applications, minVal]);
+
+  const groups = useMemo(() => {
+    return BOARD_GROUPS.map((group) => {
+      const groupApplications = filteredApplications.filter((app) =>
+        group.stages.some((stage) => stage.id === app.status)
+      );
+
+      const lanes = group.stages.map((stage) => {
+        const list = groupApplications
+          .filter((app) => app.status === stage.id)
+          .sort((a, b) => amountOf(b) - amountOf(a));
+
+        return {
+          id: stage.id,
+          label: LANE_LABELS[stage.id] || stage.name,
+          stage,
+          list,
+          total: list.reduce(
+            (sum, app) => sum + amountOf(app),
+            0
+          ),
+        };
+      });
+
+      return {
+        ...group,
+        label: group.name,
+        color: GROUP_C[group.id] || 'var(--line2)',
+        lanes,
+        count: groupApplications.length,
+        total: lanes.reduce((sum, lane) => sum + lane.total, 0),
+      };
+    });
+  }, [filteredApplications]);
+
+  const liveGroups = useMemo(
+    () => groups.filter((group) => !group.parked),
+    [groups]
+  );
+
+  const parkedGroups = useMemo(
+    () => groups.filter((group) => group.parked),
+    [groups]
+  );
+
+  const jumpToGroup = (groupId: string) => {
+    document.getElementById(`dg_${groupId}`)?.scrollIntoView({
+      behavior: 'smooth',
+      inline: 'start',
+      block: 'nearest',
+    });
+  };
+
+  const clearDrag = () => {
     setDragId(null);
-    if (!a || a.status === stageId) return;
-    if (!canTransition(a.status, stageId, a.holdFromStatus)) {
-      showToast(`Can't move ${a.companyName} from ${stg(a.status).short} straight to ${stg(stageId).short}`, 4000);
+    setOverStage(null);
+    setOverGroup(null);
+  };
+
+  // Status changes continue to use the original validation and mutation.
+  const handleDropStage = (
+    droppedId: string | null,
+    targetStage: string
+  ) => {
+    const app = applications.find(
+      (item) => item.id === droppedId
+    );
+
+    clearDrag();
+
+    if (!app || app.status === targetStage) return;
+
+    if (!canTransition(app.status, targetStage, app.holdFromStatus)) {
+      showToast(
+        `Can't move ${app.companyName} from ${stg(app.status).short
+        } straight to ${stg(targetStage).short}`,
+        4000
+      );
       return;
     }
-    changeStatus.mutate({ app: a, to: stageId });
+
+    changeStatus.mutate({
+      app,
+      to: targetStage,
+    });
+  };
+
+  const handleDropGroup = (
+    droppedId: string | null,
+    group: BoardGroup
+  ) => {
+    const app = applications.find(
+      (item) => item.id === droppedId
+    );
+
+    clearDrag();
+
+    if (!app) return;
+
+    if (group.stages.length === 1) {
+      handleDropStage(app.id, group.stages[0].id);
+      return;
+    }
+
+    // Do not change sub-stages implicitly when dropped on the card's own group header.
+    if (group.stages.some((stage) => stage.id === app.status)) {
+      return;
+    }
+
+    const validTargets = group.stages.filter((stage) =>
+      canTransition(app.status, stage.id, app.holdFromStatus)
+    );
+
+    if (!validTargets.length) {
+      showToast(
+        `Can't move ${app.companyName} from ${stg(app.status).short} straight to ${group.name}`,
+        4000
+      );
+      return;
+    }
+
+    changeStatus.mutate({
+      app,
+      to: validTargets[0].id,
+    });
+  };
+
+  const toggleStack = (stackKey: string) => {
+    setExpandedStacks((prev) => ({
+      ...prev,
+      [stackKey]: !prev[stackKey],
+    }));
+  };
+
+  const toggleParkedMore = (laneId: string) => {
+    setExpandedParked((prev) => ({
+      ...prev,
+      [laneId]: !prev[laneId],
+    }));
+  };
+
+  const startCardDrag = (
+    event: React.DragEvent<HTMLElement>,
+    appId: string
+  ) => {
+    event.stopPropagation();
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', appId);
+    setDragId(appId);
   };
 
   return (
-    <>
+    <div className="dealsPage">
       <div className="top">
         <div>
           <h1>Deals</h1>
-          <div className="subT">Every file with a lender, by stage</div>
+          <div className="subT">
+            Every file with a lender, by stage
+          </div>
         </div>
-        <div style={{ display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap' }}>
+
+        <div
+          style={{
+            display: 'flex',
+            gap: 9,
+            alignItems: 'center',
+            flexWrap: 'wrap',
+          }}
+        >
           <div className="tabs">
-            {MIN_VAL_TABS.map(([v, label]) => (
-              <button key={v} className={`tab${minVal === v ? ' on' : ''}`} onClick={() => setMinVal(v)}>{label}</button>
+            {MIN_VAL_TABS.map(([value, label]) => (
+              <button
+                key={value}
+                className={`tab${minVal === value ? ' on' : ''}`}
+                onClick={() => setMinVal(value)}
+              >
+                {label}
+              </button>
             ))}
           </div>
+
           <CommonActions />
         </div>
       </div>
@@ -87,69 +429,542 @@ export const Deals: FC = () => {
         {appsQ.isError ? (
           <div className="empty" style={{ color: 'var(--red)' }}>
             Couldn't load deals: {errorMessage(appsQ.error)}{' '}
-            <button className="btn gh" style={{ fontSize: 11 }} onClick={() => appsQ.refetch()}>Retry</button>
+            <button
+              className="btn gh"
+              style={{ fontSize: 11 }}
+              onClick={() => appsQ.refetch()}
+            >
+              Retry
+            </button>
           </div>
         ) : appsQ.isPending ? (
           <div className="empty">Loading deals…</div>
-        ) : <>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 9 }}>
-          <span style={{ fontSize: 11, color: 'var(--dim)' }}>Drag any card to another column to move its stage</span>
-          <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4 }}>
-            <button className="btn gh" style={{ fontSize: 12, padding: '2px 9px' }} aria-label="Zoom out" disabled={zoom <= ZOOMS[0]} onClick={() => stepZoom(-1)}>−</button>
-            <button className="btn gh mono" style={{ fontSize: 11, padding: '2px 7px', minWidth: 46 }} title="Back to 100%" onClick={() => setZoom(1)}>{Math.round(zoom * 100)}%</button>
-            <button className="btn gh" style={{ fontSize: 12, padding: '2px 9px' }} aria-label="Zoom in" disabled={zoom >= 1} onClick={() => stepZoom(1)}>+</button>
-          </span>
-        </div>
-        <div style={{ display: 'flex', gap: 12, overflowX: 'auto', paddingBottom: 12, zoom }}>
-          {columns.map(({ stage: s, list, tot }) => (
-            <div
-              key={s.id} className="dcol"
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={() => handleDrop(s.id)}
-            >
-              <div className="dcolH">
-                <i style={{ width: 7, height: 7, borderRadius: '50%', background: s.c }} />
-                <span style={{ fontSize: 12, fontWeight: 600 }}>{s.short}</span>
-                <span className="mono" style={{ fontSize: 11, color: 'var(--dim)', marginLeft: 'auto' }}>
-                  {tot ? fmtA(tot) : list.length}
-                </span>
-              </div>
-              <div className="dcolB">
-                {list.map((a) => {
-                  const hi = val(a) >= 1;
-                  const age = ageOf(a);
-                  return (
-                    <div
-                      key={a.id} className={`deal${hi ? ' hi' : ''}`} draggable
-                      onClick={() => navigate(`/file/${a.id}`)}
-                      onDragStart={() => setDragId(a.id)}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, alignItems: 'baseline' }}>
-                        <button className="heroLink" title={a.companyName} style={{ fontSize: 12, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {a.companyName}
-                        </button>
-                        <span className="mono" style={{ fontSize: 12, fontWeight: 500, color: hi ? 'var(--gold)' : s.c }}>{fmtA(val(a))}</span>
-                      </div>
-                      <div style={{ marginTop: 4 }}>
-                        <button className="heroLink" style={{ fontSize: 12, color: 'var(--mut)', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'block' }}>
-                          {a.lenderName || 'Unassigned'}
-                        </button>
-                      </div>
-                      <div style={{ fontSize: 11, color: 'var(--dim)', marginTop: 2 }}>
-                        {a.productName || '—'}
-                        {!isSettled(a.status) && age > 7 && <> · <span style={{ color: 'var(--red)' }}>{age}d</span></>}
-                      </div>
-                    </div>
-                  );
-                })}
-                {!list.length && <div style={{ fontSize: 11, color: '#C9CFD8', textAlign: 'center', padding: '12px 4px' }}>—</div>}
-              </div>
+        ) : (
+          <>
+            {/* Prototype-style grouped stage summary */}
+            <div className="dFlow" style={{ marginBottom: 14 }}>
+              {liveGroups.map((group, index) => (
+                <div
+                  key={group.id}
+                  style={{ display: 'contents' }}
+                >
+                  <button
+                    type="button"
+                    className={`dFlowI${group.count === 0 ? ' muted' : ''}`}
+                    data-group={group.id}
+                    title={`Jump to ${group.label}`}
+                    onClick={() => jumpToGroup(group.id)}
+                  >
+                    <span className="dFlowN">
+                      <i style={{ background: group.color }} />
+                      {group.label}
+                    </span>
+                    <span className="mono dFlowV">
+                      {group.count}
+                    </span>
+                  </button>
+                  {index < liveGroups.length - 1 && (
+                    <span className="dFlowA" aria-hidden="true">›</span>
+                  )}
+                </div>
+              ))}
+
+              <span style={{ flex: 1 }} />
+
+              {parkedGroups.map((group) => (
+                <button
+                  key={group.id}
+                  type="button"
+                  className="dFlowI muted"
+                  data-group={group.id}
+                  title={`Jump to ${group.label}`}
+                  onClick={() => jumpToGroup(group.id)}
+                >
+                  <span className="dFlowN">
+                    <i style={{ background: group.color }} />
+                    {group.label}
+                  </span>
+                  <span className="mono dFlowV">
+                    {group.count}
+                  </span>
+                </button>
+              ))}
             </div>
-          ))}
-        </div>
-        </>}
+
+            {/* Board instructions and zoom */}
+            <div className="dealsToolbar">
+              <span className="dealsHint">
+                Drag a card onto a column, or onto a status inside a grouped column, to move it.
+              </span>
+
+              <span
+                role="group"
+                aria-label="Zoom"
+              >
+                <button
+                  type="button"
+                  className="btn gh"
+                  title="Zoom out"
+                  aria-label="Zoom out"
+                  disabled={zoom <= ZOOMS[0] + 0.001}
+                  onClick={() => stepZoom(-1)}
+                >
+                  −
+                </button>
+
+                <span className="mono dealZoomPct">
+                  {Math.round(zoom * 100)}%
+                </span>
+
+                <button
+                  type="button"
+                  className="btn gh"
+                  title="Zoom in"
+                  aria-label="Zoom in"
+                  disabled={zoom >= 1 - 0.001}
+                  onClick={() => stepZoom(1)}
+                >
+                  +
+                </button>
+
+                <button
+                  type="button"
+                  className="btn gh"
+                  title="Fit every column on screen"
+                  aria-label="Fit every column on screen"
+                  onClick={fitZoom}
+                >
+                  Fit all
+                </button>
+
+                {zoom < 0.999 && (
+                  <button
+                    type="button"
+                    className="btn gh"
+                    title="Back to full size"
+                    aria-label="Back to full size"
+                    onClick={() => setZoom(1)}
+                  >
+                    100%
+                  </button>
+                )}
+              </span>
+            </div>
+
+            {/* Grouped Kanban board */}
+            <div
+              id="dealBoard"
+              ref={boardRef}
+              className="dBoard"
+              style={{ zoom }}
+              onDragEnd={clearDrag}
+            >
+              {groups.map((group) => (
+                <div
+                  key={group.id}
+                  id={`dg_${group.id}`}
+                  className={`dcol dgrp${group.parked ? ' parked' : ''}${overGroup === group.id ? ' over' : ''}`}
+                  onDragOver={(event) => {
+                    event.preventDefault();
+                    if (overStage !== null) setOverStage(null);
+                    if (overGroup !== group.id) setOverGroup(group.id);
+                  }}
+                  onDragLeave={(event) => {
+                    if (
+                      !event.currentTarget.contains(
+                        event.relatedTarget as Node | null
+                      )
+                    ) {
+                      setOverGroup(null);
+                    }
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    const droppedId = event.dataTransfer.getData('text/plain');
+                    handleDropGroup(droppedId || dragId, group);
+                  }}
+                >
+                  <div
+                    className="dcolH"
+                    style={{
+                      borderTopColor: group.color,
+                    }}
+                  >
+                    <span className="dgName">
+                      {group.label}
+                    </span>
+
+                    <span className="dgTot mono">
+                      {group.count}
+                    </span>
+                  </div>
+
+                  {group.lanes.map((lane) => {
+                    const isMulti = group.lanes.length > 1;
+                    const showAll = !!expandedParked[lane.id];
+                    const extra =
+                      group.parked && !showAll && lane.list.length > PARK_CAP
+                        ? lane.list.length - PARK_CAP
+                        : 0;
+                    const parkedList = extra
+                      ? lane.list.slice(0, PARK_CAP)
+                      : lane.list;
+                    const activeCustomerGroups = group.parked
+                      ? []
+                      : groupByCustomer(lane.list);
+
+                    return (
+                      <div
+                        key={lane.id}
+                        className={`dsub${isMulti ? '' : ' solo'}${overStage === lane.id ? ' over' : ''}`}
+                        onDragOver={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          if (overGroup !== null) setOverGroup(null);
+                          if (overStage !== lane.id) setOverStage(lane.id);
+                        }}
+                        onDragLeave={(event) => {
+                          if (
+                            !event.currentTarget.contains(
+                              event.relatedTarget as Node | null
+                            )
+                          ) {
+                            setOverStage(null);
+                          }
+                        }}
+                        onDrop={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          const droppedId =
+                            event.dataTransfer.getData('text/plain');
+                          handleDropStage(droppedId || dragId, lane.id);
+                        }}
+                      >
+                        {isMulti && (
+                          <div className="dsubH">
+                            <i style={{ background: lane.stage.c }} />
+                            <span>{lane.label}</span>
+                            <b className="mono">{lane.list.length}</b>
+                          </div>
+                        )}
+
+                        <div className="dcolB">
+                          {group.parked ? (
+                            <>
+                              {parkedList.map((app) => {
+                                const amount = amountOf(app);
+                                const isDragging = dragId === app.id;
+                                return (
+                                  <div
+                                    key={app.id}
+                                    className={`deal dmini${isDragging ? ' dragging' : ''}`}
+                                    draggable
+                                    role="button"
+                                    tabIndex={0}
+                                    onDragStart={(event) => startCardDrag(event, app.id)}
+                                    onClick={() => navigate(`/file/${app.id}`)}
+                                    onKeyDown={(event) => {
+                                      if (event.target !== event.currentTarget) return;
+                                      if (
+                                        event.key === 'Enter' ||
+                                        event.key === ' '
+                                      ) {
+                                        event.preventDefault();
+                                        navigate(`/file/${app.id}`);
+                                      }
+                                    }}
+                                    title={`${app.companyName} · ${app.lenderName || 'Unassigned'}`}
+                                  >
+                                    <span
+                                      role="link"
+                                      tabIndex={0}
+                                      className="heroLink"
+                                      title={app.companyName}
+                                      onClick={(event) => {
+                                        event.stopPropagation();
+                                        navigate(`/customers/${app.companyId}`);
+                                      }}
+                                      onKeyDown={(event) => {
+                                        if (
+                                          event.key === 'Enter' ||
+                                          event.key === ' '
+                                        ) {
+                                          event.preventDefault();
+                                          event.stopPropagation();
+                                          navigate(`/customers/${app.companyId}`);
+                                        }
+                                      }}
+                                    >
+                                      {app.companyName}
+                                    </span>
+
+                                    {amount > 0 && (
+                                      <span className="dminiV mono">
+                                        ₹{fmtA(amount)} Cr
+                                      </span>
+                                    )}
+
+                                    <span
+                                      className={`dminiL${!app.lenderName ? ' fxUnassigned' : ''}`}
+                                    >
+                                      {app.lenderName || 'Unassigned'}
+                                    </span>
+                                  </div>
+                                );
+                              })}
+
+                              {extra > 0 && (
+                                <button
+                                  type="button"
+                                  className="dMore"
+                                  onClick={() => toggleParkedMore(lane.id)}
+                                >
+                                  Show {extra} more
+                                </button>
+                              )}
+
+                              {showAll && lane.list.length > PARK_CAP && (
+                                <button
+                                  type="button"
+                                  className="dMore"
+                                  onClick={() => toggleParkedMore(lane.id)}
+                                >
+                                  Show fewer
+                                </button>
+                              )}
+                            </>
+                          ) : (
+                            activeCustomerGroups.map((custApps) => {
+                              if (custApps.length === 1) {
+                                const app = custApps[0];
+                                const amount = amountOf(app);
+                                const highValue = amount >= 1;
+                                const isDragging = dragId === app.id;
+
+                                return (
+                                  <div
+                                    key={app.id}
+                                    className={`deal dU${highValue ? ' hi' : ''}${isDragging ? ' dragging' : ''}`}
+                                    draggable
+                                    role="button"
+                                    tabIndex={0}
+                                    onDragStart={(event) => startCardDrag(event, app.id)}
+                                    onClick={() => navigate(`/file/${app.id}`)}
+                                    onKeyDown={(event) => {
+                                      if (event.target !== event.currentTarget) return;
+                                      if (
+                                        event.key === 'Enter' ||
+                                        event.key === ' '
+                                      ) {
+                                        event.preventDefault();
+                                        navigate(`/file/${app.id}`);
+                                      }
+                                    }}
+                                    title={`${app.companyName} · ${app.lenderName || 'Unassigned'}`}
+                                  >
+                                    <div className="dTop">
+                                      <span
+                                        role="link"
+                                        tabIndex={0}
+                                        className="heroLink dName"
+                                        title={app.companyName}
+                                        onClick={(event) => {
+                                          event.stopPropagation();
+                                          navigate(`/customers/${app.companyId}`);
+                                        }}
+                                        onKeyDown={(event) => {
+                                          if (
+                                            event.key === 'Enter' ||
+                                            event.key === ' '
+                                          ) {
+                                            event.preventDefault();
+                                            event.stopPropagation();
+                                            navigate(`/customers/${app.companyId}`);
+                                          }
+                                        }}
+                                      >
+                                        {app.companyName}
+                                      </span>
+
+                                      {amount > 0 && (
+                                        <span className="dAmt mono">
+                                          ₹{fmtA(amount)} Cr
+                                        </span>
+                                      )}
+                                    </div>
+
+                                    <span
+                                      role={app.lenderName ? 'link' : undefined}
+                                      tabIndex={app.lenderName ? 0 : undefined}
+                                      className={`heroLink dLender${!app.lenderName ? ' fxUnassigned' : ''}`}
+                                      onClick={(event) => {
+                                        if (!app.lenderName) return;
+                                        event.stopPropagation();
+                                        navigate(`/lenders/${encodeURIComponent(app.lenderName)}`);
+                                      }}
+                                      onKeyDown={(event) => {
+                                        if (!app.lenderName) return;
+                                        if (
+                                          event.key === 'Enter' ||
+                                          event.key === ' '
+                                        ) {
+                                          event.preventDefault();
+                                          event.stopPropagation();
+                                          navigate(`/lenders/${encodeURIComponent(app.lenderName)}`);
+                                        }
+                                      }}
+                                    >
+                                      {app.lenderName || 'Unassigned'}
+                                    </span>
+
+                                    {app.productName && (
+                                      <div className="dMeta">
+                                        <span>{app.productName}</span>
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              }
+
+                              const firstApp = custApps[0];
+                              const stackKey = `${lane.id}|${firstApp.companyId}`;
+                              const isOpen = !!expandedStacks[stackKey];
+                              const tot = custApps.reduce(
+                                (sum, a) => sum + amountOf(a),
+                                0
+                              );
+                              const prods = [
+                                ...new Set(
+                                  custApps
+                                    .map((a) => a.productName)
+                                    .filter((p): p is string => Boolean(p))
+                                ),
+                              ];
+
+                              return (
+                                <div
+                                  key={stackKey}
+                                  className={`deal dstack dU${tot >= 1 ? ' hi' : ''}${isOpen ? ' open' : ''}`}
+                                  role="button"
+                                  tabIndex={0}
+                                  aria-expanded={isOpen}
+                                  title={`${custApps.length} lenders — tap to ${isOpen ? 'fold' : 'see and move each one'}`}
+                                  onClick={() => toggleStack(stackKey)}
+                                  onKeyDown={(event) => {
+                                    if (event.target !== event.currentTarget) return;
+                                    if (
+                                      event.key === 'Enter' ||
+                                      event.key === ' '
+                                    ) {
+                                      event.preventDefault();
+                                      toggleStack(stackKey);
+                                    }
+                                  }}
+                                >
+                                  <div className="dTop">
+                                    <button
+                                      type="button"
+                                      className="heroLink dName"
+                                      title={firstApp.companyName}
+                                      onClick={(event) => {
+                                        event.stopPropagation();
+                                        navigate(`/customers/${firstApp.companyId}`);
+                                      }}
+                                    >
+                                      {firstApp.companyName}
+                                    </button>
+
+                                    {tot > 0 && (
+                                      <span className="dAmt mono">
+                                        ₹{fmtA(tot)} Cr
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  <div className="dLender dLnames">
+                                    {custApps
+                                      .map((a) => a.lenderName || 'Unassigned')
+                                      .join(', ')}
+                                  </div>
+
+                                  {prods.length > 0 && (
+                                    <div className="dMeta">
+                                      {prods.slice(0, 2).map((p) => (
+                                        <span key={p}>{p}</span>
+                                      ))}
+                                    </div>
+                                  )}
+
+                                  {isOpen && (
+                                    <div className="dRows">
+                                      {custApps.map((app) => {
+                                        const v = amountOf(app);
+                                        const age = ageOf(app);
+                                        const isDragging = dragId === app.id;
+                                        return (
+                                          <div
+                                            key={app.id}
+                                            className={`dStackRow${isDragging ? ' dragging' : ''}`}
+                                            draggable
+                                            role="button"
+                                            tabIndex={0}
+                                            onDragStart={(event) => startCardDrag(event, app.id)}
+                                            onClick={(event) => {
+                                              event.stopPropagation();
+                                              navigate(`/file/${app.id}`);
+                                            }}
+                                            onKeyDown={(event) => {
+                                              if (
+                                                event.key === 'Enter' ||
+                                                event.key === ' '
+                                              ) {
+                                                event.preventDefault();
+                                                event.stopPropagation();
+                                                navigate(`/file/${app.id}`);
+                                              }
+                                            }}
+                                          >
+                                            <span
+                                              className={`dRowL${!app.lenderName ? ' fxUnassigned' : ''}`}
+                                            >
+                                              {app.lenderName || 'Unassigned'}
+                                            </span>
+
+                                            {!isSettled(app.status) && age > 7 && (
+                                              <span className="dAge">{age}d</span>
+                                            )}
+
+                                            {v > 0 && (
+                                              <span className="mono dRowV">
+                                                ₹{fmtA(v)} Cr
+                                              </span>
+                                            )}
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })
+                          )}
+
+                          {!lane.list.length && (
+                            <div className="dEmpty">
+                              {isMulti ? 'Drop here' : '—'}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          </>
+        )}
       </div>
-    </>
+    </div>
   );
 };
 

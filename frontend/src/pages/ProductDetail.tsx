@@ -87,7 +87,7 @@ export const ProductDetail: FC = () => {
   const kpis: StatStripItem[] = [
     { label: 'Files', value: o.n, sub: `${o.live} live` },
     { label: 'Logged', value: fmtA(o.logged), sub: `${o.custCount} customers` },
-    { label: 'Sanctioned', value: fmtA(o.sanc), sub: `${o.won} won · ${o.lost} lost`, color: '#9C8420' },
+    { label: 'Sanctioned', value: fmtA(o.sanc), sub: `${o.won} won · ${o.lost} lost`, color: 'var(--decision)' },
     { label: 'Disbursed', value: fmtA(o.disb), sub: 'money released', color: 'var(--gold)' },
     { label: 'Win rate', value: o.rate == null ? '—' : `${o.rate}%`, sub: o.avg != null ? `${o.avg}d average TAT` : '', color: o.rate != null && o.rate < 40 ? 'var(--red)' : undefined },
   ];

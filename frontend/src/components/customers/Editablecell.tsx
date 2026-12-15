@@ -7,11 +7,12 @@ interface EditableCellProps {
     placeholder?: string;
     muted?: boolean;
     width?: number;
+    disabled?: boolean;
     onCommit: (next: string) => void;
 }
 
 export const EditableCell: FC<EditableCellProps> = ({
-    value, type = 'text', placeholder = '—', muted, width, onCommit,
+    value, type = 'text', placeholder = '—', muted, width, disabled, onCommit,
 }) => {
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState(String(value ?? ''));
@@ -24,7 +25,7 @@ export const EditableCell: FC<EditableCellProps> = ({
 
     const empty = !has && placeholder === '';
 
-    if (editing) {
+    if (editing && !disabled) {
         return (
             <input
                 autoFocus
@@ -45,9 +46,20 @@ export const EditableCell: FC<EditableCellProps> = ({
     return (
         <span
             className={`cell${type === 'num' ? ' mono' : ''}${empty ? ' emptycell' : ''}`}
-            tabIndex={0}
-            onClick={() => setEditing(true)}
-            style={{ color: !has ? 'var(--dim)' : muted ? 'var(--mut)' : 'inherit' }}
+            tabIndex={disabled ? undefined : 0}
+            onClick={() => {
+                if (disabled) return;
+                setDraft(String(value ?? ''));
+                setEditing(true);
+            }}
+            onKeyDown={(e) => {
+                if (!disabled && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault();
+                    setDraft(String(value ?? ''));
+                    setEditing(true);
+                }
+            }}
+            style={{ color: !has ? 'var(--dim)' : muted ? 'var(--mut)' : 'inherit', cursor: disabled ? 'default' : undefined }}
         >
             {display}
         </span>
