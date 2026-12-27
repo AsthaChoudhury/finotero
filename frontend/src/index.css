@@ -10739,3 +10739,34 @@ html[data-theme="ink-dark"] .dgOpen {
   .recTools { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
   .recTools .btn { flex: none; white-space: nowrap; min-height: 30px; padding: 4px 10px; }
 }
+
+/* Customer page, Lenders tab: at-a-glance tiles and one row per lender file */
+.lendGlance { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; padding: 0 17px 16px; }
+.lendGlance > div { border: 1px solid var(--line); border-radius: 10px; padding: 11px 13px; background: var(--raise); }
+.lendGlance span { display: block; font-size: 12px; font-weight: 600; color: var(--mut); }
+.lendGlance b { display: block; margin-top: 3px; font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.lendGlance em { display: block; margin-top: 2px; font-size: 12px; font-style: normal; line-height: 1.35; color: var(--dim); }
+
+.lendSub { margin-left: 10px; font-size: 12px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--dim); }
+.lendMut { font-size: 12px; color: var(--mut); }
+.lendList { display: flex; flex-direction: column; gap: 10px; padding: 0 17px 16px; }
+.lendList.inner { padding: 10px 0 0; }
+.lendList summary { cursor: pointer; font-size: 13px; color: var(--dim); }
+.lendRow { border: 1px solid var(--line); border-left: 4px solid var(--sc); border-radius: 10px; padding: 12px 14px 10px; }
+.lendRow.off { border-left-color: var(--faint); }
+.lendRow.off .lendHead b, .lendRow.off .lendBody { opacity: .72; }
+.lendHead { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.lendHead b, .lendHead b .cell { font-size: 15px !important; font-weight: 600; color: var(--text) !important; }
+.lendLast { margin-left: auto; font-size: 12px; color: var(--dim); }
+.lendBody { display: grid; gap: 4px; margin-top: 8px; }
+.lendBody > div { display: grid; grid-template-columns: 118px minmax(0, 1fr); gap: 10px; font-size: 13px; line-height: 1.45; }
+.lendBody > div > span { padding-top: 1px; font-size: 12px; color: var(--dim); }
+.lendBody p { margin: 0; overflow-wrap: anywhere; }
+.lendAmts { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.lendMore { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; padding: 11px 12px; border-radius: 8px; background: var(--raise); font-size: 12px; }
+.lendFoot { display: flex; flex-wrap: wrap; gap: 6px 10px; justify-content: flex-end; margin-top: 8px; }
+
+@media (max-width: 820px) {
+  .lendBody > div { grid-template-columns: 1fr; gap: 0; }
+  .lendLast { margin-left: 0; width: 100%; }
+}

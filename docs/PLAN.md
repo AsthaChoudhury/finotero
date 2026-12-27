@@ -41,8 +41,8 @@ Design tabs, in order: Overview, Debt schedule, Lenders, Charts, Emails, Documen
 | Tab bar with counts | Done (5 tabs) | `11` 217-262, `v52` 263-278 | No |
 | Header: identity, numbers, one toolbar | Done, for what exists | live: `05` 4475-4515, `11` 230-242, `04` 3060-3083, `13` 449-450 | No |
 | Where it stands, next steps | Partial | `08` 33-84 | Partly: Claude's priorities wait for step 19 |
-| Lenders as rows, parked ones last | Partial | `13` 376-419 | No, except email lines |
-| Lenders at a glance | Missing | `v52` 249-262 | No |
+| Lenders as rows, parked ones last | Done, for what exists | live: `13` 393-433 | No, except email lines |
+| Lenders at a glance | Done, for what exists | live: `v52` 250-262 | No |
 | Documents | Done | `05` 825-856, 1663-1702 | No |
 | Activity / history | Partial | `04` 3059-3205 | No |
 | Details, mandate | Done | `04` 3167-3205, `13` 433-440 | No |
@@ -114,7 +114,7 @@ Each step is one small PR with lint, tests and build passing. Steps 1-6 are non-
 1. **Done (27 Dec 2026, browser check passed).** Review the customer page work; fix regressions; delete the patch file.
 2. **Done (27 Dec 2026).** Customer page tab bar: Overview, Lenders, Documents, Activity, Details. `DealPanel` is split: actions in Overview, mandate and fields in Details (`DealDetailsPanel`).
 3. **Done (27 Dec 2026, browser check passed).** Customer header: identity, deal line, one toolbar. With several deals, a toolbar action asks which deal and each card keeps its assignee. Left out until built: financial figures, rating and industry chips, promoters, sources line, and the Ask, Notes, One-pager, Internal note and Analytics buttons. Schedule and New deal are ours, kept in the toolbar.
-4. Lenders tab: rows, parked ones last, at-a-glance panel.
+4. **Done (27 Dec 2026, browser check passed).** Lenders tab: rows, parked ones last, at-a-glance panel. One row per file, not per lender, so files on other deals are not hidden; a disbursed file counts as active, as in the design. Left out until the data exists: waiting on, they asked for, meetings, terms, lowest rate, email links, one-pager button. The live design also has stages we lack; see section 8.
 5. Reminders and Legal Vet rule check; add tests in `frontend/tests`.
 6. Settings data quality: read-only lists of duplicates, missing amounts, placeholder files.
 
@@ -147,3 +147,4 @@ Every AI step follows the AI-PLAN rules: a person approves before real records c
 - Do they need web research (the research bots)? It needs a web data source.
 - Will they approve in writing sending customer documents and emails to Bedrock, who pays, and can they provide an AWS account?
 - How is Read AI used today, and who owns that account?
+- Do they want the extra lender-file stages in the live design (`04` 76-99)? Yet to send and Drop by Finotero (parked), and also Finotero Evaluation, One Pager - Internal Review, Credit Committee, Partial Disbursement, Disb Enhance and No connect/Response Lead (parked). The live design also drops Mandate Sign as a file stage, because the mandate belongs to the customer. Any of these needs a backend change and has no build step yet.

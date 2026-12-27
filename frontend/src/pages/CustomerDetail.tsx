@@ -19,13 +19,14 @@ disbursedByApp,disbursedOf,useApplications,useCommunications,useSettings,useChec
 } from '../lib/queries';
 import { useDeleteCompany,useSetCompanyDocumentStatus,useUpdateCompany,strOrNull } from '../lib/mutations';
 import { recordTab,type RecordTab } from '../lib/recordTabs';
-import { isParked } from '../types/pipeline';
+import { fmtA,isParked } from '../types/pipeline';
 import { dealLine } from '../lib/customerHeader';
 import { CustomerHeader } from '../components/customers/record/CustomerHeader';
 import { CustomerToolbar } from '../components/customers/record/CustomerToolbar';
 import { DealDetailsPanel } from '../components/customers/record/DealDetailsPanel';
 import { DealPanel } from '../components/customers/record/DealPanel';
 import { HistoryPanel } from '../components/customers/record/HistoryPanel';
+import { LendersGlance } from '../components/customers/record/LendersGlance';
 import { LendersPanel } from '../components/customers/record/LendersPanel';
 import { RecordTabs } from '../components/customers/record/RecordTabs';
 import { WhereItStands } from '../components/customers/record/WhereItStands';
@@ -153,6 +154,13 @@ export const CustomerDetail: FC = () => {
   const earliestDeal = companyDeals.reduce<ApiDeal | null>((m, d) => (!m || d.createdAt < m.createdAt ? d : m), null);
   const inBook = earliestDeal ? Math.round((nowTs - new Date(earliestDeal.createdAt).getTime()) / DAY) : null;
 
+  const dealLabel = (a: { dealId: string }) => {
+    const deal = companyDeals.length > 1 ? companyDeals.find((d) => d.id === a.dealId) : undefined;
+    if (!deal) return undefined;
+    const product = productsQ.data?.find((p) => p.id === deal.productId)?.name || 'Deal';
+    return deal.amountRequested ? `${product} · ₹${fmtA(deal.amountRequested)} Cr` : product;
+  };
+
   const onDelete = () => {
     const what = [plural(companyDeals.length, 'deal'), plural(allApps.length, 'lender file')].filter(Boolean).join(' and ');
     if (window.confirm(`Delete ${company.name}${what ? ` along with ${what}` : ''}? This can't be undone from the app.`)) {
@@ -222,10 +230,14 @@ export const CustomerDetail: FC = () => {
               </>
             )}
             {tab === 'lenders' && (
-              <LendersPanel
-                applications={allApps} lenders={lendersQ.data ?? []} products={productsQ.data ?? []} tranches={disbQ.data ?? []}
-                canEdit={(a) => isAdmin || companyDeals.some((d) => d.id === a.dealId && d.assignedToId === currentUser?.id)}
-              />
+              <>
+                <LendersGlance applications={allApps} />
+                <LendersPanel
+                  applications={allApps} lenders={lendersQ.data ?? []} products={productsQ.data ?? []} tranches={disbQ.data ?? []}
+                  canEdit={(a) => isAdmin || companyDeals.some((d) => d.id === a.dealId && d.assignedToId === currentUser?.id)}
+                  dealLabel={dealLabel}
+                />
+              </>
             )}
             {tab === 'documents' && (
               <div className="panel">
