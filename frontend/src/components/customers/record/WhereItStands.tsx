@@ -8,7 +8,8 @@ interface Props {
   requirement: number;
   sanctioned: number;
   disbursed: number;
-  docsOutstanding: number;
+  /** null when no checklist is set up, so it does not read as complete. */
+  docsOutstanding: number | null;
 }
 
 export const WhereItStands: FC<Props> = ({ applications, requirement, sanctioned, disbursed, docsOutstanding }) => {
@@ -29,7 +30,7 @@ export const WhereItStands: FC<Props> = ({ applications, requirement, sanctioned
           <span><b className="mono">{fmtA(sanctioned)}</b>Sanctioned</span>
           <span><b className="mono">{fmtA(disbursed)}</b>Disbursed</span>
           <span><b className="mono">{live.length} of {applications.length}</b>Files live</span>
-          <span><b className="mono">{docsOutstanding}</b>Documents outstanding</span>
+          <span><b className="mono">{docsOutstanding ?? '—'}</b>Documents outstanding</span>
         </div>
         {steps.slice(0, 5).map((a) => {
           const late = !!a.nextActionDate && a.nextActionDate.slice(0, 10) < today;

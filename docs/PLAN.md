@@ -6,6 +6,7 @@ The design is `docs/reference/Finotero __ Scrrip (Copy)/` (gitignored, local onl
 - File names below are shortened: `04` = `04-core.js`, `05` = `05-connectors.js`, `13` = `13-overview-cards.js`, and so on.
 - `23` 172-222 lists the client's customers by name. Do not copy it into the repo.
 - The prototype has customer → lender files. This app has company → deals → applications, so amount, mandate, owner and cadence live on the deal. Customer-level screens must add up or list deals.
+- AI work follows [AI-PLAN.md](AI-PLAN.md) (proposed, not confirmed by the company). Where the two differ, AI-PLAN wins.
 - Status comes from reading code outlines, not a side-by-side visual check. Compare each screen when its step starts.
 
 ## 1. Screens
@@ -39,11 +40,11 @@ Design tabs: Overview, Debt schedule, Lenders, Charts, Emails, Documents, Financ
 |---|---|---|---|
 | Tab bar with counts | Missing | `11` 217-262, `v52` 263-278 | No |
 | Header: identity, numbers, one toolbar | Partial | `05` 1427-1461, `11` 235-243 | No |
-| Where it stands, next steps | Partial (uncommitted) | `08` 33-84 | Partly |
-| Lenders as rows, parked ones last | Partial (uncommitted) | `13` 376-419 | No, except email lines |
+| Where it stands, next steps | Partial | `08` 33-84 | Partly: Claude's priorities wait for step 19 |
+| Lenders as rows, parked ones last | Partial | `13` 376-419 | No, except email lines |
 | Lenders at a glance | Missing | `v52` 249-262 | No |
 | Documents | Done | `05` 825-856, 1663-1702 | No |
-| Activity / history | Partial (uncommitted) | `04` 3059-3205 | No |
+| Activity / history | Partial | `04` 3059-3205 | No |
 | Details, mandate | Done | `04` 3167-3205, `13` 433-440 | No |
 | Notes side panel, two pinned | Missing | `13` 762-793 | No |
 | Former names, possible lenders/investors/buyers | Missing | `13` 582-639 | No |
@@ -78,7 +79,6 @@ Build the `v52` one-pager; `fx53` calls `12-onepager-v1.js` "the older one-pager
 | Research bots | Missing | `10` 280-381 | Yes |
 
 ## 4. Missing design files
-
 `index.html` lines 1696-1698 load three files that are not in the folder. Ask the client for them; do not guess their contents. What we can say from the rest:
 - `20-ux.js`: loads after `fx53`, so it may restyle or change any screen above. Final look is unconfirmed.
 - `21-lender-fit.js`: by name, may replace the lender fit in `05` 3655-3770. Hold step 16 until we have it.
@@ -87,11 +87,8 @@ Build the `v52` one-pager; `fx53` calls `12-onepager-v1.js` "the older one-pager
 - Loose ends in the design: `t36|more` ("See the emails", `13` 168) opens a tab the tab list lacks; `FX.stop31` is called but never defined.
 
 ## 5. Existing work on the customer page
-
-- Branch `feat/customer-page` has no commits beyond `main`. All of the rework is uncommitted.
-- It splits `CustomerDetail.tsx` (50 lines added, 523 removed) into `components/customers/record/`: `DealPanel`, `HistoryPanel`, `LendersPanel`, `WhereItStands`.
-- `customer-page.patch` in the repo root is the same change as the working tree.
-- Typecheck, lint (warnings only) and the 38 frontend tests pass with it. Build on it; do not restart.
+- The rework is committed in `98b92ed`. It splits `CustomerDetail.tsx` into `components/customers/record/`: `DealPanel`, `HistoryPanel`, `LendersPanel`, `WhereItStands`. Build on it; do not restart.
+- Step 1 review fixed two regressions: mandate events hidden across deals, and "0 documents outstanding" shown when no checklist exists.
 
 ## 6. Backend changes
 
@@ -108,14 +105,13 @@ Schema is at V23; new migrations start at V24. Every table needs `organization_i
 | `deal_pitch` (ask, tenor, security, purpose, highlights) | One-pager |
 | `lender_policies` (criteria, dated) | Lender fit |
 | Company merge endpoint (moves deals, documents, messages) | Data quality |
-| Later: Claude API client on the server, `ai_reads`, `suggestions`, Gmail sync tables | AI steps |
+| Later: `ai_job` (status, draft result), AI usage log, `suggestions`, Gmail tables | AI steps 17-22 |
 
 The production CSP is `connect-src 'self'`, so all AI and Google calls must go through the backend.
 
 ## 7. Build order
-
 Each step is one small PR with lint, tests and build passing. Steps 1-6 are non-AI with no backend change:
-1. Review and commit the current customer page work; delete the patch file once agreed.
+1. **Done (27 Dec 2026, browser check passed).** Review the customer page work; fix regressions; delete the patch file.
 2. Customer page tab bar: Overview, Lenders, Documents, Activity, Details. Move existing panels in.
 3. Customer header: identity, numbers, one toolbar.
 4. Lenders tab: rows, parked ones last, at-a-glance panel.
@@ -134,16 +130,21 @@ Non-AI, small backend change:
 15. Analytics customer page, ratio sheet, credit note, snapshot PDF.
 16. Lender policies and fit (after `21-lender-fit.js` arrives). Company merge.
 
-AI and integrations, last:
-17. Server-side Claude client: key in env, masking of PAN/Aadhaar/account numbers, usage limits, audit log.
-18. Read statements and loan documents from Drive into steps 11-12, with a person confirming.
-19. Gmail sync, Emails tab, email summary.
-20. Suggestions, Know this customer, meetings, Today's moves.
-21. Ask Claude panel, agreement drafting, then Growth.
+AI and integrations, last. PROPOSED; phases are from [AI-PLAN.md](AI-PLAN.md), which also has the job flow and model choice:
+17. Phase 0, foundation: `AiClient` (Claude on Amazon Bedrock, EC2 IAM role, no key), `ai_job`, usage log, monthly cap, one test call.
+18. Phase 1: read financials from a Drive document into steps 11-12, with approval. Hand-check every figure on 10-15 samples.
+19. Phase 2: customer brief (Know this customer) and summaries, only from data already saved.
+20. Phase 3: lender matching and suggestions to accept.
+21. Phase 4: Gmail with per-user consent, Emails tab, email summary, deal terms; meetings once the Read AI source is known.
+22. Phase 5: Ask Claude panel with read-only tools that respect the user's permissions.
+
+Deferred: Growth, research bots. Not yet in a phase: AI agreement drafting, Today's moves.
+
+Every AI step follows the AI-PLAN rules: a person approves before real records change, PAN/Aadhaar/account numbers are masked where possible, only fake or anonymised data until the company approves in writing, and tests use a fake `AiClient`.
 
 ## 8. Questions for the client
-
 - Can they send files 20, 21 and 22?
 - Are stars and their order shared by the team (as in the prototype) or per person?
-- Is Growth in scope for the first release?
-- May customer emails and documents be sent to the Claude API?
+- Do they need Growth and web research? Both need a web data source.
+- Will they approve in writing sending customer documents and emails to Bedrock, who pays, and can they provide an AWS account?
+- How is Read AI used today, and who owns that account?

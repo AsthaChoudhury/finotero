@@ -1,6 +1,7 @@
 import { useState, type FC } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { fmtA, fmtD, stg } from '../../../types/pipeline';
+import { mandateEvents } from '../../../lib/mandateHistory';
 import { disbursedOf, type ApiApplication, type ApiCommunication, type ApiDeal, type ApiLender, type ApiProduct } from '../../../lib/queries';
 
 interface Props {
@@ -33,11 +34,7 @@ export const HistoryPanel: FC<Props> = ({ deals, applications, lenders, products
           const lender = m.lenderId ? lenders.find((l) => l.id === m.lenderId)?.name : null;
           ev.push([m.createdAt, `${KIND_LABEL[m.kind] ?? 'Message sent'}${lender ? ` to ${lender}` : ''}`, `${m.channel === 'whatsapp' ? 'WhatsApp' : 'Email'} · ${m.recipient ?? ''}`, '#3F6E8C', m.applicationId ?? undefined]);
         });
-        const logged = new Set(messages.map((m) => m.kind));
-        deals.forEach((d) => {
-          ([['mandateApprovedAt', 'Mandate drafted', ''], ['mandateSentAt', 'Mandate sent to customer', 'mandate'], ['mandateDate', 'Mandate signed', ''], ['mandateFwdAt', 'Mandate forwarded to lender', 'mandate_forward']] as const)
-            .forEach(([k, l, kind]) => { if (d[k] && !(kind && logged.has(kind))) ev.push([d[k] as string, l, '', '#0E8A80']); });
-        });
+        mandateEvents(deals, messages).forEach(([at, label]) => ev.push([at, label, '', '#0E8A80']));
         ev.sort((x, y) => new Date(y[0]).getTime() - new Date(x[0]).getTime());
         const show = historyOpen ? ev : ev.slice(0, 8);
         return (

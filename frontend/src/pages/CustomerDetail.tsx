@@ -172,7 +172,7 @@ export const CustomerDetail: FC = () => {
 
           <WhereItStands
             applications={allApps} requirement={totalRequirement} sanctioned={totalSanctioned}
-            disbursed={totalDisbursed} docsOutstanding={pending.length + query.length}
+            disbursed={totalDisbursed} docsOutstanding={need.length ? pending.length + query.length : null}
           />
 
           {/* Until a file is with a lender, what the customer has sent matters most. */}
