@@ -1,5 +1,5 @@
-import { useMemo,useState,type FC } from 'react';
-import { useNavigate,useParams } from 'react-router-dom';
+import { useCallback,useMemo,useState,type FC } from 'react';
+import { useNavigate,useParams,useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { ENTITY_TYPE_LABELS,type EntityType } from '../types/company';
 import { EditableCell } from '../components/customers/Editablecell';
@@ -18,10 +18,14 @@ import {
 disbursedByApp,disbursedOf,useApplications,useCommunications,useSettings,useChecklistItems,useCompany,useCompanyDocuments,useDeals,useDisbursements,useLenders,useProducts,useUsers,type ApiDeal,docProgress
 } from '../lib/queries';
 import { useDeleteCompany,useSetCompanyDocumentStatus,useUpdateCompany,strOrNull } from '../lib/mutations';
+import { recordTab,type RecordTab } from '../lib/recordTabs';
+import { isParked } from '../types/pipeline';
 import { openMeeting } from '../lib/meetingBus';
+import { DealDetailsPanel } from '../components/customers/record/DealDetailsPanel';
 import { DealPanel } from '../components/customers/record/DealPanel';
 import { HistoryPanel } from '../components/customers/record/HistoryPanel';
 import { LendersPanel } from '../components/customers/record/LendersPanel';
+import { RecordTabs } from '../components/customers/record/RecordTabs';
 import { WhereItStands } from '../components/customers/record/WhereItStands';
 
 const DAY = 86400000;
@@ -32,6 +36,24 @@ export const CustomerDetail: FC = () => {
   const navigate = useNavigate();
   const { currentUser } = useAuth();
   const isAdmin = currentUser?.role === 'ADMIN';
+  const [params, setParams] = useSearchParams();
+  const tab = recordTab(params.get('tab'));
+  const selectTab = (next: RecordTab) => {
+    if (next === tab) return;
+    setParams((prev) => {
+      const p = new URLSearchParams(prev);
+      if (next === 'overview') p.delete('tab'); else p.set('tab', next);
+      return p;
+    });
+  };
+  // The page header wraps on narrow screens, so the tab bar sticks under its measured height.
+  const [topH, setTopH] = useState(0);
+  const topRef = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const ro = new ResizeObserver(() => setTopH(el.offsetHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const companyQ = useCompany(id);
   const dealsQ = useDeals();
@@ -122,7 +144,6 @@ export const CustomerDetail: FC = () => {
   };
 
   const canEditCompany = isAdmin || companyDeals.some((d) => d.assignedToId === currentUser?.id);
-  const withLender = allApps.some((a) => a.loginDate);
   const entityLabel = ENTITY_TYPE_LABELS[company.entityType];
   const totalRequirement = companyDeals.reduce((s, d) => s + (d.amountRequested || 0), 0);
   const totalSanctioned = allApps.reduce((s, a) => s + (a.sanctionedAmount || 0), 0);
@@ -133,7 +154,7 @@ export const CustomerDetail: FC = () => {
 
   return (
     <>
-      <div className="top">
+      <div className="top" ref={topRef}>
         <div><h1>{company.name}</h1><div className="subT">{entityLabel}{inBook != null ? ` · in book ${inBook}d` : ''}</div></div>
         <div style={{ display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap' }}>
           {isAdmin && (
@@ -170,17 +191,42 @@ export const CustomerDetail: FC = () => {
             {compose && <CustomerComposer companyId={company.id} kind={compose.kind} channel={compose.channel} onClose={() => setCompose(null)} />}
           </div>
 
-          <WhereItStands
-            applications={allApps} requirement={totalRequirement} sanctioned={totalSanctioned}
-            disbursed={totalDisbursed} docsOutstanding={need.length ? pending.length + query.length : null}
+          <RecordTabs
+            current={tab} top={topH} onSelect={selectTab}
+            counts={{ lenders: allApps.filter((a) => !isParked(a.status)).length, documents: pending.length + query.length }}
           />
 
-          {/* Until a file is with a lender, what the customer has sent matters most. */}
-          <div style={{ display: 'flex', flexDirection: withLender ? 'column' : 'column-reverse', gap: 13 }}>
-            <LendersPanel
-              applications={allApps} lenders={lendersQ.data ?? []} products={productsQ.data ?? []} tranches={disbQ.data ?? []}
-              canEdit={(a) => isAdmin || companyDeals.some((d) => d.id === a.dealId && d.assignedToId === currentUser?.id)}
-            />
+          <div id="rec-tabpanel" role="tabpanel" aria-labelledby={`rec-tab-${tab}`} style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
+            {tab === 'overview' && (
+              <>
+                <WhereItStands
+                  applications={allApps} requirement={totalRequirement} sanctioned={totalSanctioned}
+                  disbursed={totalDisbursed} docsOutstanding={need.length ? pending.length + query.length : null}
+                />
+                {companyDeals.length === 0 && (
+                  <div className="panel"><div className="empty">No deals yet for this company.</div></div>
+                )}
+                {companyDeals.map((deal) => (
+                  <DealPanel
+                    key={deal.id}
+                    deal={deal}
+                    applications={dealApps[deal.id] || []}
+                    lenders={lendersQ.data ?? []}
+                    products={productsQ.data ?? []}
+                    users={usersQ.data}
+                    isAdmin={isAdmin}
+                    currentUserId={currentUser?.id}
+                  />
+                ))}
+              </>
+            )}
+            {tab === 'lenders' && (
+              <LendersPanel
+                applications={allApps} lenders={lendersQ.data ?? []} products={productsQ.data ?? []} tranches={disbQ.data ?? []}
+                canEdit={(a) => isAdmin || companyDeals.some((d) => d.id === a.dealId && d.assignedToId === currentUser?.id)}
+              />
+            )}
+            {tab === 'documents' && (
               <div className="panel">
                 <h3 style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
                   Documents
@@ -213,51 +259,46 @@ export const CustomerDetail: FC = () => {
                   )}
                 </div>
               </div>
-          </div>
-
-          <div className="recGrid" style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: 13, alignItems: 'start' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
-              {companyDeals.length === 0 && (
-                <div className="panel"><div className="empty">No deals yet for this company.</div></div>
-              )}
-              {companyDeals.map((deal) => (
-                <DealPanel
-                  key={deal.id}
-                  deal={deal}
-                  applications={dealApps[deal.id] || []}
-                  lenders={lendersQ.data ?? []}
-                  products={productsQ.data ?? []}
-                  companyEmail={company.contactEmail}
-                  users={usersQ.data}
-                  isAdmin={isAdmin}
-                  currentUserId={currentUser?.id}
-                />
-              ))}
-              {companyDeals.length > 0 && (
-                <HistoryPanel
-                  deals={companyDeals} applications={allApps} lenders={lendersQ.data ?? []} products={productsQ.data ?? []}
-                  messages={commsQ.data ?? []} disbByApp={disbByApp}
-                />
-              )}
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
-              <div className="panel">
-                <h3 style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-                  Details
-                  {canEditCompany && <span style={{ marginLeft: 'auto', fontSize: 11, fontWeight: 400, color: 'var(--dim)' }}>click any value to edit</span>}
-                </h3>
-                <div style={{ padding: '0 18px 16px' }}>
-                  <div className="dRow"><span className="dK">Entity type</span><span className="dV">
-                    <select className="q" disabled={!canEditCompany} value={company.entityType} onChange={(e) => updateCompany.mutate({ company, changes: { entityType: e.target.value as EntityType } })}>
-                      {Object.entries(ENTITY_TYPE_LABELS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-                    </select>
-                  </span></div>
-                  <div className="dRow"><span className="dK">Email</span><span className="dV"><EditableCell disabled={!canEditCompany} value={company.contactEmail} placeholder="add email — every mail action uses it" width={220} onCommit={(v) => updateCompany.mutate({ company, changes: { contactEmail: strOrNull(v) } })} /></span></div>
-                  <div className="dRow"><span className="dK">Phone</span><span className="dV"><EditableCell disabled={!canEditCompany} value={company.contactPhone} placeholder="add phone — WhatsApp uses it" width={170} onCommit={(v) => updateCompany.mutate({ company, changes: { contactPhone: strOrNull(v) } })} /></span></div>
+            )}
+            {tab === 'activity' && (companyDeals.length > 0 ? (
+              <HistoryPanel
+                deals={companyDeals} applications={allApps} lenders={lendersQ.data ?? []} products={productsQ.data ?? []}
+                messages={commsQ.data ?? []} disbByApp={disbByApp}
+              />
+            ) : (
+              <div className="panel"><div className="empty">No activity yet. It starts with the first deal.</div></div>
+            ))}
+            {tab === 'details' && (
+              <>
+                <div className="panel">
+                  <h3 style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                    Details
+                    {canEditCompany && <span style={{ marginLeft: 'auto', fontSize: 11, fontWeight: 400, color: 'var(--dim)' }}>click any value to edit</span>}
+                  </h3>
+                  <div style={{ padding: '0 18px 16px' }}>
+                    <div className="dRow"><span className="dK">Entity type</span><span className="dV">
+                      <select className="q" disabled={!canEditCompany} value={company.entityType} onChange={(e) => updateCompany.mutate({ company, changes: { entityType: e.target.value as EntityType } })}>
+                        {Object.entries(ENTITY_TYPE_LABELS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+                      </select>
+                    </span></div>
+                    <div className="dRow"><span className="dK">Email</span><span className="dV"><EditableCell disabled={!canEditCompany} value={company.contactEmail} placeholder="add email — every mail action uses it" width={220} onCommit={(v) => updateCompany.mutate({ company, changes: { contactEmail: strOrNull(v) } })} /></span></div>
+                    <div className="dRow"><span className="dK">Phone</span><span className="dV"><EditableCell disabled={!canEditCompany} value={company.contactPhone} placeholder="add phone — WhatsApp uses it" width={170} onCommit={(v) => updateCompany.mutate({ company, changes: { contactPhone: strOrNull(v) } })} /></span></div>
+                  </div>
                 </div>
-              </div>
-            </div>
+                {companyDeals.map((deal) => (
+                  <DealDetailsPanel
+                    key={deal.id}
+                    deal={deal}
+                    applications={dealApps[deal.id] || []}
+                    lenders={lendersQ.data ?? []}
+                    products={productsQ.data ?? []}
+                    companyEmail={company.contactEmail}
+                    isAdmin={isAdmin}
+                    currentUserId={currentUser?.id}
+                  />
+                ))}
+              </>
+            )}
           </div>
         </div>
       </div>

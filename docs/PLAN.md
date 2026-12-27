@@ -16,7 +16,7 @@ The design is `docs/reference/Finotero __ Scrrip (Copy)/` (gitignored, local onl
 | Shell, nav, themes, login | Done | `11` 24-184, `06` 8-53, `01`, `04` 4418-4470 | `components/layout/*`, `lib/theme.ts`, `pages/Login`, `ForceChange` | Visual check only |
 | Overview | Partial | `13` 26-152, `11` 186-215 | `pages/Home` | Has Today figures, Needs attention, customer cards. No stars or manual order, no data-fix list |
 | Customers list | Partial | `04` 2203-2292 | `pages/Customer` | No stars, no "new since last look" marks |
-| Customer page | Partial | see section 2 | `pages/CustomerDetail` | No tabs; most panels missing |
+| Customer page | Partial | see section 2 | `pages/CustomerDetail` | 5 of 12 tabs; most panels missing |
 | Deals board | Done | `05` 1118-1199, `04` 2313-2346 | `pages/Deals` | Visual check only |
 | Lender file | Done | `04` 2550-2635 | `pages/FileDetail` | Check Legal Vet quick step (`fx53` 101-111) |
 | Documents | Done | `04` 2348-2416 | `pages/Documents` | Visual check only |
@@ -29,16 +29,16 @@ The design is `docs/reference/Finotero __ Scrrip (Copy)/` (gitignored, local onl
 | Team, password reset | Done | `04` 1769-1908, `13` 506-531 | `pages/Team` | Visual check only |
 | Settings | Partial | `04` 2714-2801, `fx53` 176-259 | `pages/Settings` | No data-quality section |
 | Analytics: diagnostic, credit reads | Partial | `04` 6137-6467, `05` 1532-1662 | `pages/Analytics`, `Diagnostic` | No per-customer page (section 3) |
-| Growth / Intelligence | Missing | `growth.js` 607-955, 1010-1440 | none | Whole screen; mostly AI |
+| Growth / Intelligence | Out of scope | `growth.js` 607-955, 1010-1440 | none | Dummy placeholder in the design; do not build (decided 27 Dec 2026) |
 | Ask Claude panel | Missing | `14` 68-295 | `AssistantPanel` is rule-based | AI |
 
 ## 2. Customer page
 
-Design tabs: Overview, Debt schedule, Lenders, Charts, Emails, Documents, Financials, Activity, Details (`11` 217-262, `v52` 263-278).
+Design tabs, in order: Overview, Debt schedule, Lenders, Charts, Emails, Documents, Financials, CredMatrix, Lender match, Risk checks, Activity, Details (live `11` and `v52`, see section 4). A tab is added when its content is built; no empty tabs.
 
 | Feature | Status | Design lines | AI |
 |---|---|---|---|
-| Tab bar with counts | Missing | `11` 217-262, `v52` 263-278 | No |
+| Tab bar with counts | Done (5 tabs) | `11` 217-262, `v52` 263-278 | No |
 | Header: identity, numbers, one toolbar | Partial | `05` 1427-1461, `11` 235-243 | No |
 | Where it stands, next steps | Partial | `08` 33-84 | Partly: Claude's priorities wait for step 19 |
 | Lenders as rows, parked ones last | Partial | `13` 376-419 | No, except email lines |
@@ -78,12 +78,12 @@ Build the `v52` one-pager; `fx53` calls `12-onepager-v1.js` "the older one-pager
 | Reading statements from Drive | Missing | `fin53` 1-85, `24` 147-222 | Yes |
 | Research bots | Missing | `10` 280-381 | Yes |
 
-## 4. Missing design files
-`index.html` lines 1696-1698 load three files that are not in the folder. Ask the client for them; do not guess their contents. What we can say from the rest:
-- `20-ux.js`: loads after `fx53`, so it may restyle or change any screen above. Final look is unconfirmed.
-- `21-lender-fit.js`: by name, may replace the lender fit in `05` 3655-3770. Hold step 16 until we have it.
-- `22-brain.js`: by name, may affect the relationship notes in `05` 4236-4270 and the panels that use them (`07`, `10`, `13`). Hold those AI steps.
-- The design's own missing-file check (`fx53` 260-299) does not list these three, so it will not warn.
+## 4. The live design is newer than the local copy
+The source of truth is the live artifact: https://claude.ai/artifact/5CWQTGwtC9j1ofkmGDtHmP (version `1797432131-22b8`, checked 27 Dec 2026). The local folder is an older export, and line numbers in this plan refer to it.
+- `20-ux.js`, `21-lender-fit.js` and `22-brain.js` are not in the live design and it no longer loads them. Nothing to ask the client for.
+- New in the live design, not yet read: `25-risk.js`, `26-fm.js`, `27-lenderkb.js`, `28-match2.js`, `29-investors.js`, `30-match3.js`.
+- Changed: `04`, `05`, `07`, `09`, `10`, `11`, `13`, `14`, `23`, `24`, `fin53`, `fx53`, `v52`, `index.html`. Read the live file before each step.
+- New customer tabs: CredMatrix, Lender match, Risk checks. They have no build step yet. Read files 25-30 before planning steps 13, 15 and 16.
 - Loose ends in the design: `t36|more` ("See the emails", `13` 168) opens a tab the tab list lacks; `FX.stop31` is called but never defined.
 
 ## 5. Existing work on the customer page
@@ -112,7 +112,7 @@ The production CSP is `connect-src 'self'`, so all AI and Google calls must go t
 ## 7. Build order
 Each step is one small PR with lint, tests and build passing. Steps 1-6 are non-AI with no backend change:
 1. **Done (27 Dec 2026, browser check passed).** Review the customer page work; fix regressions; delete the patch file.
-2. Customer page tab bar: Overview, Lenders, Documents, Activity, Details. Move existing panels in.
+2. **Done (27 Dec 2026).** Customer page tab bar: Overview, Lenders, Documents, Activity, Details. `DealPanel` is split: actions in Overview, mandate and fields in Details (`DealDetailsPanel`).
 3. Customer header: identity, numbers, one toolbar.
 4. Lenders tab: rows, parked ones last, at-a-glance panel.
 5. Reminders and Legal Vet rule check; add tests in `frontend/tests`.
@@ -128,7 +128,7 @@ Non-AI, small backend change:
 13. Business type, ratios, "What a lender will look at" (port the pure logic in `23`, with tests).
 14. Highlights, the ask, one-pager PDF, internal note PDF.
 15. Analytics customer page, ratio sheet, credit note, snapshot PDF.
-16. Lender policies and fit (after `21-lender-fit.js` arrives). Company merge.
+16. Lender policies and fit (read live `27`, `28`, `30` first). Company merge.
 
 AI and integrations, last. PROPOSED; phases are from [AI-PLAN.md](AI-PLAN.md), which also has the job flow and model choice:
 17. Phase 0, foundation: `AiClient` (Claude on Amazon Bedrock, EC2 IAM role, no key), `ai_job`, usage log, monthly cap, one test call.
@@ -138,13 +138,12 @@ AI and integrations, last. PROPOSED; phases are from [AI-PLAN.md](AI-PLAN.md), w
 21. Phase 4: Gmail with per-user consent, Emails tab, email summary, deal terms; meetings once the Read AI source is known.
 22. Phase 5: Ask Claude panel with read-only tools that respect the user's permissions.
 
-Deferred: Growth, research bots. Not yet in a phase: AI agreement drafting, Today's moves.
+Out of scope: Growth (dummy placeholder in the design). Deferred: research bots. Not yet in a phase: AI agreement drafting, Today's moves.
 
 Every AI step follows the AI-PLAN rules: a person approves before real records change, PAN/Aadhaar/account numbers are masked where possible, only fake or anonymised data until the company approves in writing, and tests use a fake `AiClient`.
 
 ## 8. Questions for the client
-- Can they send files 20, 21 and 22?
 - Are stars and their order shared by the team (as in the prototype) or per person?
-- Do they need Growth and web research? Both need a web data source.
+- Do they need web research (the research bots)? It needs a web data source.
 - Will they approve in writing sending customer documents and emails to Bedrock, who pays, and can they provide an AWS account?
 - How is Read AI used today, and who owns that account?

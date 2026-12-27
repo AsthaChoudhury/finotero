@@ -1,0 +1,13 @@
+/** Customer page tabs, in the design's order. The key is the `?tab=` value. */
+export const RECORD_TABS = [
+  ['overview', 'Overview'],
+  ['lenders', 'Lenders'],
+  ['documents', 'Documents'],
+  ['activity', 'Activity'],
+  ['details', 'Details'],
+] as const;
+
+export type RecordTab = (typeof RECORD_TABS)[number][0];
+
+/** A missing or unknown value opens Overview. */
+export const recordTab = (param: string | null): RecordTab => RECORD_TABS.find(([k]) => k === param)?.[0] ?? 'overview';

@@ -217,7 +217,7 @@ export function runIntent(
     case 'cadence': {
       const c = companyOf(p.who);
       if (!c) return { say: "I couldn't tell which customer — mention their name." };
-      return { say: `Set this from <b>${esc(c.name)}</b>'s deal Details panel — the "Update cadence" field.`, navigateTo: `/customers/${c.id}` };
+      return { say: `Set this from <b>${esc(c.name)}</b>'s Details tab — the "Update cadence" field.`, navigateTo: `/customers/${c.id}?tab=details` };
     }
     case 'snooze':
       return { say: 'Snoozing isn’t wired up yet — open Reminders and use "Not today" on the ones you want to hide.', navigateTo: '/reminders' };
@@ -226,7 +226,7 @@ export function runIntent(
     case 'mandate': {
       const c = companyOf(p.who);
       if (!c) return { say: "I couldn't tell which customer — mention their name." };
-      return { say: `Draft it from <b>${esc(c.name)}</b>'s Mandate panel.`, navigateTo: `/customers/${c.id}` };
+      return { say: `Draft it from <b>${esc(c.name)}</b>'s Details tab, under Mandate.`, navigateTo: `/customers/${c.id}?tab=details` };
     }
     case 'fit':
       return { say: 'Lender-fit scoring from your own book isn’t built yet.' };

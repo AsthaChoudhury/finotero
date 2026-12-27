@@ -10,7 +10,7 @@ The design (design/) is a spec only. Never copy its runtime code.
 | db | shared storage | Postgres tables via Flyway | with each feature |
 | mcp: Drive | customer files | existing Google Drive integration | Phase 1 |
 | mcp: Gmail | reading mail | Gmail API, per-user consent | Phase 4 |
-| mcp: browser | Growth reads web pages | defer | not planned |
+| mcp: browser | Growth reads web pages | none | out of scope: Growth is a dummy placeholder in the design |
 | assets | stored files | Drive, or S3 | when needed |
 | downloads | exports | normal file download | with each feature |
 | user | who is signed in | existing JWT login | already there |
@@ -49,6 +49,6 @@ model only for tasks where Haiku fails the hand check.
 ## Ask the company
 1. Approval to send customer documents to Bedrock, and who pays.
 2. A company AWS account.
-3. Do they need Growth and web research? Both need a web data source.
+3. Do they need web research (the research bots)? It needs a web data source.
 4. How is Read AI used today, and who owns that account?
-5. The missing files: 20-ux.js, 21-lender-fit.js, 22-brain.js.
+5. (Resolved: files 20-22 are no longer part of the live design. See PLAN.md section 4.)
