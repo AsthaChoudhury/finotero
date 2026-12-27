@@ -655,7 +655,7 @@ export const Reminders: FC = () => {
               <span>
                 <b>Manual:</b> nothing is chased on its own — tick the box on any reminder (or Select all), then choose{' '}
                 <b>Send today</b> to open a draft for each customer, or <b>Send after {pushDays} days</b> to push the whole
-                selection out instead. Only customers you have given a cadence show a status reminder. Change the push
+                selection out instead. A status reminder needs a cadence you have set and a live lender file. Change the push
                 interval in Settings, or any single customer's cadence on their own page.
               </span>
             </div>

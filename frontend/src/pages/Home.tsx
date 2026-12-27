@@ -23,56 +23,7 @@ import { errorMessage } from '../lib/api';
 import { canTransition, useChangeApplicationStatus } from '../lib/mutations';
 import { openMeeting } from '../lib/meetingBus';
 import { docProgress } from '../lib/queries';
-
-const NEXT_STEPS: Record<string, { label: string; to: string }[]> = {
-  meeting: [
-    { label: 'Mandate signed', to: 'mandate' },
-    { label: 'Not interested', to: 'custrej' },
-  ],
-  mandate: [
-    { label: 'Mandate signed', to: 'docs' },
-    { label: 'Not interested', to: 'custrej' },
-  ],
-  docs: [
-    { label: 'Docs complete', to: 'login' },
-    { label: 'Park', to: 'hold' },
-  ],
-  login: [
-    { label: 'Awaiting feedback', to: 'feedback' },
-    { label: 'Rejected', to: 'rejected' },
-  ],
-  feedback: [
-    { label: 'Queries raised', to: 'queries' },
-    { label: 'Sanctioned', to: 'sanction' },
-    { label: 'Rejected', to: 'rejected' },
-  ],
-  queries: [
-    { label: 'Queries answered', to: 'feedback' },
-    { label: 'PD call set', to: 'pd' },
-    { label: 'Rejected', to: 'rejected' },
-  ],
-  pd: [
-    { label: 'PD done', to: 'sanction' },
-    { label: 'Rejected', to: 'rejected' },
-  ],
-  legal: [
-    { label: 'Vetting done', to: 'sanction' },
-    { label: 'Park', to: 'hold' },
-  ],
-  sanction: [
-    { label: 'Term sheet in', to: 'ts' },
-    { label: 'Rejected', to: 'rejected' },
-    { label: 'Park', to: 'hold' },
-  ],
-  ts: [
-    { label: 'TS accepted', to: 'disbpend' },
-    { label: 'Customer dropped', to: 'custrej' },
-  ],
-  disbpend: [
-    { label: 'Money received', to: 'disbursed' },
-    { label: 'Park', to: 'hold' },
-  ],
-};
+import { NEXT_STEPS } from '../lib/nextSteps';
 
 const dayStart = (value?: string | null) => {
   if (!value) return null;

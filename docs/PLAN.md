@@ -18,12 +18,12 @@ The design is `docs/reference/Finotero __ Scrrip (Copy)/` (gitignored, local onl
 | Customers list | Partial | `04` 2203-2292 | `pages/Customer` | No stars, no "new since last look" marks |
 | Customer page | Partial | see section 2 | `pages/CustomerDetail` | 5 of 12 tabs; most panels missing |
 | Deals board | Done | `05` 1118-1199, `04` 2313-2346 | `pages/Deals` | Visual check only |
-| Lender file | Done | `04` 2550-2635 | `pages/FileDetail` | Check Legal Vet quick step (`fx53` 101-111) |
+| Lender file | Done | `04` 2550-2635 | `pages/FileDetail` | Legal Vet quick step done from PD Call; from Queries needs a backend rule (section 8) |
 | Documents | Done | `04` 2348-2416 | `pages/Documents` | Visual check only |
 | Leads, approvals, bulk assign | Done | `04` 4723-5039 | `pages/Leads`, `LeadDrawer` | Visual check only |
 | Lenders (4 tabs) | Partial | `13` 794-854 | `pages/Lenders` | "Reach out later" and "Want to work with" are saved in localStorage, so not shared or backed up |
 | Lender page | Partial | `04` 3207-3255 | `pages/LenderDetail` | Agreement drafting is a TODO (line 203) |
-| Reminders | Partial | `04` 2835-2897, `fx53` 67-86, 138-175 | `pages/Reminders`, `lib/reminders.ts` | Confirm status reminders need a chosen cadence and a live file |
+| Reminders | Done | `04` 2835-2897, `fx53` 67-86, 138-175 | `pages/Reminders`, `lib/reminders.ts` | Status reminders need a chosen cadence and a live file on that deal |
 | Renewals | Done | `04` 2417-2440 | `pages/Renewals` | Visual check only |
 | Products, product page | Done | `04` 2637-2712 | `pages/Products`, `ProductDetail` | Visual check only |
 | Team, password reset | Done | `04` 1769-1908, `13` 506-531 | `pages/Team` | Visual check only |
@@ -115,7 +115,7 @@ Each step is one small PR with lint, tests and build passing. Steps 1-6 are non-
 2. **Done (27 Dec 2026).** Customer page tab bar: Overview, Lenders, Documents, Activity, Details. `DealPanel` is split: actions in Overview, mandate and fields in Details (`DealDetailsPanel`).
 3. **Done (27 Dec 2026, browser check passed).** Customer header: identity, deal line, one toolbar. With several deals, a toolbar action asks which deal and each card keeps its assignee. Left out until built: financial figures, rating and industry chips, promoters, sources line, and the Ask, Notes, One-pager, Internal note and Analytics buttons. Schedule and New deal are ours, kept in the toolbar.
 4. **Done (27 Dec 2026, browser check passed).** Lenders tab: rows, parked ones last, at-a-glance panel. One row per file, not per lender, so files on other deals are not hidden; a disbursed file counts as active, as in the design. Left out until the data exists: waiting on, they asked for, meetings, terms, lowest rate, email links, one-pager button. The live design also has stages we lack; see section 8.
-5. Reminders and Legal Vet rule check; add tests in `frontend/tests`.
+5. **Done (27 Dec 2026, no browser check).** Status reminders now need a live file on the deal as well as a cadence (ours defaults to off, so any other value was chosen). PD Call offers "Send for legal vetting"; Legal Vet also offers Rejected. Quick steps live in `lib/nextSteps.ts`, shared by Home and the lender file. Left out: the design's "weekly updates for all" banner, which undoes an import default we never had.
 6. Settings data quality: read-only lists of duplicates, missing amounts, placeholder files.
 
 Non-AI, small backend change:
@@ -148,3 +148,4 @@ Every AI step follows the AI-PLAN rules: a person approves before real records c
 - Will they approve in writing sending customer documents and emails to Bedrock, who pays, and can they provide an AWS account?
 - How is Read AI used today, and who owns that account?
 - Do they want the extra lender-file stages in the live design (`04` 76-99)? Yet to send and Drop by Finotero (parked), and also Finotero Evaluation, One Pager - Internal Review, Credit Committee, Partial Disbursement, Disb Enhance and No connect/Response Lead (parked). The live design also drops Mandate Sign as a file stage, because the mandate belongs to the customer. Any of these needs a backend change and has no build step yet.
+- Should a file go straight from Queries to Legal Vet, and from Lender Feedback to Sanction? The live design offers both as quick steps; our backend refuses both, so they are not shown.
