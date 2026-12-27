@@ -27,7 +27,7 @@ The design is `docs/reference/Finotero __ Scrrip (Copy)/` (gitignored, local onl
 | Renewals | Done | `04` 2417-2440 | `pages/Renewals` | Visual check only |
 | Products, product page | Done | `04` 2637-2712 | `pages/Products`, `ProductDetail` | Visual check only |
 | Team, password reset | Done | `04` 1769-1908, `13` 506-531 | `pages/Team` | Visual check only |
-| Settings | Partial | `04` 2714-2801, `fx53` 176-259 | `pages/Settings` | No data-quality section |
+| Settings | Done | `04` 2714-2801, `fx53` 176-259 | `pages/Settings`, `lib/dataQuality.ts` | Data quality is read-only; merging companies is step 16 |
 | Analytics: diagnostic, credit reads | Partial | `04` 6137-6467, `05` 1532-1662 | `pages/Analytics`, `Diagnostic` | No per-customer page (section 3) |
 | Growth / Intelligence | Out of scope | `growth.js` 607-955, 1010-1440 | none | Dummy placeholder in the design; do not build (decided 27 Dec 2026) |
 | Ask Claude panel | Missing | `14` 68-295 | `AssistantPanel` is rule-based | AI |
@@ -116,7 +116,7 @@ Each step is one small PR with lint, tests and build passing. Steps 1-6 are non-
 3. **Done (27 Dec 2026, browser check passed).** Customer header: identity, deal line, one toolbar. With several deals, a toolbar action asks which deal and each card keeps its assignee. Left out until built: financial figures, rating and industry chips, promoters, sources line, and the Ask, Notes, One-pager, Internal note and Analytics buttons. Schedule and New deal are ours, kept in the toolbar.
 4. **Done (27 Dec 2026, browser check passed).** Lenders tab: rows, parked ones last, at-a-glance panel. One row per file, not per lender, so files on other deals are not hidden; a disbursed file counts as active, as in the design. Left out until the data exists: waiting on, they asked for, meetings, terms, lowest rate, email links, one-pager button. The live design also has stages we lack; see section 8.
 5. **Done (27 Dec 2026, no browser check).** Status reminders now need a live file on the deal as well as a cadence (ours defaults to off, so any other value was chosen). PD Call offers "Send for legal vetting"; Legal Vet also offers Rejected. Quick steps live in `lib/nextSteps.ts`, shared by Home and the lender file. Left out: the design's "weekly updates for all" banner, which undoes an import default we never had.
-6. Settings data quality: read-only lists of duplicates, missing amounts, placeholder files.
+6. **Done (27 Dec 2026, no browser check).** Settings data quality: read-only lists of companies entered twice, names that look alike, live deals with no amount, and placeholder files, each linking to its record. Hidden when there is nothing to fix. Amounts and placeholders are checked per deal, not per customer, and an amount of zero counts as missing. Left out: the design's "Remove them" button, because this step is read-only.
 
 Non-AI, small backend change:
 7. `lender_plans`, with a one-time import of what is in localStorage.

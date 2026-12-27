@@ -8987,6 +8987,49 @@ html[data-theme="ink-dark"] .lv46s b {
   line-height: 1.55;
 }
 
+.dqRow {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.dqTitle {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.dqNote {
+  margin-top: 3px;
+  font-size: var(--fs-xs);
+  color: var(--mut);
+  line-height: 1.6;
+}
+
+.dqList {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.8;
+}
+
+.dqLink {
+  padding: 0;
+  color: var(--text);
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
+}
+
+.dqLink:hover {
+  color: var(--gold);
+}
+
+.dqMore {
+  margin-top: 6px;
+  font-size: var(--fs-xs);
+}
+
 .stgFields {
   display: flex;
   flex-direction: column;
