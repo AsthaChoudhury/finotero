@@ -6,7 +6,7 @@ import { EditableCell } from '../components/customers/Editablecell';
 import { DocChips } from '../components/shared/DocChips';
 import type { DocRecord } from '../types/documents';
 import {
-IconPlus,IconTrash,IconWhatsapp,IconMail,IconClock
+IconWhatsapp,IconMail
 } from '../components/icons/icon';
 import { CommonActions } from '../components/shared/CommonActions';
 import { ReadNewFiles } from '../components/shared/ReadNewFiles';
@@ -20,7 +20,9 @@ disbursedByApp,disbursedOf,useApplications,useCommunications,useSettings,useChec
 import { useDeleteCompany,useSetCompanyDocumentStatus,useUpdateCompany,strOrNull } from '../lib/mutations';
 import { recordTab,type RecordTab } from '../lib/recordTabs';
 import { isParked } from '../types/pipeline';
-import { openMeeting } from '../lib/meetingBus';
+import { dealLine } from '../lib/customerHeader';
+import { CustomerHeader } from '../components/customers/record/CustomerHeader';
+import { CustomerToolbar } from '../components/customers/record/CustomerToolbar';
 import { DealDetailsPanel } from '../components/customers/record/DealDetailsPanel';
 import { DealPanel } from '../components/customers/record/DealPanel';
 import { HistoryPanel } from '../components/customers/record/HistoryPanel';
@@ -145,51 +147,53 @@ export const CustomerDetail: FC = () => {
 
   const canEditCompany = isAdmin || companyDeals.some((d) => d.assignedToId === currentUser?.id);
   const entityLabel = ENTITY_TYPE_LABELS[company.entityType];
-  const totalRequirement = companyDeals.reduce((s, d) => s + (d.amountRequested || 0), 0);
   const totalSanctioned = allApps.reduce((s, a) => s + (a.sanctionedAmount || 0), 0);
   const disbByApp = disbursedByApp(disbQ.data);
   const totalDisbursed = allApps.reduce((s, a) => s + disbursedOf(a, disbByApp), 0);
   const earliestDeal = companyDeals.reduce<ApiDeal | null>((m, d) => (!m || d.createdAt < m.createdAt ? d : m), null);
   const inBook = earliestDeal ? Math.round((nowTs - new Date(earliestDeal.createdAt).getTime()) / DAY) : null;
 
+  const onDelete = () => {
+    const what = [plural(companyDeals.length, 'deal'), plural(allApps.length, 'lender file')].filter(Boolean).join(' and ');
+    if (window.confirm(`Delete ${company.name}${what ? ` along with ${what}` : ''}? This can't be undone from the app.`)) {
+      navigate('/customers');
+      deleteCompany.mutate(company.id);
+    }
+  };
+
   return (
     <>
       <div className="top" ref={topRef}>
-        <div><h1>{company.name}</h1><div className="subT">{entityLabel}{inBook != null ? ` · in book ${inBook}d` : ''}</div></div>
+        <div><h1>{company.name}</h1>{inBook != null && <div className="subT">in book {inBook}d</div>}</div>
         <div style={{ display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap' }}>
-          {isAdmin && (
-            <button
-              className="btn gh" style={{ color: 'var(--red)' }} disabled={deleteCompany.isPending}
-              onClick={() => {
-                const what = [plural(companyDeals.length, 'deal'), plural(allApps.length, 'lender file')].filter(Boolean).join(' and ');
-                if (window.confirm(`Delete ${company.name}${what ? ` along with ${what}` : ''}? This can't be undone from the app.`)) {
-                  navigate('/customers');
-                  deleteCompany.mutate(company.id);
-                }
-              }}
-            >
-              <IconTrash />Delete customer
-            </button>
-          )}
           <CommonActions />
         </div>
       </div>
       <div className="body">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button className="btn" onClick={() => openMeeting({ companyId: company.id })}><IconClock />Schedule</button>
-            <button className="btn pri" onClick={() => setNewDealOpen(true)}><IconPlus />New deal</button>
-            {newDealOpen && (
-              <NewDealModal
-                companyId={company.id} companyName={company.name} products={productsQ.data ?? []} lenders={lendersQ.data ?? []}
-                agents={usersQ.data} isAdmin={isAdmin} defaultProductId={settingsQ.data?.defaultProductId ?? null}
-                onClose={() => setNewDealOpen(false)} onCreated={() => setNewDealOpen(false)}
-              />
-            )}
-            <button className="btn" style={{ color: 'var(--wa)' }} onClick={() => setCompose({ kind: 'status', channel: 'whatsapp' })}><IconWhatsapp />WhatsApp</button>
-            <button className="btn" onClick={() => setCompose({ kind: 'status', channel: 'email' })}><IconMail />Email</button>
-            {compose && <CustomerComposer companyId={company.id} kind={compose.kind} channel={compose.channel} onClose={() => setCompose(null)} />}
-          </div>
+          <CustomerHeader
+            name={company.name} entityLabel={entityLabel} users={usersQ.data}
+            assignDeal={isAdmin && companyDeals.length === 1 ? companyDeals[0] : null}
+            line={dealLine({
+              deals: companyDeals, applications: allApps, sanctioned: totalSanctioned, disbursed: totalDisbursed,
+              productName: (pid) => productsQ.data?.find((p) => p.id === pid)?.name ?? '',
+              docs: { inHand: docView?.inHand.length ?? 0, need: need.length },
+            })}
+          >
+            <CustomerToolbar
+              company={company} deals={companyDeals} dealApps={dealApps} lenders={lendersQ.data ?? []} products={productsQ.data ?? []}
+              isAdmin={isAdmin} currentUserId={currentUser?.id} deleting={deleteCompany.isPending}
+              onMessage={(channel) => setCompose({ kind: 'status', channel })} onNewDeal={() => setNewDealOpen(true)} onDelete={onDelete}
+            />
+          </CustomerHeader>
+          {newDealOpen && (
+            <NewDealModal
+              companyId={company.id} companyName={company.name} products={productsQ.data ?? []} lenders={lendersQ.data ?? []}
+              agents={usersQ.data} isAdmin={isAdmin} defaultProductId={settingsQ.data?.defaultProductId ?? null}
+              onClose={() => setNewDealOpen(false)} onCreated={() => setNewDealOpen(false)}
+            />
+          )}
+          {compose && <CustomerComposer companyId={company.id} kind={compose.kind} channel={compose.channel} onClose={() => setCompose(null)} />}
 
           <RecordTabs
             current={tab} top={topH} onSelect={selectTab}
@@ -199,10 +203,7 @@ export const CustomerDetail: FC = () => {
           <div id="rec-tabpanel" role="tabpanel" aria-labelledby={`rec-tab-${tab}`} style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
             {tab === 'overview' && (
               <>
-                <WhereItStands
-                  applications={allApps} requirement={totalRequirement} sanctioned={totalSanctioned}
-                  disbursed={totalDisbursed} docsOutstanding={need.length ? pending.length + query.length : null}
-                />
+                <WhereItStands applications={allApps} />
                 {companyDeals.length === 0 && (
                   <div className="panel"><div className="empty">No deals yet for this company.</div></div>
                 )}
@@ -211,11 +212,11 @@ export const CustomerDetail: FC = () => {
                     key={deal.id}
                     deal={deal}
                     applications={dealApps[deal.id] || []}
-                    lenders={lendersQ.data ?? []}
                     products={productsQ.data ?? []}
                     users={usersQ.data}
                     isAdmin={isAdmin}
                     currentUserId={currentUser?.id}
+                    showAssign={companyDeals.length > 1}
                   />
                 ))}
               </>

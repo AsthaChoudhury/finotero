@@ -1,18 +1,10 @@
 import type { FC } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { fmtA, fmtD, isSettled, stg } from '../../../types/pipeline';
+import { fmtD, isSettled, stg } from '../../../types/pipeline';
 import type { ApiApplication } from '../../../lib/queries';
 
-interface Props {
-  applications: ApiApplication[];
-  requirement: number;
-  sanctioned: number;
-  disbursed: number;
-  /** null when no checklist is set up, so it does not read as complete. */
-  docsOutstanding: number | null;
-}
-
-export const WhereItStands: FC<Props> = ({ applications, requirement, sanctioned, disbursed, docsOutstanding }) => {
+/** Next steps on the live files. The totals are in CustomerHeader. */
+export const WhereItStands: FC<{ applications: ApiApplication[] }> = ({ applications }) => {
   const navigate = useNavigate();
   const today = new Date().toLocaleDateString('en-CA'); // local date as YYYY-MM-DD
   const live = applications.filter((a) => !isSettled(a.status));
@@ -25,13 +17,6 @@ export const WhereItStands: FC<Props> = ({ applications, requirement, sanctioned
     <div className="panel">
       <h3>Where it stands</h3>
       <div style={{ padding: '0 17px 14px' }}>
-        <div className="covLine">
-          <span><b className="mono">{fmtA(requirement)}</b>Requirement</span>
-          <span><b className="mono">{fmtA(sanctioned)}</b>Sanctioned</span>
-          <span><b className="mono">{fmtA(disbursed)}</b>Disbursed</span>
-          <span><b className="mono">{live.length} of {applications.length}</b>Files live</span>
-          <span><b className="mono">{docsOutstanding ?? '—'}</b>Documents outstanding</span>
-        </div>
         {steps.slice(0, 5).map((a) => {
           const late = !!a.nextActionDate && a.nextActionDate.slice(0, 10) < today;
           return (
@@ -43,7 +28,9 @@ export const WhereItStands: FC<Props> = ({ applications, requirement, sanctioned
             </div>
           );
         })}
-        {live.length > 0 && !steps.length && <div style={{ fontSize: 12, color: 'var(--dim)' }}>No next step is set on any live file.</div>}
+        {!steps.length && (
+          <div style={{ fontSize: 12, color: 'var(--dim)' }}>{live.length ? 'No next step is set on any live file.' : 'No live lender files.'}</div>
+        )}
       </div>
     </div>
   );

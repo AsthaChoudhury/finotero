@@ -1,0 +1,44 @@
+import type { FC,ReactNode } from 'react';
+import { fmtD } from '../../../types/pipeline';
+import type { DealLineItem } from '../../../lib/customerHeader';
+import type { ApiDeal,ApiUser } from '../../../lib/queries';
+import { AssignSelect } from './AssignSelect';
+
+interface Props {
+  name: string;
+  entityLabel: string;
+  line: DealLineItem[];
+  /** The customer's only deal, for an admin. With several deals each card has its own assignee. */
+  assignDeal: ApiDeal | null;
+  users: ApiUser[] | undefined;
+  /** The toolbar. */
+  children: ReactNode;
+}
+
+/** Top of the customer page: identity and numbers, one toolbar, one meta line. */
+export const CustomerHeader: FC<Props> = ({ name, entityLabel, line, assignDeal, users, children }) => {
+  const assignedBy = users?.find((u) => u.id === assignDeal?.assignedById)?.name;
+  return (
+    <div className="recHead">
+      <div className="recSum">
+        <div className="recSumTop">
+          <b>{name}</b>
+          <span className="recTag">{entityLabel}</span>
+        </div>
+        <div className="recDeal">
+          <span className="lbl">The deal</span>
+          {line.map((i) => <span key={i.key} style={i.color ? { color: i.color } : undefined}>{i.text}</span>)}
+        </div>
+      </div>
+      {children}
+      {assignDeal && (
+        <div className="recMeta">
+          Assigned to <AssignSelect deal={assignDeal} users={users} />
+          {assignDeal.assignedToId && assignDeal.assignedAt && (
+            <span>since {fmtD(assignDeal.assignedAt)}{assignedBy ? ` by ${assignedBy}` : ''}</span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};

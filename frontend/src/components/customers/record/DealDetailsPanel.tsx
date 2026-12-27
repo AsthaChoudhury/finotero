@@ -24,7 +24,7 @@ interface Props {
   currentUserId: string | undefined;
 }
 
-/** The mandate and editable fields of one deal. Its actions are in DealPanel. */
+/** The mandate and editable fields of one deal. Its actions are in CustomerToolbar. */
 export const DealDetailsPanel: FC<Props> = ({ deal: d, applications: list, lenders, products, companyEmail, isAdmin, currentUserId }) => {
   const navigate = useNavigate();
   const canLog = isAdmin || (!!currentUserId && d.assignedToId === currentUserId);

@@ -39,7 +39,7 @@ Design tabs, in order: Overview, Debt schedule, Lenders, Charts, Emails, Documen
 | Feature | Status | Design lines | AI |
 |---|---|---|---|
 | Tab bar with counts | Done (5 tabs) | `11` 217-262, `v52` 263-278 | No |
-| Header: identity, numbers, one toolbar | Partial | `05` 1427-1461, `11` 235-243 | No |
+| Header: identity, numbers, one toolbar | Done, for what exists | live: `05` 4475-4515, `11` 230-242, `04` 3060-3083, `13` 449-450 | No |
 | Where it stands, next steps | Partial | `08` 33-84 | Partly: Claude's priorities wait for step 19 |
 | Lenders as rows, parked ones last | Partial | `13` 376-419 | No, except email lines |
 | Lenders at a glance | Missing | `v52` 249-262 | No |
@@ -113,7 +113,7 @@ The production CSP is `connect-src 'self'`, so all AI and Google calls must go t
 Each step is one small PR with lint, tests and build passing. Steps 1-6 are non-AI with no backend change:
 1. **Done (27 Dec 2026, browser check passed).** Review the customer page work; fix regressions; delete the patch file.
 2. **Done (27 Dec 2026).** Customer page tab bar: Overview, Lenders, Documents, Activity, Details. `DealPanel` is split: actions in Overview, mandate and fields in Details (`DealDetailsPanel`).
-3. Customer header: identity, numbers, one toolbar.
+3. **Done (27 Dec 2026, browser check passed).** Customer header: identity, deal line, one toolbar. With several deals, a toolbar action asks which deal and each card keeps its assignee. Left out until built: financial figures, rating and industry chips, promoters, sources line, and the Ask, Notes, One-pager, Internal note and Analytics buttons. Schedule and New deal are ours, kept in the toolbar.
 4. Lenders tab: rows, parked ones last, at-a-glance panel.
 5. Reminders and Legal Vet rule check; add tests in `frontend/tests`.
 6. Settings data quality: read-only lists of duplicates, missing amounts, placeholder files.

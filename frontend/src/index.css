@@ -10694,3 +10694,48 @@ html[data-theme="ink-dark"] .dgOpen {
 @media (max-width: 820px) {
   .recTabs button { padding: 9px 11px 8px; font-size: 13.5px; }
 }
+
+/* Customer page header: identity and numbers, one toolbar, one meta line */
+.recHead { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.recSum { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; }
+.recSumTop { display: flex; gap: 6px 10px; align-items: center; flex-wrap: wrap; justify-content: space-between; font-size: var(--fs-md); }
+
+.recTag {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--mut);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 2px 8px;
+}
+
+.recDeal { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; margin-top: 10px; font-size: var(--fs-sm); }
+.recDeal span:not(.lbl, :last-child)::after { content: '·'; color: var(--faint); margin-left: 8px; }
+.recTools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.recEnd { display: flex; gap: 8px; margin-left: auto; }
+.recMeta { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 13px; color: var(--dim); }
+
+.recPick { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow-y: auto; }
+
+.recPick button {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  text-align: left;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.recPick button:hover:not(:disabled) { background: var(--raise); }
+.recPick button:disabled { opacity: .55; cursor: not-allowed; }
+.recPickNote { margin-left: auto; font-size: 12px; color: var(--dim); }
+
+@media (max-width: 820px) {
+  /* On a phone the tabs come first, and the toolbar scrolls sideways. */
+  .recTabs { order: -2; }
+  .recHead { order: -1; }
+  .recTools { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
+  .recTools .btn { flex: none; white-space: nowrap; min-height: 30px; padding: 4px 10px; }
+}
