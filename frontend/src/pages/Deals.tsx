@@ -7,7 +7,9 @@ import {
   type Stage,
 } from '../types/pipeline';
 import { CommonActions } from '../components/shared/CommonActions';
-import { useApplications, type ApiApplication } from '../lib/queries';
+import { useApplications, useDisbursements, type ApiApplication } from '../lib/queries';
+import { paidThisFy } from '../lib/payouts';
+import { useStars } from '../lib/useStars';
 import { canTransition, useChangeApplicationStatus } from '../lib/mutations';
 import { showToast } from '../components/shared/Toast';
 import { errorMessage } from '../lib/api';
@@ -106,16 +108,6 @@ const MIN_VAL_TABS: [number, string][] = [
 
 const ZOOMS = [0.5, 0.65, 0.8, 1];
 
-const fyStartISO = () => {
-  const now = new Date();
-  const year =
-    now.getMonth() >= 3
-      ? now.getFullYear()
-      : now.getFullYear() - 1;
-
-  return `${year}-04-01`;
-};
-
 const amountOf = (app: DealApp) =>
   Number(app.sanctionedAmount || app.loggedAmount) || 0;
 
@@ -146,6 +138,9 @@ const groupByCustomer = (list: DealApp[]): DealApp[][] => {
 export const Deals: FC = () => {
   const navigate = useNavigate();
   const appsQ = useApplications();
+  const disbQ = useDisbursements();
+  const { stars } = useStars();
+  const starred = useMemo(() => new Set(stars), [stars]);
   const changeStatus = useChangeApplicationStatus();
   const boardRef = useRef<HTMLDivElement>(null);
 
@@ -218,28 +213,18 @@ export const Deals: FC = () => {
     }
   };
 
+  const failedQ = [appsQ, disbQ].find((q) => q.isError);
   const applications = useMemo(() => appsQ.data ?? [], [appsQ.data]);
 
-  // Preserve the existing amount filter and financial-year filter.
+  const disbursements = disbQ.data;
+
+  // Disbursed shows only files paid out this financial year.
   const filteredApplications = useMemo(() => {
-    const fy = fyStartISO();
-
-    return applications.filter((app) => {
-      if (amountOf(app) < minVal) return false;
-
-      if (app.status === 'disbursed') {
-        const date = (
-          app.outcomeDate ??
-          app.stageAt ??
-          ''
-        ).slice(0, 10);
-
-        if (!date || date < fy) return false;
-      }
-
-      return true;
-    });
-  }, [applications, minVal]);
+    const paid = paidThisFy(applications, disbursements ?? []);
+    return applications.filter(
+      (app) => amountOf(app) >= minVal && (app.status !== 'disbursed' || paid.has(app.id))
+    );
+  }, [applications, disbursements, minVal]);
 
   const groups = useMemo(() => {
     return BOARD_GROUPS.map((group) => {
@@ -426,18 +411,18 @@ export const Deals: FC = () => {
       </div>
 
       <div className="body">
-        {appsQ.isError ? (
+        {failedQ ? (
           <div className="empty" style={{ color: 'var(--red)' }}>
-            Couldn't load deals: {errorMessage(appsQ.error)}{' '}
+            Couldn't load deals: {errorMessage(failedQ.error)}{' '}
             <button
               className="btn gh"
               style={{ fontSize: 11 }}
-              onClick={() => appsQ.refetch()}
+              onClick={() => [appsQ, disbQ].forEach((q) => q.isError && q.refetch())}
             >
               Retry
             </button>
           </div>
-        ) : appsQ.isPending ? (
+        ) : appsQ.isPending || disbQ.isPending ? (
           <div className="empty">Loading deals…</div>
         ) : (
           <>
@@ -783,6 +768,7 @@ export const Deals: FC = () => {
                                           }
                                         }}
                                       >
+                                        {starred.has(app.companyId) && <span className="dStar" role="img" aria-label="Starred">★</span>}
                                         {app.companyName}
                                       </span>
 
@@ -871,6 +857,7 @@ export const Deals: FC = () => {
                                         navigate(`/customers/${firstApp.companyId}`);
                                       }}
                                     >
+                                      {starred.has(firstApp.companyId) && <span className="dStar" role="img" aria-label="Starred">★</span>}
                                       {firstApp.companyName}
                                     </button>
 

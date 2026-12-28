@@ -7,9 +7,9 @@ import { CommonActions } from '../components/shared/CommonActions';
 import { CustomerComposer } from '../components/shared/Composers';
 import { showToast } from '../components/shared/Toast';
 import { api, errorMessage, unwrap, type ApiEnvelope } from '../lib/api';
-import { toMeeting } from '../lib/book';
 import { openMeeting } from '../lib/meetingBus';
-import { addDays, buildReminders, type ReminderRow } from '../lib/reminders';
+import { addDays, type ReminderRow } from '../lib/reminders';
+import { useReminders } from '../lib/useReminders';
 import {
   fetchApplication,
   queryKeys,
@@ -137,33 +137,7 @@ export const Reminders: FC = () => {
     },
   });
 
-  const all = useMemo<ReminderRow[]>(() => {
-    const [companies, deals, applications, lenders, meetings, checklist, companyDocs] = [
-      companiesQ.data,
-      dealsQ.data,
-      appsQ.data,
-      lendersQ.data,
-      meetingsQ.data,
-      checklistQ.data,
-      docsQ.data,
-    ];
-    if (!companies || !deals || !applications || !lenders || !meetings || !checklist || !companyDocs) return [];
-    const built = buildReminders({
-      companies,
-      deals,
-      applications,
-      lenders,
-      meetings: meetings.map(toMeeting),
-      checklist,
-      companyDocs,
-    });
-    const seenIds = new Set<string>();
-    return built.filter((r) => {
-      if (seenIds.has(r.id)) return false;
-      seenIds.add(r.id);
-      return true;
-    });
-  }, [companiesQ.data, dealsQ.data, appsQ.data, lendersQ.data, meetingsQ.data, checklistQ.data, docsQ.data]);
+  const all = useReminders();
 
   const [winPicked, setWin] = useState<string | null>(null);
   const win = winPicked ?? settingsQ.data?.remDefaultWin ?? 'now';
@@ -655,7 +629,7 @@ export const Reminders: FC = () => {
               <span>
                 <b>Manual:</b> nothing is chased on its own — tick the box on any reminder (or Select all), then choose{' '}
                 <b>Send today</b> to open a draft for each customer, or <b>Send after {pushDays} days</b> to push the whole
-                selection out instead. Only customers you have given a cadence show a status reminder. Change the push
+                selection out instead. A status reminder needs a cadence you have set and a live lender file. Change the push
                 interval in Settings, or any single customer's cadence on their own page.
               </span>
             </div>

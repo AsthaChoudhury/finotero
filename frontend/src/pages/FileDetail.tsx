@@ -3,31 +3,21 @@ import { useNavigate, useParams } from 'react-router-dom';
 import axios from 'axios';
 import { fmtA, fmtD, MANDATE_ST, stg } from '../types/pipeline';
 import { LAGR_ST } from '../types/lender';
+import { LogFileModal } from '../components/customers/LogFileModal';
 import { StageSelect } from '../components/customers/Stageselect';
 import { IconArrow, IconBank, IconMail, IconClock, IconPlus, IconTrash, IconWhatsapp } from '../components/icons/icon';
 import { localIsoDate } from '../lib/date';
+import { appendRemark } from '../lib/remarks';
 import { useAuth } from '../context/AuthContext';
 import { CommonActions } from '../components/shared/CommonActions';
 import { CustomerComposer, LenderComposer } from '../components/shared/Composers';
 import { errorMessage } from '../lib/api';
 import { disbursedByApp, disbursedOf, useApplication, useApplications, useDeals, useDisbursements, useLenders, useProducts } from '../lib/queries';
 import { Tranches } from '../components/shared/Tranches';
+import { DeclineReasons } from '../components/shared/DeclineReasons';
 import { PickCell } from '../components/shared/PickCell';
 import { canTransition, numOrNull, strOrNull, useChangeApplicationStatus, useDeleteApplication, useUpdateApplication } from '../lib/mutations';
-
-const NEXT_STEPS: Record<string, { label: string; to: string }[]> = {
-  meeting: [{ label: 'Mandate signed', to: 'mandate' }, { label: 'Not interested', to: 'custrej' }],
-  mandate: [{ label: 'Mandate signed', to: 'docs' }, { label: 'Not interested', to: 'custrej' }],
-  docs: [{ label: 'Docs complete', to: 'login' }, { label: 'Park', to: 'hold' }],
-  login: [{ label: 'Awaiting feedback', to: 'feedback' }, { label: 'Rejected', to: 'rejected' }],
-  feedback: [{ label: 'Queries raised', to: 'queries' }, { label: 'Sanctioned', to: 'sanction' }, { label: 'Rejected', to: 'rejected' }],
-  queries: [{ label: 'Queries answered', to: 'feedback' }, { label: 'PD call set', to: 'pd' }, { label: 'Rejected', to: 'rejected' }],
-  pd: [{ label: 'PD done', to: 'sanction' }, { label: 'Rejected', to: 'rejected' }],
-  legal: [{ label: 'Vetting done', to: 'sanction' }, { label: 'Park', to: 'hold' }],
-  sanction: [{ label: 'Term sheet in', to: 'ts' }, { label: 'Rejected', to: 'rejected' }, { label: 'Park', to: 'hold' }],
-  ts: [{ label: 'TS accepted', to: 'disbpend' }, { label: 'Customer dropped', to: 'custrej' }],
-  disbpend: [{ label: 'Money received', to: 'disbursed' }, { label: 'Park', to: 'hold' }],
-};
+import { NEXT_STEPS } from '../lib/nextSteps';
 
 const tomorrowISO = () => {
   const d = new Date();
@@ -51,6 +41,8 @@ export const FileDetail: FC = () => {
   const deleteApp = useDeleteApplication();
   const [custMsg, setCustMsg] = useState<'whatsapp' | 'email' | null>(null);
   const [lenderMsg, setLenderMsg] = useState<'file_to_lender' | 'lender_status' | null>(null);
+  const [logging, setLogging] = useState(false);
+  const [update, setUpdate] = useState('');
   const { currentUser } = useAuth();
 
   const a = appQ.data;
@@ -104,6 +96,10 @@ export const FileDetail: FC = () => {
 
   const patch = (changes: Parameters<typeof updateApp.mutate>[0]['changes']) => updateApp.mutate({ app: a, changes });
   const canWork = currentUser?.role === 'ADMIN' || deal.assignedToId === currentUser?.id;
+  const addUpdate = () => {
+    if (!update.trim() || updateApp.isPending) return;
+    updateApp.mutate({ app: a, changes: { lenderRemarks: appendRemark(a.lenderRemarks, update) } }, { onSuccess: () => setUpdate('') });
+  };
   const move = (to: string) => { if (to !== a.status) changeStatus.mutate({ app: a, to }); };
 
   return (
@@ -130,6 +126,13 @@ export const FileDetail: FC = () => {
 
       {custMsg && <CustomerComposer companyId={deal.companyId} dealId={deal.id} kind="status" channel={custMsg} onClose={() => setCustMsg(null)} />}
       {lenderMsg && <LenderComposer dealId={deal.id} applicationId={a.id} kind={lenderMsg} onClose={() => setLenderMsg(null)} />}
+      {logging && (
+        <LogFileModal
+          deal={deal} companyName={deal.companyName} applications={(appsQ.data ?? []).filter((x) => x.dealId === deal.id)}
+          lenders={lendersQ.data ?? []} products={productsQ.data ?? []} isAdmin={currentUser?.role === 'ADMIN'}
+          onClose={() => setLogging(false)}
+        />
+      )}
       <div className="body">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div className="pairRow">
@@ -172,7 +175,7 @@ export const FileDetail: FC = () => {
                 <button className="pAct" disabled={!l} onClick={(e) => { e.stopPropagation(); if (l) navigate(`/lenders/${encodeURIComponent(l.name)}`); }}><IconBank />Lender page</button>
                 <button className="pAct" disabled={!canWork} onClick={(e) => { e.stopPropagation(); setLenderMsg('file_to_lender'); }}><IconMail />Email docs to {lenderName}</button>
                 <button className="pAct" disabled={!canWork} onClick={(e) => { e.stopPropagation(); setLenderMsg('lender_status'); }}><IconClock />Status update to {lenderName}</button>
-                <button className="pAct" onClick={(e) => { e.stopPropagation(); navigate(`/customers/${deal.companyId}`); }}><IconPlus />Another lender</button>
+                <button className="pAct" disabled={!canWork} onClick={(e) => { e.stopPropagation(); setLogging(true); }}><IconPlus />Another lender</button>
               </div>
             </div>
           </div>
@@ -266,6 +269,20 @@ export const FileDetail: FC = () => {
                     style={{ width: '100%', marginTop: 4, resize: 'vertical' }}
                   />
                 </label>
+                {canWork && (
+                  <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+                    <input
+                      value={update} onChange={(e) => setUpdate(e.target.value)} aria-label="Add an update to the lender remarks"
+                      placeholder="Add an update — keeps the old text, stamps today’s date"
+                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addUpdate(); } }}
+                      style={{ flex: 1, minWidth: 150, fontSize: 'var(--fs-xs)' }}
+                    />
+                    <button type="button" className="btn gh" disabled={!update.trim() || updateApp.isPending} onClick={addUpdate}>
+                      <IconPlus />Add, don’t overwrite
+                    </button>
+                  </div>
+                )}
+                {a.status === 'rejected' && <DeclineReasons app={a} canEdit={canWork} />}
               </div>
             </div>
           </div>

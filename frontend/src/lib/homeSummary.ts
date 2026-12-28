@@ -1,3 +1,4 @@
+import { fyStartIso } from './payouts';
 import { defaultSources, type Source } from '../components/shared/SourcesBar';
 import { localIsoDate } from './date';
 import { PHASES, isSettled } from '../types/pipeline';
@@ -54,7 +55,7 @@ export const buildHomeSummary = (input: {
   const today = isoDay(now);
   const thisMonth = today.slice(0, 7);
   const lastMonth = isoDay(new Date(now.getFullYear(), now.getMonth() - 1, 15)).slice(0, 7);
-  const fyStart = isoDay(new Date(now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1, 3, 1));
+  const fyStart = fyStartIso(now);
 
   const lenderName = (id: string | null) => lenders.find((l) => l.id === id)?.name ?? '';
   const productName = (id: string | null) => products.find((p) => p.id === id)?.name ?? '';

@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,4 +32,20 @@ public interface CompanyRepository extends JpaRepository<Company, UUID> {
     @Query("SELECT count(c) > 0 FROM Company c WHERE c.id = :id AND c.organization.id = :orgId AND c.deletedAt IS NULL AND "
             + AGENT_CAN_SEE)
     boolean isVisibleToAgent(@Param("id") UUID id, @Param("orgId") UUID orgId, @Param("userId") UUID userId);
+
+    @Query("SELECT c.id FROM Company c WHERE c.id IN :ids AND c.organization.id = :orgId AND c.deletedAt IS NULL")
+    List<UUID> filterActive(@Param("ids") Collection<UUID> ids, @Param("orgId") UUID orgId);
+
+    @Query("SELECT c.id FROM Company c WHERE c.id IN :ids AND c.organization.id = :orgId AND c.deletedAt IS NULL AND "
+            + AGENT_CAN_SEE)
+    List<UUID> filterVisibleToAgent(@Param("ids") Collection<UUID> ids, @Param("orgId") UUID orgId,
+            @Param("userId") UUID userId);
+
+    /**
+     * Holds the customer's row until the transaction ends. Take it before adding anything to a customer, so nothing
+     * lands on one that is being merged or deleted.
+     */
+    @Query(value = "SELECT id FROM companies WHERE id = :id AND organization_id = :orgId AND deleted_at IS NULL "
+            + "FOR UPDATE", nativeQuery = true)
+    Optional<UUID> lockActive(@Param("id") UUID id, @Param("orgId") UUID orgId);
 }

@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type FC } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Panel } from '../components/shared/Panel';
 import { fmtA, stg } from '../types/pipeline';
 import {
@@ -9,6 +9,7 @@ import {
 import { CommonActions } from '../components/shared/CommonActions';
 import { IconCheck, IconClock, IconFile, IconX } from '../components/icons/icon';
 import { DiagnosticBoard, DiagnosticEditor } from '../components/analytics/Diagnostic';
+import { CustomerPicker } from '../components/analytics/CustomerPicker';
 import { isDiag } from '../lib/diagnostic';
 import { fileToLines } from '../lib/statementReader';
 import { errorMessage } from '../lib/api';
@@ -229,6 +230,7 @@ const CreditReads: FC<{ onOpenDiagForCustomer: (companyId: string) => void }> = 
                 >
                   Financing diagnostic
                 </button>
+                <Link className="btn" style={{ fontSize: 12 }} to={`/analytics/${current.customerId}`}>Full analysis</Link>
                 <button
                   type="button"
                   className="btn"
@@ -522,14 +524,24 @@ const CreditReads: FC<{ onOpenDiagForCustomer: (companyId: string) => void }> = 
 
 type DgTarget = { id?: string; companyId?: string; demo?: boolean };
 
+type AnalyticsTab = 'diag' | 'customers' | 'reads';
+const SUBTITLE: Record<AnalyticsTab, string> = {
+  diag: 'Where each customer’s funding gap is, and what to sell into it', customers: 'Each customer, read the way a lender would', reads: 'Credit report reader',
+};
+
 export const Analytics: FC = () => {
   const analysesQ = useCreditAnalyses();
-  const [tab, setTab] = useState<'diag' | 'reads'>('diag');
-  const [dg, setDg] = useState<DgTarget | null>(null);
+  // Links from elsewhere open a tab, a saved diagnostic or a customer's new one.
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<AnalyticsTab>(() => (['customers', 'reads'] as const).find((t) => t === params.get('tab')) ?? 'diag');
+  const [dg, setDg] = useState<DgTarget | null>(() => {
+    const [id, companyId] = [params.get('diagnostic'), params.get('customer')];
+    return id ? { id } : companyId ? { companyId } : null;
+  });
   const [dgDirty, setDgDirty] = useState(false);
   const reads = (analysesQ.data ?? []).filter((a) => !isDiag(a)).length;
 
-  const switchTab = (next: 'diag' | 'reads') => {
+  const switchTab = (next: AnalyticsTab) => {
     if (next === tab) return;
     if (tab === 'diag' && dg && dgDirty && !window.confirm('Leave without saving your diagnostic changes?')) {
       return;
@@ -551,17 +563,18 @@ export const Analytics: FC = () => {
   return (
     <>
       <div className="top">
-        <div><h1>Analytics</h1><div className="subT">{tab === 'diag' ? 'Where each customer’s funding gap is, and what to sell into it' : 'Credit report reader'}</div></div>
+        <div><h1>Analytics</h1><div className="subT">{SUBTITLE[tab]}</div></div>
         <div style={{ display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap' }}>
           <div className="tabs">
             <button type="button" className={`tab${tab === 'diag' ? ' on' : ''}`} onClick={() => switchTab('diag')}>Financing diagnostic</button>
+            <button type="button" className={`tab${tab === 'customers' ? ' on' : ''}`} onClick={() => switchTab('customers')}>Customers</button>
             <button type="button" className={`tab${tab === 'reads' ? ' on' : ''}`} onClick={() => switchTab('reads')}>Credit report reads{reads ? ` (${reads})` : ''}</button>
           </div>
           <CommonActions />
         </div>
       </div>
       <div className="body">
-        {tab === 'reads' ? <CreditReads onOpenDiagForCustomer={openDiagForCustomer} />
+        {tab === 'customers' ? <CustomerPicker /> : tab === 'reads' ? <CreditReads onOpenDiagForCustomer={openDiagForCustomer} />
           : dg && analysesQ.data ? (
             <DiagnosticEditor
               key={JSON.stringify(dg)}

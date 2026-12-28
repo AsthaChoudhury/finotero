@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type FC } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { fmtA, isSettled } from '../types/pipeline';
-import { IconPlus } from '../components/icons/icon';
+import { IconPlus, IconRefresh } from '../components/icons/icon';
 import { CommonActions } from '../components/shared/CommonActions';
 import { useAuth } from '../context/AuthContext';
 import { errorMessage } from '../lib/api';
 import { useApplications, useDeals, useProducts, useUsers, type ApiApplication } from '../lib/queries';
 import { useCreateUser, useResetUserPassword, useUpdateDeal, useUpdateUser } from '../lib/mutations';
+import { keepOrder } from '../lib/stickyOrder';
 import { showToast } from '../components/shared/Toast';
 
 interface AgentStats { custN: number; liveN: number; pipeVal: number; overdue: number; disb: number }
@@ -28,6 +29,8 @@ export const Team: FC = () => {
   const [teamQ, setTeamQ] = useState('');
   const [params] = useSearchParams();
   const [teamFilt, setTeamFilt] = useState(params.get('agent') || 'all');
+  const [pinned, setPinned] = useState<string[] | null>(null);
+  const pickFilt = (f: string) => { setTeamFilt(f); setPinned(null); };
   const bookRef = useRef<HTMLDivElement>(null);
   const scrolled = useRef(false);
   useEffect(() => {
@@ -46,6 +49,7 @@ export const Team: FC = () => {
   const [resetPin, setResetPin] = useState('');
 
   const bulkAssign = async () => {
+    pinRows();
     const picked = (dealsQ.data ?? []).filter((d) => sel.has(d.id) && (d.assignedToId || '') !== bulkTo);
     const results = await Promise.allSettled(picked.map((deal) => updateDeal.mutateAsync({ deal, changes: { assignedToId: bulkTo || null } })));
     const ok = results.filter((r) => r.status === 'fulfilled').length;
@@ -95,11 +99,11 @@ export const Team: FC = () => {
     return { custN: new Set(myDeals.map((d) => d.companyId)).size, liveN: live.length, pipeVal, overdue, disb };
   };
 
-  const dealRows = useMemo(() => {
+  const { dealRows, outOfOrder } = useMemo(() => {
     const tq = teamQ.trim().toLowerCase();
     const agentName = (id: string | null) => users.find((u) => u.id === id)?.name ?? '';
-    return deals
-      .map((d) => ({ d, live: apps.filter((a) => a.dealId === d.id && !isSettled(a.status)) }))
+    const all = deals.map((d) => ({ d, live: apps.filter((a) => a.dealId === d.id && !isSettled(a.status)) }));
+    const matching = all
       .filter(({ d, live }) => {
         if (teamFilt === 'unassigned' && d.assignedToId) return false;
         if (teamFilt === 'active' && !live.length) return false;
@@ -107,8 +111,19 @@ export const Team: FC = () => {
         if (tq && !`${d.companyName} ${d.referrer || ''} ${productName(d.productId)}`.toLowerCase().includes(tq)) return false;
         return true;
       })
-      .sort((a, b) => (agentName(a.d.assignedToId) || '￿').localeCompare(agentName(b.d.assignedToId) || '￿') || a.d.companyName.localeCompare(b.d.companyName));
-  }, [deals, apps, users, teamQ, teamFilt]); // eslint-disable-line react-hooks/exhaustive-deps
+      .sort((a, b) => (agentName(a.d.assignedToId) || '￿').localeCompare(agentName(b.d.assignedToId) || '￿') || a.d.companyName.localeCompare(b.d.companyName))
+      .map(({ d }) => d.id);
+    const byId = new Map(all.map((r) => [r.d.id, r]));
+    const matches = new Set(matching);
+    const rows = keepOrder(pinned, matching).flatMap((id) => {
+      const r = byId.get(id);
+      return r ? [{ ...r, moved: !matches.has(id) }] : [];
+    });
+    return { dealRows: rows, outOfOrder: rows.some((r, i) => r.d.id !== matching[i]) };
+  }, [deals, apps, users, teamQ, teamFilt, pinned]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Assigning keeps every row where it is until the filter or search changes, or Re-sort is pressed.
+  const pinRows = () => setPinned(dealRows.map(({ d }) => d.id));
 
   const lendCell = (live: ApiApplication[]) => {
     const ns = live.map((a) => a.lenderName || 'Unassigned');
@@ -137,7 +152,7 @@ export const Team: FC = () => {
         <div className="body">
           <div className="empty" style={{ color: 'var(--red)' }}>
             Couldn't load the team: {errorMessage(failed.error)}{' '}
-            <button className="btn gh" style={{ fontSize: 11 }} onClick={() => queries.forEach((q) => q.isError && q.refetch())}>Retry</button>
+            <button className="btn gh" style={{ fontSize: 'var(--fs-xs)' }} onClick={() => queries.forEach((q) => q.isError && q.refetch())}>Retry</button>
           </div>
         </div>
       </>
@@ -156,13 +171,13 @@ export const Team: FC = () => {
             {agentUsers.map((u) => {
               const s = statsFor(u.id);
               return (
-                <div key={u.id} className="panel teamCard" style={{ cursor: 'pointer' }} title="Show this agent's deals" onClick={() => setTeamFilt(u.id)}>
+                <div key={u.id} className="panel teamCard" style={{ cursor: 'pointer' }} title="Show this team member's deals" onClick={() => pickFilt(u.id)}>
                   <div className="teamCardHead">
                     <span className="teamCardName" title={u.name}>{u.name}</span>
-                    <span style={{ fontSize: 11, color: 'var(--acc)', flex: 'none' }}>View book ›</span>
+                    <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--acc)', flex: 'none' }}>View book ›</span>
                   </div>
                   <div className="teamStats">
-                    {([['Customers', s.custN], ['Live files', s.liveN], ['Pipeline', fmtA(s.pipeVal)], ['Overdue', s.overdue]] as const).map(([l, v]) => (
+                    {([['Customers', s.custN], ['Live files', s.liveN], ['Pipeline', s.pipeVal ? `₹${fmtA(s.pipeVal)} Cr` : '—'], ['Overdue', s.overdue]] as const).map(([l, v]) => (
                       <div className="teamStat" key={l}>
                         <div className="lbl">{l}</div>
                         <div className="v mono" style={{ color: l === 'Overdue' && s.overdue ? 'var(--red)' : undefined }}>{v}</div>
@@ -182,11 +197,11 @@ export const Team: FC = () => {
           </div>
 
           <div className="panel" style={{ padding: 16 }}>
-            <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 10 }}>Agents</div>
+            <div style={{ fontWeight: 600, fontSize: 'var(--fs-md)', marginBottom: 10 }}>Team members</div>
             <div className="tw" style={{ maxHeight: 'none', border: 'none', borderRadius: 0 }}>
             <table style={{ width: '100%', minWidth: 560, borderCollapse: 'collapse' }}>
               <thead>
-                <tr style={{ textAlign: 'left', fontSize: 11, color: 'var(--dim)' }}>
+                <tr style={{ textAlign: 'left', fontSize: 'var(--fs-xs)', color: 'var(--dim)' }}>
                   <th style={{ padding: '6px 10px' }}>Name</th><th style={{ padding: '6px 10px' }}>Role</th>
                   <th style={{ padding: '6px 10px' }}>Email</th><th style={{ padding: '6px 10px' }}>Password</th>
                   <th style={{ padding: '6px 10px' }} />
@@ -198,51 +213,51 @@ export const Team: FC = () => {
                   return (
                   <tr key={u.id} style={{ borderTop: '1px solid var(--line)', opacity: u.isActive === false ? 0.55 : undefined }}>
                     <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}>
-                      {u.role === 'AGENT' ? <button className="lnk" style={{ fontWeight: 600 }} onClick={() => setTeamFilt(u.id)}>{u.name}</button> : <span style={{ fontWeight: 600 }}>{u.name}</span>}
-                      {isMe && <span style={{ fontSize: 11, color: 'var(--dim)' }}> (you)</span>}
-                      {u.isActive === false && <span style={{ fontSize: 11, color: 'var(--dim)' }}> · deactivated</span>}
+                      {u.role === 'AGENT' ? <button className="lnk" style={{ fontWeight: 600 }} onClick={() => pickFilt(u.id)}>{u.name}</button> : <span style={{ fontWeight: 600 }}>{u.name}</span>}
+                      {isMe && <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--dim)' }}> (you)</span>}
+                      {u.isActive === false && <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--dim)' }}> · deactivated</span>}
                     </td>
-                    <td style={{ padding: '8px 10px', fontSize: 12 }}>
+                    <td style={{ padding: '8px 10px', fontSize: 'var(--fs-xs)' }}>
                       {isMe
-                        ? <span style={{ color: 'var(--dim)' }}>{u.role === 'ADMIN' ? 'Admin' : 'Agent'}</span>
+                        ? <span style={{ color: 'var(--dim)' }}>{u.role === 'ADMIN' ? 'Admin' : 'Team member'}</span>
                         : (
                           <select
-                            style={{ fontSize: 12 }} value={u.role}
+                            style={{ fontSize: 'var(--fs-xs)' }} value={u.role}
                             onChange={(e) => updateUser.mutate({ user: u, changes: { role: e.target.value as 'AGENT' | 'ADMIN' } })}
                           >
-                            <option value="AGENT">Agent</option><option value="ADMIN">Admin</option>
+                            <option value="AGENT">Team member</option><option value="ADMIN">Admin</option>
                           </select>
                         )}
                     </td>
-                    <td className="mono" style={{ padding: '8px 10px', color: 'var(--mut)', fontSize: 12 }}>{u.email}</td>
-                    <td style={{ padding: '8px 10px', color: 'var(--dim)', fontSize: 12, whiteSpace: 'nowrap' }}>
+                    <td className="mono" style={{ padding: '8px 10px', color: 'var(--mut)', fontSize: 'var(--fs-xs)' }}>{u.email}</td>
+                    <td style={{ padding: '8px 10px', color: 'var(--dim)', fontSize: 'var(--fs-xs)', whiteSpace: 'nowrap' }}>
                       {resetFor === u.id ? (
                         <span style={{ display: 'inline-flex', gap: 4 }}>
                           <input
                             type="password" autoComplete="new-password" placeholder="New temporary password" autoFocus
-                            style={{ width: 170, fontSize: 12 }} value={resetPin} onChange={(e) => setResetPin(e.target.value)}
+                            style={{ width: 170, fontSize: 'var(--fs-xs)' }} value={resetPin} onChange={(e) => setResetPin(e.target.value)}
                             onKeyDown={(e) => e.key === 'Enter' && submitReset(u.id)}
                           />
-                          <button className="btn pri" style={{ fontSize: 11 }} disabled={resetPassword.isPending} onClick={() => submitReset(u.id)}>Set</button>
-                          <button className="btn gh" style={{ fontSize: 11 }} onClick={() => { setResetFor(null); setResetPin(''); }}>Cancel</button>
+                          <button className="btn pri" style={{ fontSize: 'var(--fs-xs)' }} disabled={resetPassword.isPending} onClick={() => submitReset(u.id)}>Set</button>
+                          <button className="btn gh" style={{ fontSize: 'var(--fs-xs)' }} onClick={() => { setResetFor(null); setResetPin(''); }}>Cancel</button>
                         </span>
                       ) : (
                         <>
                           {u.lockedUntil
                             ? <span style={{ color: 'var(--red)' }} title={`Too many wrong passwords — unlocks at ${new Date(u.lockedUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}, or reset it now`}>Locked</span>
                             : u.mustChangePassword ? 'Temporary' : 'Set'}
-                          {!isMe && u.isActive !== false && <> · <button className="lnk" style={{ fontSize: 11 }} onClick={() => { setResetFor(u.id); setResetPin(''); }}>reset</button></>}
+                          {!isMe && u.isActive !== false && <> · <button className="lnk" style={{ fontSize: 'var(--fs-xs)' }} onClick={() => { setResetFor(u.id); setResetPin(''); }}>change password</button></>}
                         </>
                       )}
                     </td>
                     <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}>
                       {u.role === 'AGENT' && (
-                        <button className="btn" style={{ fontSize: 11 }} onClick={() => setTeamFilt(u.id)}>View book</button>
+                        <button className="btn" style={{ fontSize: 'var(--fs-xs)' }} onClick={() => pickFilt(u.id)}>View book</button>
                       )}{' '}
                       {!isMe && (u.isActive === false
-                        ? <button className="btn gh" style={{ fontSize: 11 }} onClick={() => updateUser.mutate({ user: u, changes: { isActive: true } })}>Reactivate</button>
+                        ? <button className="btn gh" style={{ fontSize: 'var(--fs-xs)' }} onClick={() => updateUser.mutate({ user: u, changes: { isActive: true } })}>Reactivate</button>
                         : <button
-                            className="btn gh" style={{ fontSize: 11 }} title="Deactivate — signs them out; their deals stay assigned"
+                            className="btn gh" style={{ fontSize: 'var(--fs-xs)' }} title="Deactivate — signs them out; their deals stay assigned"
                             onClick={() => {
                               if (window.confirm(`Deactivate ${u.name}? They'll be signed out and can't sign in. Their deals stay assigned to them until you reassign them.`)) {
                                 updateUser.mutate({ user: u, changes: { isActive: false } });
@@ -257,47 +272,50 @@ export const Team: FC = () => {
             </table>
             </div>
             <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-              <input placeholder="Agent name" style={{ flex: 1, minWidth: 140, fontSize: 12 }} value={newName} onChange={(e) => setNewName(e.target.value)} />
-              <input type="email" placeholder="Email — they sign in with this" style={{ flex: 1, minWidth: 180, fontSize: 12 }} value={newEmail} onChange={(e) => setNewEmail(e.target.value)} />
-              <input type="password" autoComplete="new-password" placeholder="Temporary password" style={{ width: 160, fontSize: 12 }} value={newPin} onChange={(e) => setNewPin(e.target.value)} />
-              <select style={{ fontSize: 12 }} value={newRole} onChange={(e) => setNewRole(e.target.value as 'AGENT' | 'ADMIN')}>
-                <option value="AGENT">Agent</option><option value="ADMIN">Admin</option>
+              <input placeholder="Team member name" style={{ flex: 1, minWidth: 140, fontSize: 'var(--fs-xs)' }} value={newName} onChange={(e) => setNewName(e.target.value)} />
+              <input type="email" placeholder="Email — they sign in with this" style={{ flex: 1, minWidth: 180, fontSize: 'var(--fs-xs)' }} value={newEmail} onChange={(e) => setNewEmail(e.target.value)} />
+              <input type="password" autoComplete="new-password" placeholder="Temporary password" style={{ width: 160, fontSize: 'var(--fs-xs)' }} value={newPin} onChange={(e) => setNewPin(e.target.value)} />
+              <select style={{ fontSize: 'var(--fs-xs)' }} value={newRole} onChange={(e) => setNewRole(e.target.value as 'AGENT' | 'ADMIN')}>
+                <option value="AGENT">Team member</option><option value="ADMIN">Admin</option>
               </select>
-              <button className="btn pri" disabled={createUser.isPending} onClick={addAgent}><IconPlus />{createUser.isPending ? 'Adding…' : 'Add agent'}</button>
+              <button className="btn pri" disabled={createUser.isPending} onClick={addAgent}><IconPlus />{createUser.isPending ? 'Adding…' : 'Add team member'}</button>
             </div>
-            <div style={{ fontSize: 11, color: 'var(--dim)', marginTop: 6 }}>They'll be asked to choose their own password the first time they sign in.</div>
+            <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--dim)', marginTop: 6 }}>They'll be asked to choose their own password the first time they sign in.</div>
           </div>
 
           <div className="panel" style={{ padding: 16 }} ref={bookRef}>
-            <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 4 }}>Assign work</div>
-            <div style={{ fontSize: 11, color: 'var(--dim)', marginBottom: 10 }}>
+            <div style={{ fontWeight: 600, fontSize: 'var(--fs-md)', marginBottom: 4 }}>Assign work</div>
+            <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--dim)', marginBottom: 10 }}>
               One owner per deal. Whoever holds it has every right on that requirement — lender files, documents, forwarding, drafts and escalation.
             </div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10, flexWrap: 'wrap' }}>
-              <input placeholder="Find a customer" style={{ fontSize: 12, padding: '4px 8px', minWidth: 170 }} value={teamQ} onChange={(e) => setTeamQ(e.target.value)} />
+              <input placeholder="Find a customer" style={{ fontSize: 'var(--fs-xs)', padding: '4px 8px', minWidth: 170 }} value={teamQ} onChange={(e) => { setTeamQ(e.target.value); setPinned(null); }} />
               {([['all', `All (${deals.length})`], ['unassigned', `Unassigned (${unassignedC})`], ['active', 'With live files'],
               ...agentUsers.map((u) => [u.id, u.name] as [string, string])] as [string, string][]).map(([k, l]) => (
-                <button key={k} className={`btn${teamFilt === k ? ' pri' : ' gh'}`} style={{ fontSize: 11 }} onClick={() => setTeamFilt(k)}>{l}</button>
+                <button key={k} className={`btn${teamFilt === k ? ' pri' : ' gh'}`} style={{ fontSize: 'var(--fs-xs)' }} onClick={() => pickFilt(k)}>{l}</button>
               ))}
-              <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--dim)' }}>{dealRows.length} shown</span>
+              <span style={{ marginLeft: 'auto', fontSize: 'var(--fs-xs)', color: 'var(--dim)' }}>{dealRows.length} shown</span>
+              {outOfOrder && (
+                <button className="btn gh" style={{ fontSize: 'var(--fs-xs)', color: 'var(--gold)' }} onClick={() => setPinned(null)}><IconRefresh />Re-sort</button>
+              )}
             </div>
             {sel.size > 0 && (
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10, padding: '7px 10px', background: 'var(--raise)', borderRadius: 8, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 12, fontWeight: 600 }}>{sel.size} selected</span>
-                <span style={{ fontSize: 12, color: 'var(--mut)' }}>assign to</span>
-                <select style={{ fontSize: 12, padding: '3px 6px' }} value={bulkTo} onChange={(e) => setBulkTo(e.target.value)}>
+                <span style={{ fontSize: 'var(--fs-xs)', fontWeight: 600 }}>{sel.size} selected</span>
+                <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--mut)' }}>assign to</span>
+                <select style={{ fontSize: 'var(--fs-xs)', padding: '3px 6px' }} value={bulkTo} onChange={(e) => setBulkTo(e.target.value)}>
                   <option value="">Unassigned</option>
                   {agentUsers.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
                 </select>
-                <button className="btn pri" style={{ fontSize: 11 }} disabled={updateDeal.isPending} onClick={bulkAssign}>Assign</button>
-                <button className="btn gh" style={{ fontSize: 11 }} onClick={() => setSel(new Set())}>Clear</button>
+                <button className="btn pri" style={{ fontSize: 'var(--fs-xs)' }} disabled={updateDeal.isPending} onClick={bulkAssign}>Assign</button>
+                <button className="btn gh" style={{ fontSize: 'var(--fs-xs)' }} onClick={() => setSel(new Set())}>Clear selection</button>
               </div>
             )}
             {dealRows.length ? (
               <div style={{ overflowX: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead>
-                    <tr style={{ textAlign: 'left', fontSize: 11, color: 'var(--dim)' }}>
+                    <tr style={{ textAlign: 'left', fontSize: 'var(--fs-xs)', color: 'var(--dim)' }}>
                       <th style={{ padding: '6px 4px 6px 10px', width: 24 }}>
                         <input
                           type="checkbox" aria-label="Select all shown"
@@ -311,7 +329,7 @@ export const Team: FC = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {dealRows.map(({ d, live }) => (
+                    {dealRows.map(({ d, live, moved }) => (
                       <tr key={d.id} style={{ borderTop: '1px solid var(--line)' }}>
                         <td style={{ padding: '8px 4px 8px 10px' }}>
                           <input
@@ -319,11 +337,11 @@ export const Team: FC = () => {
                             onChange={(e) => setSel((prev) => { const next = new Set(prev); if (e.target.checked) next.add(d.id); else next.delete(d.id); return next; })}
                           />
                         </td>
-                        <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}><button className="lnk" onClick={() => navigate(`/customers/${d.companyId}`)}>{d.companyName}</button></td>
+                        <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}><button className="lnk" onClick={() => navigate(`/customers/${d.companyId}`)}>{d.companyName}</button>{moved && <span className="staleTag" title="No longer matches this filter — it stays here until you re-sort" style={{ marginLeft: 6 }}>changed</span>}</td>
                         <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}>
                           <select
-                            style={{ fontSize: 12, padding: '3px 6px' }} value={d.assignedToId || ''}
-                            onChange={(e) => updateDeal.mutate({ deal: d, changes: { assignedToId: e.target.value || null } })}
+                            style={{ fontSize: 'var(--fs-xs)', padding: '3px 6px' }} value={d.assignedToId || ''}
+                            onChange={(e) => { pinRows(); updateDeal.mutate({ deal: d, changes: { assignedToId: e.target.value || null } }); }}
                           >
                             <option value="">Unassigned</option>
                             {agentUsers.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
@@ -334,15 +352,15 @@ export const Team: FC = () => {
                             )}
                           </select>
                         </td>
-                        <td style={{ padding: '8px 10px', fontSize: 12, color: 'var(--mut)', whiteSpace: 'nowrap' }}>{productName(d.productId) || '—'}</td>
-                        <td className="mono" style={{ padding: '8px 10px', fontSize: 12 }}>{live.length}</td>
-                        <td style={{ padding: '8px 10px', fontSize: 11, color: 'var(--dim)', maxWidth: 280, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{lendCell(live)}</td>
+                        <td style={{ padding: '8px 10px', fontSize: 'var(--fs-xs)', color: 'var(--mut)', whiteSpace: 'nowrap' }}>{productName(d.productId) || '—'}</td>
+                        <td className="mono" style={{ padding: '8px 10px', fontSize: 'var(--fs-xs)' }}>{live.length}</td>
+                        <td style={{ padding: '8px 10px', fontSize: 'var(--fs-xs)', color: 'var(--dim)', maxWidth: 280, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{lendCell(live)}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-            ) : <div style={{ padding: 18, fontSize: 12, color: 'var(--mut)' }}>No customers match that.</div>}
+            ) : <div style={{ padding: 18, fontSize: 'var(--fs-xs)', color: 'var(--mut)' }}>No customers match that.</div>}
           </div>
         </div>
       </div>

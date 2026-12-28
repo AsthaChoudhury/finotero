@@ -174,10 +174,8 @@ public class ImportServiceImpl implements ImportService {
 
         List<ImportRow> rows = importRowRepository.findAllByBatchIdOrderBySheetNameAscRowNumberAsc(batchId);
 
+        List<Company> knownCompanies = companyRepository.findAllByOrganizationId(orgId);
         Map<String, Company> companiesByName = new HashMap<>();
-        for (Company c : companyRepository.findAllByOrganizationId(orgId)) {
-            companiesByName.put(RowResolver.normalize(c.getName()), c);
-        }
         Map<String, Lender> lendersByName = new HashMap<>();
         List<Lender> knownLenders = new ArrayList<>();
         for (Lender l : lenderRepository.findAllByOrganizationId(orgId)) {
@@ -228,6 +226,13 @@ public class ImportServiceImpl implements ImportService {
             } else {
                 String key = RowResolver.normalize(row.getCompanyNameRaw());
                 company = companiesByName.get(key);
+                if (company == null) {
+                    List<Company> matches = RowResolver.matchCompanies(key, knownCompanies);
+                    if (matches.size() == 1) {
+                        company = matches.get(0);
+                        companiesByName.put(key, company);
+                    }
+                }
                 if (company == null) {
                     company = new Company();
                     company.setOrganization(org);

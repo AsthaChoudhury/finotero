@@ -12,6 +12,7 @@ import { MandateSelect } from '../components/customers/Mandateselect';
 import { DocButton } from '../components/customers/Docbutton';
 import { CustomerFilterBar, type CustomerFilters } from '../components/customers/Customerfilterbar';
 import { LogFileModal } from '../components/customers/LogFileModal';
+import { StarButton } from '../components/customers/StarButton';
 import { PickCell } from '../components/shared/PickCell';
 import { showToast } from '../components/shared/Toast';
 import {
@@ -41,6 +42,8 @@ import {
 import { errorMessage } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { findDuplicate } from '../lib/customerMatch';
+import { starredFirst } from '../lib/stars';
+import { useStars } from '../lib/useStars';
 import { openNewCustomer } from '../lib/newCustomerBus';
 
 type Scope = 'live' | 'stalled' | 'all' | 'pool';
@@ -99,6 +102,7 @@ export const Customers: FC = () => {
   const { currentUser } = useAuth();
   const isMobile = useIsMobile();
 
+  const { stars, ready: starsReady, toggle: toggleStar } = useStars();
   const dealsQ = useDeals();
   const appsQ = useApplications();
   const lendersQ = useLenders();
@@ -210,6 +214,7 @@ export const Customers: FC = () => {
       rows = rows.filter(
         (row) =>
           row.companyName.toLowerCase().includes(q) ||
+          !!companyById.get(row.deal.companyId)?.formerNames.some((n) => n.toLowerCase().includes(q)) ||
           (row.deal.referrer ?? '').toLowerCase().includes(q) ||
           row.applications.some((a) => {
             const lenderMatch = (a.lenderName || 'Unassigned').toLowerCase().includes(q);
@@ -243,8 +248,8 @@ export const Customers: FC = () => {
     if (min != null) rows = rows.filter((row) => row.deal.amountRequested != null && row.deal.amountRequested >= min);
     if (max != null) rows = rows.filter((row) => row.deal.amountRequested != null && row.deal.amountRequested <= max);
 
-    return rows;
-  }, [allRows, scope, search, filters, productById]);
+    return starredFirst(rows, stars, (row) => row.deal.companyId);
+  }, [allRows, companyById, scope, search, filters, productById, stars]);
 
   const totalFiles = scoped.reduce((sum, r) => sum + r.applications.length, 0);
   const poolCount = useMemo(() => deals.filter((d) => !d.assignedToId).length, [deals]);
@@ -500,7 +505,13 @@ export const Customers: FC = () => {
                         <div key={d.id} className="mcard">
                           <div className="mcardTop" onClick={() => navigate(`/customers/${d.companyId}`)}>
                             <div className="mcardHeadRow">
-                              <div className="mcardName">{companyName}</div>
+                              <div className="starName">
+                                <StarButton
+                                  name={companyName} on={stars.includes(d.companyId)} disabled={!starsReady}
+                                  onToggle={() => toggleStar(d.companyId)}
+                                />
+                                <div className="mcardName">{companyName}</div>
+                              </div>
                               {renderOwnerControl(d)}
                             </div>
 
@@ -715,14 +726,20 @@ export const Customers: FC = () => {
                           <>
                             <td className="nm cs hero" rowSpan={rowSpan}>
                               <div className="cnCell">
-                                <button
-                                  type="button"
-                                  className="heroName"
-                                  title={companyName}
-                                  onClick={() => navigate(`/customers/${d.companyId}`)}
-                                >
-                                  {companyName}
-                                </button>
+                                <div className="starName">
+                                  <StarButton
+                                    name={companyName} on={stars.includes(d.companyId)} disabled={!starsReady}
+                                    onToggle={() => toggleStar(d.companyId)}
+                                  />
+                                  <button
+                                    type="button"
+                                    className="heroName"
+                                    title={companyName}
+                                    onClick={() => navigate(`/customers/${d.companyId}`)}
+                                  >
+                                    {companyName}
+                                  </button>
+                                </div>
                                 <div className="custCellMeta">
                                   <PickCell
                                     value={d.productId}

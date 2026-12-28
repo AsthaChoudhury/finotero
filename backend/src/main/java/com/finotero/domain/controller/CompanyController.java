@@ -1,8 +1,12 @@
 package com.finotero.domain.controller;
 
 import com.finotero.domain.dto.ApiResponse;
+import com.finotero.domain.dto.company.BusinessTypeRequest;
 import com.finotero.domain.dto.company.CompanyRequest;
 import com.finotero.domain.dto.company.CompanyResponse;
+import com.finotero.domain.dto.company.CreditProfileRequest;
+import com.finotero.domain.dto.company.FormerNamesRequest;
+import com.finotero.domain.dto.company.MergeCompanyRequest;
 import com.finotero.domain.enums.UserRole;
 import com.finotero.domain.security.UserPrincipal;
 import com.finotero.domain.service.CompanyService;
@@ -61,6 +65,49 @@ public class CompanyController {
         CompanyResponse company = companyService.updateCompany(id, request, currentUser.getOrganizationId(),
                 currentUser.getId(), currentUser.getRole() == UserRole.ADMIN);
         return ResponseEntity.ok(ApiResponse.success(company, "Company updated successfully"));
+    }
+
+    @PutMapping("/{id}/former-names")
+    public ResponseEntity<ApiResponse<CompanyResponse>> setFormerNames(
+            @PathVariable UUID id,
+            @Valid @RequestBody FormerNamesRequest request,
+            @AuthenticationPrincipal UserPrincipal currentUser) {
+        CompanyResponse company = companyService.setFormerNames(id, request.names(),
+                currentUser.getOrganizationId(), currentUser.getId(), currentUser.getRole() == UserRole.ADMIN);
+        return ResponseEntity.ok(ApiResponse.success(company, "Former names updated"));
+    }
+
+    @PutMapping("/{id}/business-type")
+    public ResponseEntity<ApiResponse<CompanyResponse>> setBusinessType(
+            @PathVariable UUID id,
+            @RequestBody BusinessTypeRequest request,
+            @AuthenticationPrincipal UserPrincipal currentUser) {
+        CompanyResponse company = companyService.setBusinessType(id, request.businessType(),
+                currentUser.getOrganizationId(), currentUser.getId(), currentUser.getRole() == UserRole.ADMIN);
+        return ResponseEntity.ok(ApiResponse.success(company, "Business type updated"));
+    }
+
+    /** The year established and the external rating. */
+    @PutMapping("/{id}/credit-profile")
+    public ResponseEntity<ApiResponse<CompanyResponse>> setCreditProfile(
+            @PathVariable UUID id,
+            @RequestBody CreditProfileRequest request,
+            @AuthenticationPrincipal UserPrincipal currentUser) {
+        CompanyResponse company = companyService.setCreditProfile(id, request, currentUser.getOrganizationId(),
+                currentUser.getId(), currentUser.getRole() == UserRole.ADMIN);
+        return ResponseEntity.ok(ApiResponse.success(company, "Credit profile updated"));
+    }
+
+    /** Folds another customer into this one. */
+    @PostMapping("/{id}/merge")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<CompanyResponse>> mergeCompany(
+            @PathVariable UUID id,
+            @Valid @RequestBody MergeCompanyRequest request,
+            @AuthenticationPrincipal UserPrincipal currentUser) {
+        CompanyResponse company = companyService.mergeCompany(id, request.sourceId(),
+                currentUser.getOrganizationId(), currentUser.getId());
+        return ResponseEntity.ok(ApiResponse.success(company, "Customers merged"));
     }
 
     @DeleteMapping("/{id}")

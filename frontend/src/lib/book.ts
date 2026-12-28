@@ -13,7 +13,7 @@ import {
 const s = (v: string | null | undefined) => v ?? '';
 
 export const toCompany = (c: ApiCompany): Company => ({
-  id: c.id, name: c.name, entityType: c.entityType, contactPhone: s(c.contactPhone), contactEmail: s(c.contactEmail),
+  id: c.id, name: c.name, formerNames: c.formerNames, entityType: c.entityType, contactPhone: s(c.contactPhone), contactEmail: s(c.contactEmail),
   createdAt: c.createdAt, updatedAt: c.updatedAt,
 });
 

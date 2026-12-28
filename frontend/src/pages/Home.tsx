@@ -3,6 +3,8 @@ import { useMemo, useState, type CSSProperties, type FC } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CommonActions } from '../components/shared/CommonActions';
 import { NewlyAssigned } from '../components/shared/NewlyAssigned';
+import { StarButton } from '../components/customers/StarButton';
+import { useCardDrag } from '../components/home/useCardDrag';
 import { IconSpark } from '../components/icons/icon';
 import { fmtD, STAGES, stg, isSettled } from '../types/pipeline';
 import {
@@ -23,56 +25,12 @@ import { errorMessage } from '../lib/api';
 import { canTransition, useChangeApplicationStatus } from '../lib/mutations';
 import { openMeeting } from '../lib/meetingBus';
 import { docProgress } from '../lib/queries';
+import { NEXT_STEPS } from '../lib/nextSteps';
+import { moveStar, placeStar, starredFirst } from '../lib/stars';
+import { useStars } from '../lib/useStars';
 
-const NEXT_STEPS: Record<string, { label: string; to: string }[]> = {
-  meeting: [
-    { label: 'Mandate signed', to: 'mandate' },
-    { label: 'Not interested', to: 'custrej' },
-  ],
-  mandate: [
-    { label: 'Mandate signed', to: 'docs' },
-    { label: 'Not interested', to: 'custrej' },
-  ],
-  docs: [
-    { label: 'Docs complete', to: 'login' },
-    { label: 'Park', to: 'hold' },
-  ],
-  login: [
-    { label: 'Awaiting feedback', to: 'feedback' },
-    { label: 'Rejected', to: 'rejected' },
-  ],
-  feedback: [
-    { label: 'Queries raised', to: 'queries' },
-    { label: 'Sanctioned', to: 'sanction' },
-    { label: 'Rejected', to: 'rejected' },
-  ],
-  queries: [
-    { label: 'Queries answered', to: 'feedback' },
-    { label: 'PD call set', to: 'pd' },
-    { label: 'Rejected', to: 'rejected' },
-  ],
-  pd: [
-    { label: 'PD done', to: 'sanction' },
-    { label: 'Rejected', to: 'rejected' },
-  ],
-  legal: [
-    { label: 'Vetting done', to: 'sanction' },
-    { label: 'Park', to: 'hold' },
-  ],
-  sanction: [
-    { label: 'Term sheet in', to: 'ts' },
-    { label: 'Rejected', to: 'rejected' },
-    { label: 'Park', to: 'hold' },
-  ],
-  ts: [
-    { label: 'TS accepted', to: 'disbpend' },
-    { label: 'Customer dropped', to: 'custrej' },
-  ],
-  disbpend: [
-    { label: 'Money received', to: 'disbursed' },
-    { label: 'Park', to: 'hold' },
-  ],
-};
+/** Unstarred cards shown before "Show all". Starred ones are always shown. */
+const CARD_CAP = 12;
 
 const dayStart = (value?: string | null) => {
   if (!value) return null;
@@ -133,6 +91,10 @@ export const Home: FC = () => {
   const all = [companies, deals, applications, meetings, checklist, companyDocs];
 
   const changeStatus = useChangeApplicationStatus();
+
+  const { stars, ready: starsReady, toggle: toggleStar, setOrder } = useStars();
+  const drag = useCardDrag(starsReady, (dragId, targetId, after) =>
+    setOrder(placeStar(stars, dragId, targetId, after)));
 
   const [showAllCustomers, setShowAllCustomers] = useState(false);
   const [showQuietCustomers, setShowQuietCustomers] = useState(false);
@@ -346,12 +308,18 @@ export const Home: FC = () => {
     0
   );
 
-  const active = activeCustomers.filter((row) => row.isActive);
-  const quiet = activeCustomers.filter((row) => !row.isActive);
+  const isStarred = (row: (typeof activeCustomers)[number]) => stars.includes(row.company.id);
+  const active = starredFirst(
+    activeCustomers.filter((row) => row.isActive || isStarred(row)),
+    stars,
+    (row) => row.company.id,
+  );
+  const quiet = activeCustomers.filter((row) => !row.isActive && !isStarred(row));
+  const starredIds = active.filter(isStarred).map((row) => row.company.id);
 
   const visibleCustomers = showAllCustomers
     ? active
-    : active.slice(0, 12);
+    : active.slice(0, starredIds.length + CARD_CAP);
 
   const move = (appId: string, to: string) => {
     const app = applications.data?.find((item) => item.id === appId);
@@ -380,13 +348,24 @@ export const Home: FC = () => {
     } = row;
 
     const bestApp = customerLiveApps[0];
+    const starAt = starredIds.indexOf(company.id);
 
     return (
       <article
-        className={`homeV2-card ${overdue ? 'is-overdue' : ''}`}
+        className={`homeV2-card ${overdue ? 'is-overdue' : ''} ${drag.markClass(company.id)}`}
         key={company.id}
+        {...drag.cardProps(company.id)}
       >
         <div className="homeV2-cardTop">
+          <div className="homeV2-starCol">
+            <span className="fxGrip" title="Drag to set your order" aria-hidden="true">⠿</span>
+            <StarButton
+              name={company.name}
+              on={starAt >= 0}
+              disabled={!starsReady}
+              onToggle={() => toggleStar(company.id)}
+            />
+          </div>
           <div className="homeV2-cardIdentity">
             <button
               type="button"
@@ -403,6 +382,29 @@ export const Home: FC = () => {
           {amount > 0 && (
             <div className="homeV2-amount mono">
               {amountLabel(amount)}
+            </div>
+          )}
+
+          {starAt >= 0 && starredIds.length > 1 && (
+            <div className="homeV2-starMove">
+              <button
+                type="button"
+                aria-label={`Move ${company.name} up`}
+                title="Move up"
+                disabled={starAt === 0}
+                onClick={() => setOrder(moveStar(stars, company.id, -1, starredIds))}
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                aria-label={`Move ${company.name} down`}
+                title="Move down"
+                disabled={starAt === starredIds.length - 1}
+                onClick={() => setOrder(moveStar(stars, company.id, 1, starredIds))}
+              >
+                ↓
+              </button>
             </div>
           )}
         </div>
@@ -693,7 +695,8 @@ export const Home: FC = () => {
               Active customers · {active.length}
             </div>
             <div className="homeV2-sectionSub">
-              Prioritised by overdue actions, pipeline stage and recent updates.
+              Your starred customers first, then by overdue actions, pipeline stage and recent updates.
+              Drag a card to set your order.
             </div>
           </div>
 
@@ -712,7 +715,7 @@ export const Home: FC = () => {
           )}
         </div>
 
-        {active.length > 12 && (
+        {active.length > starredIds.length + CARD_CAP && (
           <div style={{ textAlign: 'center', marginTop: 15 }}>
             <button
               className="homeV2-link"

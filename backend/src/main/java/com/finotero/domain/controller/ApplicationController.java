@@ -72,6 +72,16 @@ public class ApplicationController {
                 principal.getOrganizationId(), principal.getId(), isAdmin(principal)), "Stage changed successfully"));
     }
 
+    /** Why the lender said no. */
+    @PutMapping("/{id}/decline")
+    public ResponseEntity<ApiResponse<ApplicationResponseDto>> setDecline(
+            @PathVariable UUID id,
+            @Valid @RequestBody DeclineRequest dto,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(ApiResponse.success(applicationService.setDecline(id, dto,
+                principal.getOrganizationId(), principal.getId(), isAdmin(principal)), "Decline reasons saved"));
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponse<Void>> deleteApplication(
             @PathVariable UUID id,

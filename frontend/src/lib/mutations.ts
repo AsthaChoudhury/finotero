@@ -2,13 +2,20 @@ import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-quer
 import { api, unwrap, errorMessage, type ApiEnvelope } from './api';
 import { localIsoDate } from './date';
 import {
-  fetchDisbursements, fetchSettings, queryKeys, type ApiApplication, type ApiCompany, type ApiCompanyDocument, type ApiDeal, type ApiLead,
-  type ApiLender, type ApiLenderDocument, type ApiUser, type ApiDisbursement, type ApiMeeting,
+  fetchCompany, fetchDisbursements, fetchSettings, queryKeys, type ApiApplication, type ApiCompany, type ApiCompanyDocument, type ApiDeal, type ApiLead,
+  type ApiLender, type ApiLenderDocument, type ApiUser, type ApiDisbursement, type ApiMeeting, type ApiLenderPlan, type ApiCompanyNote,
+  type ApiCompanyFacility, type ApiCompanyProspect, type ApiFinancialYear,
   type ApiSettings, type ApiCreditAnalysis, type ApiProduct, type ApiChecklistItem,
 } from './queries';
+import type { FacilityInput } from './debt';
+import type { FinancialYearInput } from './financials';
+import type { Investor, InvestorInput } from './investors';
+import type { LenderPolicy, PolicyInput } from './lenderPolicy';
+import type { Ask, Highlights, Pitch } from './pitch';
 import { showToast } from '../components/shared/Toast';
 import { stg } from '../types/pipeline';
 import type { EntityType } from '../types/company';
+import type { LenderPlanImportItem, LenderPlanImportResult } from './lenderPlans';
 
 const PARK = ['hold', 'rejected', 'custrej'];
 const ALLOWED_TRANSITIONS: Record<string, string[]> = {
@@ -60,9 +67,11 @@ export const useUpdateCompany = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({ company, changes }: { company: ApiCompany; changes: Partial<CompanyInput> }) => {
+      // The whole record is sent, so start from what is saved now: a stale page must not undo a rename.
+      const now = await fetchCompany(company.id);
       const body: CompanyInput = {
-        name: company.name, entityType: company.entityType,
-        contactEmail: company.contactEmail, contactPhone: company.contactPhone, ...changes,
+        name: now.name, entityType: now.entityType,
+        contactEmail: now.contactEmail, contactPhone: now.contactPhone, ...changes,
       };
       return unwrap((await api.put<ApiEnvelope<ApiCompany>>(`/api/v1/companies/${company.id}`, body)).data);
     },
@@ -77,6 +86,56 @@ export const useUpdateCompany = () => {
       qc.invalidateQueries({ queryKey: queryKeys.company(company.id) });
       qc.invalidateQueries({ queryKey: queryKeys.companies, exact: true });
       qc.invalidateQueries({ queryKey: queryKeys.deals });
+    },
+  });
+};
+
+/** Replaces the customer's former names. */
+export const useSetFormerNames = (companyId: string) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (names: string[]) =>
+      unwrap((await api.put<ApiEnvelope<ApiCompany>>(`/api/v1/companies/${companyId}/former-names`, { names })).data),
+    onSuccess: (company) => qc.setQueryData(queryKeys.company(companyId), company),
+    onError: onFail('Could not save the former names'),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.company(companyId) });
+      qc.invalidateQueries({ queryKey: queryKeys.companies, exact: true });
+    },
+  });
+};
+
+/** Sets the kind of business; null clears it. */
+export const useSetBusinessType = (companyId: string) => {
+  const qc = useQueryClient();
+  return useMutation({
+    scope: { id: `business-type-${companyId}` },
+    mutationFn: async (businessType: string | null) =>
+      unwrap((await api.put<ApiEnvelope<ApiCompany>>(`/api/v1/companies/${companyId}/business-type`, { businessType })).data),
+    onSuccess: (company) => qc.setQueryData(queryKeys.company(companyId), company),
+    onError: onFail('Could not save the type of business'),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.company(companyId) });
+      qc.invalidateQueries({ queryKey: queryKeys.companies, exact: true });
+    },
+  });
+};
+
+/** Year established and external rating. Both are sent each time, so the one not being changed is read from the cache. */
+export const useSetCreditProfile = (companyId: string) => {
+  const qc = useQueryClient();
+  return useMutation({
+    scope: { id: `credit-profile-${companyId}` },
+    mutationFn: async (changes: Partial<Pick<ApiCompany, 'establishedYear' | 'creditRating'>>) => {
+      const now = qc.getQueryData<ApiCompany>(queryKeys.company(companyId)) ?? await fetchCompany(companyId);
+      return unwrap((await api.put<ApiEnvelope<ApiCompany>>(`/api/v1/companies/${companyId}/credit-profile`,
+        { establishedYear: now.establishedYear, creditRating: now.creditRating, ...changes })).data);
+    },
+    onSuccess: (company) => qc.setQueryData(queryKeys.company(companyId), company),
+    onError: onFail('Could not save'),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.company(companyId) });
+      qc.invalidateQueries({ queryKey: queryKeys.companies, exact: true });
     },
   });
 };
@@ -148,6 +207,26 @@ export const useUpdateApplication = () => {
     onMutate: ({ app, changes }) => patchApp(qc, app.id, changes),
     onError: (err, _v, rollback) => { rollback?.(); onFail('Could not save file')(err); },
     onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.applications }),
+  });
+};
+
+/** Why the lender said no, on a rejected file. An empty list clears it. */
+export const useSetDecline = (id: string) => {
+  const qc = useQueryClient();
+  const mutationKey = ['decline', id];
+  return useMutation({
+    mutationKey,
+    scope: { id: `decline-${id}` },
+    mutationFn: async ({ reasons, note }: { reasons: string[]; note: string | null }) =>
+      unwrap((await api.put<ApiEnvelope<ApiApplication>>(`/api/v1/applications/${id}/decline`, { reasons, note })).data),
+    onMutate: async ({ reasons, note }) => {
+      // A list already being read would arrive with the old reasons, and the next tick would build on those.
+      await qc.cancelQueries({ queryKey: queryKeys.applications });
+      patchApp(qc, id, { declineReasons: reasons, declineNote: note });
+    },
+    onError: onFail('Could not save the reasons'),
+    // Reading it back between two quick ticks would undo the second one on screen.
+    onSettled: () => { if (qc.isMutating({ mutationKey }) === 1) return qc.invalidateQueries({ queryKey: queryKeys.applications }); },
   });
 };
 
@@ -376,6 +455,7 @@ export const useUpdateLender = () => {
     onSettled: () => {
       qc.invalidateQueries({ queryKey: queryKeys.lenders });
       qc.invalidateQueries({ queryKey: queryKeys.applications });
+      qc.invalidateQueries({ queryKey: queryKeys.lenderPlans });
     },
   });
 };
@@ -489,6 +569,214 @@ export const useDeleteMeeting = () => {
   });
 };
 
+/** Plan edits run one at a time, so two quick changes cannot reach the server in the wrong order. */
+const PLAN_SCOPE = { id: 'lender-plans' };
+
+export const useSaveLenderPlan = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    scope: PLAN_SCOPE,
+    mutationFn: async (p: Pick<ApiLenderPlan, 'lenderId' | 'kind' | 'dueOn' | 'note'>) =>
+      unwrap((await api.post<ApiEnvelope<ApiLenderPlan>>('/api/v1/lender-plans', p)).data),
+    onError: onFail('Could not save the plan'),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.lenderPlans }),
+  });
+};
+
+export const useUpdateLenderPlan = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    scope: PLAN_SCOPE,
+    mutationFn: async ({ plan, changes }: {
+      plan: ApiLenderPlan; changes: Partial<Pick<ApiLenderPlan, 'dueOn' | 'note' | 'type' | 'status' | 'doneOn'>>;
+    }) => {
+      const latest = qc.getQueryData<ApiLenderPlan[]>(queryKeys.lenderPlans)?.find((p) => p.id === plan.id) ?? plan;
+      const { dueOn, note, type, status, doneOn } = { ...latest, ...changes };
+      return unwrap((await api.put<ApiEnvelope<ApiLenderPlan>>(`/api/v1/lender-plans/${plan.id}`,
+        { dueOn, note, type, status, doneOn })).data);
+    },
+    onMutate: async ({ plan, changes }) => {
+      await qc.cancelQueries({ queryKey: queryKeys.lenderPlans });
+      return patchList<ApiLenderPlan>(qc, queryKeys.lenderPlans, plan.id, changes);
+    },
+    onError: (err, _v, rollback) => { rollback?.(); onFail('Could not save the plan')(err); },
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.lenderPlans }),
+  });
+};
+
+export const useDeleteLenderPlan = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    scope: PLAN_SCOPE,
+    mutationFn: async (id: string) => { await api.delete(`/api/v1/lender-plans/${id}`); },
+    onMutate: async (id) => {
+      await qc.cancelQueries({ queryKey: queryKeys.lenderPlans });
+      const prev = qc.getQueryData<ApiLenderPlan[]>(queryKeys.lenderPlans);
+      if (prev) qc.setQueryData(queryKeys.lenderPlans, prev.filter((p) => p.id !== id));
+      return () => { if (prev) qc.setQueryData(queryKeys.lenderPlans, prev); };
+    },
+    onError: (err, _v, rollback) => { rollback?.(); onFail('Could not remove')(err); },
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.lenderPlans }),
+  });
+};
+
+export const useImportLenderPlans = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (plans: LenderPlanImportItem[]) =>
+      unwrap((await api.post<ApiEnvelope<LenderPlanImportResult>>('/api/v1/lender-plans/import', { plans })).data),
+    onError: onFail('Could not move the plans saved in this browser. They are still here and will be tried again'),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.lenderPlans }),
+  });
+};
+
+/** Star changes run one at a time and show at once. The list is only read back after the last one. */
+const STARS_KEY = ['company-stars', 'change'];
+
+function useStarMutation<V>(send: (v: V) => Promise<unknown>, apply: (stars: string[], v: V) => string[], failed: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationKey: STARS_KEY,
+    scope: { id: 'company-stars' },
+    mutationFn: send,
+    onMutate: async (v: V) => {
+      await qc.cancelQueries({ queryKey: queryKeys.companyStars });
+      const prev = qc.getQueryData<string[]>(queryKeys.companyStars);
+      if (prev) qc.setQueryData(queryKeys.companyStars, apply(prev, v));
+      return () => { if (prev) qc.setQueryData(queryKeys.companyStars, prev); };
+    },
+    onError: (err, _v, rollback) => { rollback?.(); onFail(failed)(err); },
+    onSettled: () => {
+      if (qc.isMutating({ mutationKey: STARS_KEY }) === 1) qc.invalidateQueries({ queryKey: queryKeys.companyStars });
+    },
+  });
+}
+
+export const useToggleStar = () => useStarMutation(
+  ({ companyId, on }: { companyId: string; on: boolean }) =>
+    (on ? api.put(`/api/v1/company-stars/${companyId}`) : api.delete(`/api/v1/company-stars/${companyId}`)),
+  (stars, { companyId, on }) => {
+    const rest = stars.filter((id) => id !== companyId);
+    return on ? [...rest, companyId] : rest;
+  },
+  'Could not change the star',
+);
+
+export const useSaveStarOrder = () => useStarMutation(
+  (companyIds: string[]) => api.put('/api/v1/company-stars/order', { companyIds }),
+  (_stars, companyIds) => companyIds,
+  'Could not save the order',
+);
+
+const COMPANY_LISTS = {
+  notes: queryKeys.companyNotes, prospects: queryKeys.companyProspects, facilities: queryKeys.companyFacilities,
+  financials: queryKeys.financialYears,
+};
+
+/** Changes to one customer's list run one at a time. Each returns the whole list, which replaces the cached one. */
+function useCompanyListMutation<T, V>(
+  list: keyof typeof COMPANY_LISTS, companyId: string, send: (url: string, v: V) => Promise<{ data: ApiEnvelope<T[]> }>, failed: string,
+) {
+  const qc = useQueryClient();
+  const key = COMPANY_LISTS[list](companyId);
+  return useMutation({
+    scope: { id: `company-${list}-${companyId}` },
+    mutationFn: async (v: V) => unwrap((await send(`/api/v1/companies/${companyId}/${list}`, v)).data),
+    onSuccess: async (rows) => {
+      await qc.cancelQueries({ queryKey: key });
+      qc.setQueryData(key, rows);
+    },
+    onError: (err) => { onFail(failed)(err); qc.invalidateQueries({ queryKey: key }); },
+  });
+}
+
+const useNoteMutation = <V>(companyId: string, send: (url: string, v: V) => Promise<{ data: ApiEnvelope<ApiCompanyNote[]> }>, failed: string) =>
+  useCompanyListMutation<ApiCompanyNote, V>('notes', companyId, send, failed);
+const useProspectMutation = <V>(companyId: string, send: (url: string, v: V) => Promise<{ data: ApiEnvelope<ApiCompanyProspect[]> }>, failed: string) =>
+  useCompanyListMutation<ApiCompanyProspect, V>('prospects', companyId, send, failed);
+
+export const useAddProspect = (companyId: string) => useProspectMutation(
+  companyId, (url, p: Omit<ApiCompanyProspect, 'id'>) => api.post(url, p), 'Could not add the name',
+);
+
+export const useUpdateProspect = (companyId: string) => useProspectMutation(
+  companyId, (url, { id, ...p }: ApiCompanyProspect) => api.put(`${url}/${id}`, p), 'Could not save the change',
+);
+
+export const useDeleteProspect = (companyId: string) => useProspectMutation(
+  companyId, (url, id: string) => api.delete(`${url}/${id}`), 'Could not remove the name',
+);
+
+const useFacilityMutation = <V>(companyId: string, send: (url: string, v: V) => Promise<{ data: ApiEnvelope<ApiCompanyFacility[]> }>, failed: string) =>
+  useCompanyListMutation<ApiCompanyFacility, V>('facilities', companyId, send, failed);
+
+/** Adds the loan, or changes it when it has an id. */
+export const useSaveFacility = (companyId: string) => useFacilityMutation(
+  companyId, (url, { id, input }: { id?: string; input: FacilityInput }) => (id ? api.put(`${url}/${id}`, input) : api.post(url, input)),
+  'Could not save the loan',
+);
+
+export const useDeleteFacility = (companyId: string) => useFacilityMutation(
+  companyId, (url, id: string) => api.delete(`${url}/${id}`), 'Could not remove the loan',
+);
+
+const useYearMutation = <V>(companyId: string, send: (url: string, v: V) => Promise<{ data: ApiEnvelope<ApiFinancialYear[]> }>, failed: string) =>
+  useCompanyListMutation<ApiFinancialYear, V>('financials', companyId, send, failed);
+
+/** Adds the year, or changes it when it has an id. */
+export const useSaveFinancialYear = (companyId: string) => useYearMutation(
+  companyId, (url, { id, input }: { id?: string; input: FinancialYearInput }) => (id ? api.put(`${url}/${id}`, input) : api.post(url, input)),
+  'Could not save the year',
+);
+
+export const useDeleteFinancialYear = (companyId: string) => useYearMutation(
+  companyId, (url, id: string) => api.delete(`${url}/${id}`), 'Could not remove the year',
+);
+
+function usePitchMutation<V>(companyId: string, send: (url: string, v: V, now: Pitch) => Promise<{ data: ApiEnvelope<Pitch> } | null>, failed: string) {
+  const qc = useQueryClient();
+  const key = queryKeys.pitch(companyId);
+  return useMutation({
+    scope: { id: `company-pitch-${companyId}` },
+    mutationFn: async (v: V) => {
+      const now = qc.getQueryData<Pitch>(key);
+      if (!now) throw new Error('Still loading. Try again in a moment.');
+      const res = await send(`/api/v1/companies/${companyId}/pitch`, v, now);
+      return res ? unwrap(res.data) : now;
+    },
+    onSuccess: async (pitch) => {
+      await qc.cancelQueries({ queryKey: key });
+      qc.setQueryData(key, pitch);
+    },
+    onError: (err) => { onFail(failed)(err); qc.invalidateQueries({ queryKey: key }); },
+  });
+}
+
+/** Takes a change, applied to the latest saved highlights when its turn comes. Null from the change saves nothing. */
+export const useSaveHighlights = (companyId: string) => usePitchMutation(
+  companyId, async (url, change: (now: Highlights) => Highlights | null, now) => {
+    const next = change(now.highlights);
+    return next && api.put(`${url}/highlights`, next);
+  }, 'Could not save the highlights',
+);
+
+export const useSaveAsk = (companyId: string) => usePitchMutation(
+  companyId, (url, ask: Ask) => api.put(`${url}/ask`, ask), 'Could not save the ask',
+);
+
+export const useAddCompanyNote = (companyId: string) => useNoteMutation(
+  companyId, (url, note: { text: string; pinned: boolean }) => api.post(url, note), 'Could not add the note',
+);
+
+export const usePinCompanyNote = (companyId: string) => useNoteMutation(
+  companyId, (url, { id, on }: { id: string; on: boolean }) => (on ? api.put(`${url}/${id}/pin`) : api.delete(`${url}/${id}/pin`)),
+  'Could not change the pin',
+);
+
+export const useDeleteCompanyNote = (companyId: string) => useNoteMutation(
+  companyId, (url, id: string) => api.delete(`${url}/${id}`), 'Could not delete the note',
+);
+
 export const useUpdateSettings = () => {
   const qc = useQueryClient();
   return useMutation({
@@ -556,6 +844,7 @@ export const useDeleteLender = () => {
     onSettled: () => {
       qc.invalidateQueries({ queryKey: queryKeys.lenders });
       qc.invalidateQueries({ queryKey: queryKeys.applications });
+      qc.invalidateQueries({ queryKey: queryKeys.lenderPlans });
     },
   });
 };
@@ -629,6 +918,59 @@ export const useDeleteCompany = () => {
       qc.invalidateQueries({ queryKey: queryKeys.company(id), refetchType: 'none' });
       qc.invalidateQueries({ queryKey: queryKeys.allCompanyDocuments, exact: true });
     },
+  });
+};
+
+export const useSaveLenderPolicy = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ policy, input }: { policy?: LenderPolicy; input: PolicyInput }) =>
+      unwrap((policy
+        ? await api.put<ApiEnvelope<LenderPolicy>>(`/api/v1/lender-policies/${policy.id}`, { ...input, version: policy.version })
+        : await api.post<ApiEnvelope<LenderPolicy>>('/api/v1/lender-policies', input)).data),
+    onError: onFail('Could not save the policy'),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.lenderPolicies }),
+  });
+};
+
+export const useDeleteLenderPolicy = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => { await api.delete(`/api/v1/lender-policies/${id}`); },
+    onError: onFail('Could not remove the policy'),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.lenderPolicies }),
+  });
+};
+
+export const useSaveInvestor = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ investor, input }: { investor?: Investor; input: InvestorInput }) =>
+      unwrap((investor
+        ? await api.put<ApiEnvelope<Investor>>(`/api/v1/investors/${investor.id}`, { ...input, version: investor.version })
+        : await api.post<ApiEnvelope<Investor>>('/api/v1/investors', input)).data),
+    onError: onFail('Could not save the investor'),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.investors }),
+  });
+};
+
+export const useDeleteInvestor = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => { await api.delete(`/api/v1/investors/${id}`); },
+    onError: onFail('Could not remove the investor'),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.investors }),
+  });
+};
+
+/** Folds `sourceId` into `targetId`. Nearly every list can change, so everything is read again. */
+export const useMergeCompanies = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ targetId, sourceId }: { targetId: string; sourceId: string }) =>
+      unwrap((await api.post<ApiEnvelope<ApiCompany>>(`/api/v1/companies/${targetId}/merge`, { sourceId })).data),
+    onError: onFail('Could not merge the customers'),
+    onSettled: () => { qc.invalidateQueries(); },
   });
 };
 

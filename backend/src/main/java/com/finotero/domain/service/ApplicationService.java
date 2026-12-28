@@ -26,4 +26,6 @@ public interface ApplicationService {
     void deleteApplication(UUID id, UUID orgId, UUID userId, boolean isAdmin);
 
     List<StageHistoryResponseDto> getStageHistory(UUID id, UUID orgId, UUID currentUserId, boolean isAdmin);
+
+    ApplicationResponseDto setDecline(UUID id, DeclineRequest dto, UUID orgId, UUID userId, boolean isAdmin);
 }

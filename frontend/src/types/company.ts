@@ -9,6 +9,7 @@ export const ENTITY_TYPE_LABELS: Record<EntityType, string> = {
 export interface Company {
     id: string;
     name: string;
+    formerNames: string[];
     entityType: EntityType;
     contactPhone: string;
     contactEmail: string;

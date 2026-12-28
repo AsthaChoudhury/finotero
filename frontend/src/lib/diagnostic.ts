@@ -53,7 +53,10 @@ export interface Diagnosis {
   sig: Signal[]; levers: Lever[]; totalRelease: number;
 }
 
-export function analyse(f: DgFigures): Diagnosis | null {
+/** Ratios already worked out from the accounts, used in place of the simpler ones here so every screen shows the same figure. */
+export type KnownRatios = Pick<Diagnosis, 'dso' | 'dio' | 'dpo' | 'mpbf' | 'currentRatio' | 'cof'>;
+
+export function analyse(f: DgFigures, known?: KnownRatios): Diagnosis | null {
   const rev = n(f.rev), revP = n(f.revPrior);
   const cogs = n(f.cogs) || rev * 0.72;
   const cogsP = n(f.cogsPrior);
@@ -66,9 +69,9 @@ export function analyse(f: DgFigures): Diagnosis | null {
   const gb = n(f.grossBlock), gbP = n(f.grossBlockPrior);
   const nw = n(f.netWorth);
   if (rev <= 0) return null;
-  const dso = (ar / rev) * 365;
-  const dio = cogs > 0 ? (inv / cogs) * 365 : 0;
-  const dpo = cogs > 0 ? (ap / cogs) * 365 : 0;
+  const dso = known?.dso ?? (ar / rev) * 365;
+  const dio = known?.dio ?? (cogs > 0 ? (inv / cogs) * 365 : 0);
+  const dpo = known?.dpo ?? (cogs > 0 ? (ap / cogs) * 365 : 0);
   const ccc = dso + dio - dpo;
   const dsoP = revP > 0 && has(f.arPrior) ? (arP / revP) * 365 : null;
   const dioP = cogsP > 0 && has(f.invPrior) ? (invP / cogsP) * 365 : null;
@@ -81,17 +84,17 @@ export function analyse(f: DgFigures): Diagnosis | null {
   const wcFwd = (fwdRev / 365) * ccc;
   const ca = ar + inv + n(f.cash);
   const ocl = ap;
-  const mpbf = Math.max(0, 0.75 * ca - ocl);
+  const mpbf = known?.mpbf ?? Math.max(0, 0.75 * ca - ocl);
   const sanctioned = has(f.sanctioned) ? n(f.sanctioned) : stDebt;
   const gapNow = wcNow - sanctioned;
   const gapFwd = wcFwd - sanctioned;
   const bankHeadroom = mpbf - sanctioned;
   const wedge = Math.max(0, wcFwd - Math.max(mpbf, sanctioned));
   const avgDebt = debtPrior > 0 ? (debtNow + debtPrior) / 2 : debtNow;
-  const cof = avgDebt > 0 ? (n(f.finCost) / avgDebt) * 100 : null;
+  const cof = known ? known.cof : avgDebt > 0 ? (n(f.finCost) / avgDebt) * 100 : null;
   const coverage = n(f.finCost) > 0 ? n(f.ebitda) / n(f.finCost) : null;
   const leverage = nw > 0 ? debtNow / nw : null;
-  const currentRatio = ap + stDebt > 0 ? ca / (ap + stDebt) : null;
+  const currentRatio = known ? known.currentRatio : ap + stDebt > 0 ? ca / (ap + stDebt) : null;
   const capex = gbP > 0 ? gb - gbP : null;
   const perDayRev = rev / 365;
   const perDayCogs = cogs / 365;

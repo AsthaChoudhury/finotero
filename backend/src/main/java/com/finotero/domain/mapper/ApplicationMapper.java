@@ -31,7 +31,9 @@ public class ApplicationMapper {
                 app.getSnoozeUntil(),
                 app.getCreatedAt(),
                 app.getUpdatedAt(),
-                app.getHoldFromStatus());
+                app.getHoldFromStatus(),
+                app.getDeclineReasons(),
+                app.getDeclineNote());
     }
 
     public StageHistoryResponseDto toHistoryDto(ApplicationStageHistory history) {

@@ -1,3 +1,9 @@
+import type { FinancialYearInput } from './financials';
+import type { Investor } from './investors';
+import type { Evidence } from './lenderMatch';
+import type { LenderPolicy } from './lenderPolicy';
+import type { ProspectKind } from './companyNames';
+import type { Pitch } from './pitch';
 import { useQuery } from '@tanstack/react-query';
 import { api, unwrap, type ApiEnvelope } from './api';
 import type { EntityType } from '../types/company';
@@ -24,13 +30,28 @@ export const queryKeys = {
   pendingLeadChangeRequests: ['lead-change-requests', 'pending'] as const,
   disbursements: ['disbursements'] as const,
   meetings: ['meetings'] as const,
+  lenderPlans: ['lender-plans'] as const,
+  companyStars: ['company-stars'] as const,
+  companyNotes: (companyId: string) => ['company-notes', companyId] as const,
+  companyProspects: (companyId: string) => ['company-prospects', companyId] as const,
+  companyFacilities: (companyId: string) => ['company-facilities', companyId] as const,
+  financialYears: (companyId: string) => ['financial-years', companyId] as const,
+  pitch: (companyId: string) => ['pitch', companyId] as const,
   settings: ['settings'] as const,
   creditAnalyses: ['credit-analyses'] as const,
+  lenderPolicies: ['lender-policies'] as const,
+  investors: ['investors'] as const,
+  lenderEvidence: (companyId: string) => ['lender-evidence', companyId] as const,
   communications: (companyId: string) => ['communications', companyId] as const,
 };
 
 export interface ApiCompany {
   id: string; organizationId: string; name: string; entityType: EntityType;
+  /** An id from lib/businessTypes, or null until someone chooses. */
+  businessType: string | null;
+  establishedYear: number | null; creditRating: string | null;
+  /** Oldest first. */
+  formerNames: string[];
   contactEmail: string | null; contactPhone: string | null;
   createdAt: string; updatedAt: string;
 }
@@ -56,6 +77,8 @@ export interface ApiApplication {
   lenderRemarks: string | null; nextAction: string | null; nextActionDate: string | null;
   snoozeUntil: string | null; createdAt: string; updatedAt: string;
   holdFromStatus: string | null;
+  /** Keys from DECLINE_REASONS in lib/lenderPolicy. */
+  declineReasons: string[]; declineNote: string | null;
 }
 
 export interface ApiLender {
@@ -111,6 +134,33 @@ export interface ApiProduct { id: string; code: string; name: string; isActive: 
 export interface ApiDisbursement {
   id: string; applicationId: string; disbursedOn: string; amount: number; reference: string | null;
   createdBy: string; createdAt: string;
+}
+
+export interface ApiCompanyNote {
+  id: string; text: string; pinned: boolean; authorName: string; createdAt: string;
+  /** Only the author, while they can edit the customer, or an admin. */
+  canDelete: boolean;
+}
+
+/** Someone who might lend to, invest in or buy from a customer, not approached yet. */
+export interface ApiCompanyProspect { id: string; name: string; kind: ProspectKind | null; note: string | null }
+
+/** A loan the customer already has. Amounts are in crore, the rate is percent a year. */
+export interface ApiCompanyFacility {
+  id: string; lender: string; type: string | null;
+  sanctioned: number | null; outstanding: number | null; emi: number | null; rate: number | null;
+  tenorMonths: number | null; maturityDate: string | null; security: string | null;
+}
+
+/** One financial year of figures, in crore. */
+export interface ApiFinancialYear extends FinancialYearInput { id: string; updatedAt: string }
+
+export interface ApiLenderPlan {
+  id: string; lenderId: string; lenderName: string;
+  /** later: reach out later. target: want to work with. */
+  kind: 'later' | 'target';
+  dueOn: string | null; note: string | null; type: string | null; status: string | null;
+  doneOn: string | null; createdAt: string;
 }
 
 export interface ApiMeeting {
@@ -206,6 +256,13 @@ export const fetchDisbursements = async () =>
 export const fetchMeetings = async () =>
   unwrap((await api.get<ApiEnvelope<ApiMeeting[]>>('/api/v1/meetings')).data);
 
+export const fetchLenderPlans = async () =>
+  unwrap((await api.get<ApiEnvelope<ApiLenderPlan[]>>('/api/v1/lender-plans')).data);
+
+/** The user's own starred customer ids, in their order. */
+export const fetchCompanyStars = async () =>
+  unwrap((await api.get<ApiEnvelope<string[]>>('/api/v1/company-stars')).data);
+
 export const fetchSettings = async () =>
   unwrap((await api.get<ApiEnvelope<ApiSettings>>('/api/v1/settings')).data);
 
@@ -226,6 +283,20 @@ export const useDriveStatus = () => useQuery({
 export const useDeals = () => useQuery({ queryKey: queryKeys.deals, queryFn: fetchDeals });
 export const useApplications = () => useQuery({ queryKey: queryKeys.applications, queryFn: fetchApplications });
 export const useLenders = () => useQuery({ queryKey: queryKeys.lenders, queryFn: fetchLenders });
+export const useLenderPolicies = () => useQuery({
+  queryKey: queryKeys.lenderPolicies,
+  queryFn: async () => unwrap((await api.get<ApiEnvelope<LenderPolicy[]>>('/api/v1/lender-policies')).data),
+});
+export const useInvestors = () => useQuery({
+  queryKey: queryKeys.investors,
+  queryFn: async () => unwrap((await api.get<ApiEnvelope<Investor[]>>('/api/v1/investors')).data),
+});
+/** What lenders did with past files. Read again on every visit, since any file's stage can change it. */
+export const useLenderEvidence = (companyId: string) => useQuery({
+  queryKey: queryKeys.lenderEvidence(companyId),
+  queryFn: async () => unwrap((await api.get<ApiEnvelope<Evidence[]>>(`/api/v1/companies/${companyId}/lender-evidence`)).data),
+  staleTime: 0,
+});
 export const useProducts = () => useQuery({ queryKey: queryKeys.products, queryFn: fetchProducts });
 export const useUsers = (enabled = true) =>
   useQuery({ queryKey: queryKeys.users, queryFn: fetchUsers, enabled, retry: false, staleTime: 5 * 60_000 });
@@ -283,6 +354,35 @@ export const lenderDocProgress = (checklist: ApiChecklistItem[], docs: ApiLender
 
 export const useDisbursements = () => useQuery({ queryKey: queryKeys.disbursements, queryFn: fetchDisbursements });
 export const useMeetings = () => useQuery({ queryKey: queryKeys.meetings, queryFn: fetchMeetings });
+export const useLenderPlans = () => useQuery({ queryKey: queryKeys.lenderPlans, queryFn: fetchLenderPlans });
+/** Pinned notes first, then the newest. */
+export const useCompanyNotes = (companyId: string) => useQuery({
+  queryKey: queryKeys.companyNotes(companyId),
+  queryFn: async () => unwrap((await api.get<ApiEnvelope<ApiCompanyNote[]>>(`/api/v1/companies/${companyId}/notes`)).data),
+  enabled: !!companyId,
+});
+export const useCompanyProspects = (companyId: string) => useQuery({
+  queryKey: queryKeys.companyProspects(companyId),
+  queryFn: async () => unwrap((await api.get<ApiEnvelope<ApiCompanyProspect[]>>(`/api/v1/companies/${companyId}/prospects`)).data),
+  enabled: !!companyId,
+});
+export const useCompanyFacilities = (companyId: string) => useQuery({
+  queryKey: queryKeys.companyFacilities(companyId),
+  queryFn: async () => unwrap((await api.get<ApiEnvelope<ApiCompanyFacility[]>>(`/api/v1/companies/${companyId}/facilities`)).data),
+  enabled: !!companyId,
+});
+export const useFinancialYears = (companyId: string) => useQuery({
+  queryKey: queryKeys.financialYears(companyId),
+  queryFn: async () => unwrap((await api.get<ApiEnvelope<ApiFinancialYear[]>>(`/api/v1/companies/${companyId}/financials`)).data),
+  enabled: !!companyId,
+});
+/** The highlights chosen for the one-pager, and what each deal or lender file asks for. */
+export const usePitch = (companyId: string) => useQuery({
+  queryKey: queryKeys.pitch(companyId),
+  queryFn: async () => unwrap((await api.get<ApiEnvelope<Pitch>>(`/api/v1/companies/${companyId}/pitch`)).data),
+  enabled: !!companyId,
+});
+export const useCompanyStars = () => useQuery({ queryKey: queryKeys.companyStars, queryFn: fetchCompanyStars });
 export const useSettings = () => useQuery({ queryKey: queryKeys.settings, queryFn: fetchSettings, staleTime: 5 * 60_000 });
 export const useCreditAnalyses = () => useQuery({ queryKey: queryKeys.creditAnalyses, queryFn: fetchCreditAnalyses });
 

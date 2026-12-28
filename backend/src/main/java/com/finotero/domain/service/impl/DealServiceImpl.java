@@ -73,6 +73,8 @@ public class DealServiceImpl implements DealService {
                 .orElseThrow(() -> new ResourceNotFoundException("Company", "id", request.companyId()));
         User currentUser = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
+        companyRepository.lockActive(request.companyId(), orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("Company", "id", request.companyId()));
 
         Deal deal = new Deal();
         deal.setOrganization(company.getOrganization());
@@ -148,6 +150,10 @@ public class DealServiceImpl implements DealService {
             throw new AccessDeniedException("Only an admin can reassign a deal");
         }
 
+        if (!company.getId().equals(deal.getCompany().getId())) {
+            companyRepository.lockActive(company.getId(), orgId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Company", "id", company.getId()));
+        }
         mapRequestToEntity(request, deal, currentUser, orgId, company);
         deal.setUpdatedBy(currentUser);
 

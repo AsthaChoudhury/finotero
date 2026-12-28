@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 
 import com.finotero.domain.enums.ApplicationStatus;
@@ -62,6 +63,13 @@ public class Application {
     @Column(name = "lender_remarks", columnDefinition = "TEXT")
     private String lenderRemarks;
 
+    /** From DeclineReasons. Only on a rejected file. */
+    @Column(name = "decline_reasons", nullable = false, columnDefinition = "text[]")
+    private List<String> declineReasons = List.of();
+
+    @Column(name = "decline_note", columnDefinition = "TEXT")
+    private String declineNote;
+
     @Column(name = "next_action")
     private String nextAction;
 
@@ -110,6 +118,19 @@ public class Application {
 
     public void setId(UUID id) {
         this.id = id;
+    }
+
+    public List<String> getDeclineReasons() {
+        return declineReasons;
+    }
+
+    public String getDeclineNote() {
+        return declineNote;
+    }
+
+    public void setDecline(List<String> reasons, String note) {
+        this.declineReasons = reasons;
+        this.declineNote = note;
     }
 
     public UUID getOrganizationId() {

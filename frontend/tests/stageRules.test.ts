@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/components/shared/Toast', () => ({ showToast: vi.fn() }));
 const { canTransition, numOrNull, strOrNull } = await import('../src/lib/mutations');
+const { NEXT_STEPS } = await import('../src/lib/nextSteps');
 
 const javaSource = readFileSync(fileURLToPath(new URL(
   '../../backend/src/main/java/com/finotero/domain/service/impl/ApplicationServiceImpl.java', import.meta.url)), 'utf8');
@@ -54,6 +55,20 @@ describe('stage rules', () => {
       expect(canTransition('rejected', to)).toBe(false);
       expect(canTransition('custrej', to)).toBe(false);
     }
+  });
+});
+
+describe('quick steps', () => {
+  it('only offer moves the backend allows', () => {
+    const rules = backendRules();
+    const refused = Object.entries(NEXT_STEPS)
+      .flatMap(([from, steps]) => steps.filter((s) => !rules.get(from)?.has(s.to)).map((s) => `${from} -> ${s.to}`));
+    expect(refused).toEqual([]);
+  });
+
+  it('lead into Legal Vet from the PD call, and out of it', () => {
+    expect(NEXT_STEPS.pd.map((s) => s.to)).toEqual(['sanction', 'legal', 'rejected']);
+    expect(NEXT_STEPS.legal.map((s) => s.to)).toEqual(['sanction', 'hold', 'rejected']);
   });
 });
 

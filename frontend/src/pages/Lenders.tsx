@@ -14,12 +14,17 @@ import {
   useChecklistItems,
   useCompanies,
   useDisbursements,
+  useLenderPlans,
   useLenders,
   type ApiApplication,
   type ApiLender,
   type ApiLenderDocument,
 } from '../lib/queries';
-import { useCreateLender, useUpdateLender } from '../lib/mutations';
+import {
+  useCreateLender, useDeleteLenderPlan, useImportLenderPlans, useSaveLenderPlan, useUpdateLender, useUpdateLenderPlan,
+} from '../lib/mutations';
+import { browserStore, clearUnmatched, moveSavedPlans, readUnmatched } from '../lib/lenderPlans';
+import { localIsoDate } from '../lib/date';
 import { useAuth } from '../context/AuthContext';
 import { openAssistant } from '../lib/assistantBus';
 import { showToast } from '../components/shared/Toast';
@@ -47,55 +52,6 @@ const OUTREACH_STATUSES = [
   ['talks', 'In talks'],
   ['empanelled', 'Empanelled'],
 ] as const;
-
-interface ReachEntry {
-  due?: string;
-  note?: string;
-  done?: string;
-  at: string;
-}
-
-interface TargetEntry {
-  type?: string;
-  status?: string;
-  note?: string;
-  off?: string;
-  at: string;
-}
-
-interface LocalLenderPlans {
-  reach: Record<string, ReachEntry>;
-  target: Record<string, TargetEntry>;
-}
-
-const emptyPlans = (): LocalLenderPlans => ({ reach: {}, target: {} });
-
-const readPlans = (storageKey: string): LocalLenderPlans => {
-  try {
-    const raw = window.localStorage.getItem(storageKey);
-    if (!raw) return emptyPlans();
-    const parsed = JSON.parse(raw) as Partial<LocalLenderPlans>;
-    return {
-      reach: parsed.reach && typeof parsed.reach === 'object' ? parsed.reach : {},
-      target: parsed.target && typeof parsed.target === 'object' ? parsed.target : {},
-    };
-  } catch {
-    return emptyPlans();
-  }
-};
-
-const writePlans = (storageKey: string, next: LocalLenderPlans) => {
-  try {
-    window.localStorage.setItem(storageKey, JSON.stringify(next));
-  } catch {
-    // Ignore storage quota / private mode failures.
-  }
-};
-
-const isoLocalDay = (d = new Date()) => {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-};
 
 const stageOrder = (status: string) => STAGES.findIndex((s) => s.id === status);
 
@@ -161,7 +117,7 @@ export const Lenders: FC<LendersProps> = ({ onAskLenders }) => {
   const isMobile = useIsMobile();
   const { currentUser } = useAuth();
   const isAdmin = currentUser?.role === 'ADMIN';
-  const planStorageKey = `finotero:lenderPlans:${currentUser?.organizationId ?? 'default'}`;
+  const orgId = currentUser?.organizationId;
 
   const lendersQ = useLenders();
   const appsQ = useApplications();
@@ -169,9 +125,14 @@ export const Lenders: FC<LendersProps> = ({ onAskLenders }) => {
   const checklistQ = useChecklistItems();
   const docsQ = useAllLenderDocuments();
   const disbQ = useDisbursements();
+  const plansQ = useLenderPlans();
 
   const createLender = useCreateLender();
   const updateLender = useUpdateLender();
+  const savePlan = useSaveLenderPlan();
+  const updatePlan = useUpdateLenderPlan();
+  const deletePlan = useDeleteLenderPlan();
+  const { mutateAsync: importPlans } = useImportLenderPlans();
 
   const [tab, setTab] = useState<LenderTab>('working');
   const [search, setSearch] = useState('');
@@ -179,23 +140,23 @@ export const Lenders: FC<LendersProps> = ({ onAskLenders }) => {
   const [bucket, setBucket] = useState<'later' | 'want'>('later');
   const [dueDate, setDueDate] = useState('');
   const [note, setNote] = useState('');
-  const [plansState, setPlansState] = useState<{ key: string; data: LocalLenderPlans }>(() => ({
-    key: planStorageKey,
-    data: readPlans(planStorageKey),
-  }));
-  const plans = plansState.key === planStorageKey ? plansState.data : readPlans(planStorageKey);
+  const [unmatched, setUnmatched] = useState<string[]>(() => (orgId ? readUnmatched(orgId, browserStore) : []));
 
-  const updatePlans = (updater: (prev: LocalLenderPlans) => LocalLenderPlans) => {
-    setPlansState((prev) => {
-      const base = prev.key === planStorageKey ? prev.data : readPlans(planStorageKey);
-      const next = updater(base);
-      writePlans(planStorageKey, next);
-      return { key: planStorageKey, data: next };
-    });
-  };
+  // Plans once lived in this browser only. An admin's first visit moves them to the server.
+  useEffect(() => {
+    if (!isAdmin || !orgId) return;
+    moveSavedPlans(orgId, browserStore, importPlans)
+      .then((result) => {
+        if (!result) return;
+        if (result.unmatched.length) setUnmatched(result.unmatched);
+        if (result.imported) showToast(`${result.imported} lender plan${result.imported === 1 ? '' : 's'} saved in this browser moved to the shared list`);
+      })
+      .catch(() => { /* useImportLenderPlans shows the error; the saved plans stay for the next visit */ });
+  }, [isAdmin, orgId, importPlans]);
 
   const lenders = useMemo(() => lendersQ.data ?? [], [lendersQ.data]);
   const apps = useMemo(() => appsQ.data ?? [], [appsQ.data]);
+  const plans = useMemo(() => plansQ.data ?? [], [plansQ.data]);
 
   const lenderByNameLower = useMemo(() => {
     const map = new Map<string, ApiLender>();
@@ -323,31 +284,27 @@ export const Lenders: FC<LendersProps> = ({ onAskLenders }) => {
     return out.sort((a, b) => b.logged - a.logged || a.lender.name.localeCompare(b.lender.name));
   }, [lenders, appsByLenderId, disbByApp]);
 
-  const laterEntries = useMemo(() => {
-    return Object.entries(plans.reach)
-      .filter(([, entry]) => !entry.done)
-      .map(([lenderName, entry]) => ({ lenderName, entry, lender: lenderByNameLower.get(lenderName.toLowerCase()) }))
-      .sort((a, b) => (a.entry.due || '9999').localeCompare(b.entry.due || '9999'));
-  }, [plans.reach, lenderByNameLower]);
+  const laterEntries = useMemo(
+    () => plans.filter((p) => p.kind === 'later' && !p.doneOn)
+      .sort((a, b) => (a.dueOn || '9999').localeCompare(b.dueOn || '9999')),
+    [plans],
+  );
 
-  const doneLaterEntries = useMemo(() => {
-    return Object.entries(plans.reach)
-      .filter(([, entry]) => !!entry.done)
-      .map(([lenderName, entry]) => ({ lenderName, entry }))
-      .sort((a, b) => (b.entry.done || '').localeCompare(a.entry.done || ''))
-      .slice(0, 10);
-  }, [plans.reach]);
+  const doneLaterEntries = useMemo(
+    () => plans.filter((p) => p.kind === 'later' && p.doneOn)
+      .sort((a, b) => (b.doneOn || '').localeCompare(a.doneOn || ''))
+      .slice(0, 10),
+    [plans],
+  );
 
-  const wantEntries = useMemo(() => {
-    return Object.entries(plans.target)
-      .filter(([, entry]) => !entry.off)
-      .map(([lenderName, entry]) => {
-        const lender = lenderByNameLower.get(lenderName.toLowerCase());
-        const fileCount = lender ? (appsByLenderId.get(lender.id) ?? []).length : 0;
-        return { lenderName, entry, lender, fileCount };
-      })
-      .sort((a, b) => a.lenderName.localeCompare(b.lenderName));
-  }, [plans.target, lenderByNameLower, appsByLenderId]);
+  const wantEntries = useMemo(
+    () => plans.filter((p) => p.kind === 'target' && !p.doneOn)
+      .map((plan) => ({ plan, fileCount: (appsByLenderId.get(plan.lenderId) ?? []).length }))
+      .sort((a, b) => a.plan.lenderName.localeCompare(b.plan.lenderName)),
+    [plans, appsByLenderId],
+  );
+
+  const laterLenderIds = useMemo(() => new Set(laterEntries.map((p) => p.lenderId)), [laterEntries]);
 
   const q = search.trim().toLowerCase();
 
@@ -368,7 +325,7 @@ export const Lenders: FC<LendersProps> = ({ onAskLenders }) => {
     if (!q) return laterEntries;
     return laterEntries.filter(
       (item) =>
-        item.lenderName.toLowerCase().includes(q) || (item.entry.note ?? '').toLowerCase().includes(q),
+        item.lenderName.toLowerCase().includes(q) || (item.note ?? '').toLowerCase().includes(q),
     );
   }, [laterEntries, q]);
 
@@ -376,7 +333,7 @@ export const Lenders: FC<LendersProps> = ({ onAskLenders }) => {
     if (!q) return wantEntries;
     return wantEntries.filter(
       (item) =>
-        item.lenderName.toLowerCase().includes(q) || (item.entry.note ?? '').toLowerCase().includes(q),
+        item.plan.lenderName.toLowerCase().includes(q) || (item.plan.note ?? '').toLowerCase().includes(q),
     );
   }, [wantEntries, q]);
 
@@ -390,62 +347,35 @@ export const Lenders: FC<LendersProps> = ({ onAskLenders }) => {
     );
   }, [perfRows, q]);
 
+  const adding = createLender.isPending || savePlan.isPending;
+
   const handleAdd = async () => {
+    if (adding) return;
     const trimmed = name.trim().slice(0, 80);
     if (!trimmed) {
       showToast('Type a lender or institution');
       return;
     }
 
-    const existing = lenderByNameLower.get(trimmed.toLowerCase());
-    let canonicalName = existing?.name ?? trimmed;
-
-    if (!existing) {
-      try {
-        const created = await createLender.mutateAsync(trimmed);
-        canonicalName = created.name;
-      } catch {
-        // useCreateLender shows the server error toast; keep local plans unchanged.
-        return;
-      }
+    let lender: ApiLender;
+    try {
+      lender = lenderByNameLower.get(trimmed.toLowerCase()) ?? await createLender.mutateAsync(trimmed);
+      await savePlan.mutateAsync({
+        lenderId: lender.id,
+        kind: bucket === 'want' ? 'target' : 'later',
+        dueOn: bucket === 'later' ? dueDate || null : null,
+        note: note.trim().slice(0, 200) || null,
+      });
+    } catch {
+      // The mutations show the server error; the form keeps what was typed.
+      return;
     }
-
-    const cleanNote = note.trim().slice(0, 200);
-    const today = isoLocalDay();
-
-    updatePlans((prev) => {
-      if (bucket === 'want') {
-        return {
-          ...prev,
-          target: {
-            ...prev.target,
-            [canonicalName]: {
-              type: prev.target[canonicalName]?.type ?? '',
-              status: prev.target[canonicalName]?.status ?? '',
-              note: cleanNote,
-              at: today,
-            },
-          },
-        };
-      }
-      return {
-        ...prev,
-        reach: {
-          ...prev.reach,
-          [canonicalName]: {
-            due: dueDate,
-            note: cleanNote,
-            at: today,
-          },
-        },
-      };
-    });
 
     setName('');
     setDueDate('');
     setNote('');
     setTab(bucket);
-    showToast(`${canonicalName} added to ${bucket === 'want' ? 'Want to work with' : 'Reach out later'}`);
+    showToast(`${lender.name} added to ${bucket === 'want' ? 'Want to work with' : 'Reach out later'}`);
   };
 
   const openLender = (lenderName: string) => {
@@ -458,7 +388,7 @@ export const Lenders: FC<LendersProps> = ({ onAskLenders }) => {
     updateLender.mutate({ lender: rec, changes: { agrStatus: nextStatus } });
   };
 
-  const today = isoLocalDay();
+  const today = localIsoDate();
 
   const header = (
     <div className="top">
@@ -481,7 +411,7 @@ export const Lenders: FC<LendersProps> = ({ onAskLenders }) => {
     </div>
   );
 
-  const queries = [lendersQ, appsQ, companiesQ, checklistQ, docsQ, disbQ];
+  const queries = [lendersQ, appsQ, companiesQ, checklistQ, docsQ, disbQ, plansQ];
   const failed = queries.find((qr) => qr.isError);
   if (failed) {
     return (
@@ -526,7 +456,7 @@ export const Lenders: FC<LendersProps> = ({ onAskLenders }) => {
                 list="lv46dl"
                 type="text"
                 value={name}
-                disabled={createLender.isPending}
+                disabled={adding}
                 onChange={(e) => setName(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && void handleAdd()}
                 placeholder="Add a lender or institution…"
@@ -570,11 +500,30 @@ export const Lenders: FC<LendersProps> = ({ onAskLenders }) => {
               <button
                 type="button"
                 className="btn lv46AddBtn"
-                disabled={createLender.isPending}
+                disabled={adding}
                 onClick={() => void handleAdd()}
               >
-                {createLender.isPending ? 'Adding…' : 'Add'}
+                {adding ? 'Adding…' : 'Add'}
               </button>
+            </div>
+          )}
+
+          {isAdmin && orgId && unmatched.length > 0 && (
+            <div className="lv46r" role="status">
+              <div className="lv46rh">
+                <span>
+                  Plans saved in this browser for these lenders were not moved, because no lender has that name:{' '}
+                  <b>{unmatched.join(', ')}</b>. Add them again above if you still need them.
+                </span>
+                <span className="lr39g" />
+                <button
+                  type="button"
+                  className="btn gh"
+                  onClick={() => { clearUnmatched(orgId, browserStore); setUnmatched([]); }}
+                >
+                  Dismiss
+                </button>
+              </div>
             </div>
           )}
 
@@ -706,68 +655,47 @@ export const Lenders: FC<LendersProps> = ({ onAskLenders }) => {
             <>
               {filteredLater.length ? (
                 <div className="lv46w">
-                  {filteredLater.map(({ lenderName, entry, lender }) => {
-                    const od = Boolean(entry.due && entry.due < today);
+                  {filteredLater.map((plan) => {
+                    const od = Boolean(plan.dueOn && plan.dueOn < today);
                     return (
-                      <div key={lenderName} className={`lv46r${od ? ' od' : ''}`}>
+                      <div key={plan.id} className={`lv46r${od ? ' od' : ''}`}>
                         <div className="lv46rh">
-                          {lender ? (
-                            <button
-                              type="button"
-                              className="lname"
-                              onClick={() => openLender(lender.name)}
-                            >
-                              <b>{lenderName}</b>
-                            </button>
+                          <button type="button" className="lname" onClick={() => openLender(plan.lenderName)}>
+                            <b>{plan.lenderName}</b>
+                          </button>
+
+                          {od && plan.dueOn ? (
+                            <span className="lv46od">overdue · {fmtD(plan.dueOn)}</span>
                           ) : (
-                            <b>{lenderName}</b>
+                            !isAdmin && plan.dueOn && <span className="lv46m">by {fmtD(plan.dueOn)}</span>
                           )}
 
-                          {od && entry.due ? (
-                            <span className="lv46od">overdue · {fmtD(entry.due)}</span>
-                          ) : (
-                            !isAdmin && entry.due && <span className="lv46m">by {fmtD(entry.due)}</span>
-                          )}
-
-                          {entry.note && <span className="lv46n">{entry.note}</span>}
+                          {plan.note && <span className="lv46n">{plan.note}</span>}
 
                           <span className="lr39g" />
 
                           {isAdmin && (
                             <>
                               <input
+                                key={plan.dueOn ?? ''}
                                 type="date"
-                                value={entry.due || ''}
+                                defaultValue={plan.dueOn ?? ''}
                                 aria-label="Reach out by"
-                                onChange={(e) => {
-                                  const nextDue = e.target.value;
-                                  updatePlans((prev) => ({
-                                    ...prev,
-                                    reach: {
-                                      ...prev.reach,
-                                      [lenderName]: {
-                                        ...(prev.reach[lenderName] ?? entry),
-                                        due: nextDue,
-                                      },
-                                    },
-                                  }));
+                                onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                                onBlur={(e) => {
+                                  // A half-typed date reads as empty; it must not clear the saved one.
+                                  if (e.target.validity.badInput) {
+                                    e.target.value = plan.dueOn ?? '';
+                                    return;
+                                  }
+                                  const dueOn = e.target.value || null;
+                                  if (dueOn !== plan.dueOn) updatePlan.mutate({ plan, changes: { dueOn } });
                                 }}
                               />
                               <button
                                 type="button"
                                 className="btn"
-                                onClick={() =>
-                                  updatePlans((prev) => ({
-                                    ...prev,
-                                    reach: {
-                                      ...prev.reach,
-                                      [lenderName]: {
-                                        ...(prev.reach[lenderName] ?? entry),
-                                        done: today,
-                                      },
-                                    },
-                                  }))
-                                }
+                                onClick={() => updatePlan.mutate({ plan, changes: { doneOn: today } })}
                               >
                                 Done
                               </button>
@@ -775,13 +703,7 @@ export const Lenders: FC<LendersProps> = ({ onAskLenders }) => {
                                 type="button"
                                 className="btn gh"
                                 aria-label="Remove"
-                                onClick={() =>
-                                  updatePlans((prev) => {
-                                    const nextReach = { ...prev.reach };
-                                    delete nextReach[lenderName];
-                                    return { ...prev, reach: nextReach };
-                                  })
-                                }
+                                onClick={() => deletePlan.mutate(plan.id)}
                               >
                                 ✕
                               </button>
@@ -810,10 +732,10 @@ export const Lenders: FC<LendersProps> = ({ onAskLenders }) => {
               {doneLaterEntries.length > 0 && (
                 <details className="lr39x">
                   <summary>Done recently · {doneLaterEntries.length}</summary>
-                  {doneLaterEntries.map(({ lenderName, entry }) => (
-                    <div key={lenderName} className="lv46dn">
-                      {lenderName} · {fmtD(entry.done)}
-                      {entry.note ? ` · ${entry.note}` : ''}
+                  {doneLaterEntries.map((plan) => (
+                    <div key={plan.id} className="lv46dn">
+                      {plan.lenderName} · {fmtD(plan.doneOn)}
+                      {plan.note ? ` · ${plan.note}` : ''}
                     </div>
                   ))}
                 </details>
@@ -824,44 +746,24 @@ export const Lenders: FC<LendersProps> = ({ onAskLenders }) => {
           {tab === 'want' && (
             filteredWant.length ? (
               <div className="lv46w">
-                {filteredWant.map(({ lenderName, entry, lender, fileCount }) => {
-                  const typeLabel = LENDER_TYPES.find(([v]) => v === (entry.type || ''))?.[1] || '';
-                  const stLabel = OUTREACH_STATUSES.find(([v]) => v === (entry.status || ''))?.[1] || '';
-                  const inLater = Boolean(plans.reach[lenderName] && !plans.reach[lenderName].done);
+                {filteredWant.map(({ plan, fileCount }) => {
+                  const typeLabel = LENDER_TYPES.find(([v]) => v === (plan.type || ''))?.[1] || '';
+                  const stLabel = OUTREACH_STATUSES.find(([v]) => v === (plan.status || ''))?.[1] || '';
+                  const inLater = laterLenderIds.has(plan.lenderId);
 
                   return (
-                    <div key={lenderName} className="lv46r">
+                    <div key={plan.id} className="lv46r">
                       <div className="lv46rh">
-                        {lender ? (
-                          <button
-                            type="button"
-                            className="lname"
-                            onClick={() => openLender(lender.name)}
-                          >
-                            <b>{lenderName}</b>
-                          </button>
-                        ) : (
-                          <b>{lenderName}</b>
-                        )}
+                        <button type="button" className="lname" onClick={() => openLender(plan.lenderName)}>
+                          <b>{plan.lenderName}</b>
+                        </button>
 
                         {isAdmin ? (
                           <>
                             <select
                               aria-label="Type"
-                              value={entry.type || ''}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                updatePlans((prev) => ({
-                                  ...prev,
-                                  target: {
-                                    ...prev.target,
-                                    [lenderName]: {
-                                      ...(prev.target[lenderName] ?? entry),
-                                      type: val,
-                                    },
-                                  },
-                                }));
-                              }}
+                              value={plan.type || ''}
+                              onChange={(e) => updatePlan.mutate({ plan, changes: { type: e.target.value || null } })}
                             >
                               {LENDER_TYPES.map(([v, label]) => (
                                 <option key={v} value={v}>
@@ -871,20 +773,8 @@ export const Lenders: FC<LendersProps> = ({ onAskLenders }) => {
                             </select>
                             <select
                               aria-label="Status"
-                              value={entry.status || ''}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                updatePlans((prev) => ({
-                                  ...prev,
-                                  target: {
-                                    ...prev.target,
-                                    [lenderName]: {
-                                      ...(prev.target[lenderName] ?? entry),
-                                      status: val,
-                                    },
-                                  },
-                                }));
-                              }}
+                              value={plan.status || ''}
+                              onChange={(e) => updatePlan.mutate({ plan, changes: { status: e.target.value || null } })}
                             >
                               {OUTREACH_STATUSES.map(([v, label]) => (
                                 <option key={v} value={v}>
@@ -896,7 +786,7 @@ export const Lenders: FC<LendersProps> = ({ onAskLenders }) => {
                         ) : (
                           (typeLabel || stLabel) && (
                             <span className="lv46m">
-                              {[entry.type ? typeLabel : '', stLabel].filter(Boolean).join(' · ')}
+                              {[plan.type ? typeLabel : '', stLabel].filter(Boolean).join(' · ')}
                             </span>
                           )
                         )}
@@ -907,7 +797,7 @@ export const Lenders: FC<LendersProps> = ({ onAskLenders }) => {
                           </span>
                         )}
 
-                        {entry.note && <span className="lv46n">{entry.note}</span>}
+                        {plan.note && <span className="lv46n">{plan.note}</span>}
 
                         <span className="lr39g" />
 
@@ -923,16 +813,11 @@ export const Lenders: FC<LendersProps> = ({ onAskLenders }) => {
                           <button
                             type="button"
                             className="btn gh"
-                            onClick={() => {
-                              updatePlans((prev) => ({
-                                ...prev,
-                                reach: {
-                                  ...prev.reach,
-                                  [lenderName]: { due: '', note: '', at: today },
-                                },
-                              }));
-                              setTab('later');
-                            }}
+                            disabled={savePlan.isPending}
+                            onClick={() => savePlan.mutate(
+                              { lenderId: plan.lenderId, kind: 'later', dueOn: null, note: null },
+                              { onSuccess: () => setTab('later') },
+                            )}
                           >
                             Reach out later
                           </button>
@@ -943,18 +828,7 @@ export const Lenders: FC<LendersProps> = ({ onAskLenders }) => {
                             type="button"
                             className="btn gh"
                             aria-label="Remove"
-                            onClick={() =>
-                              updatePlans((prev) => ({
-                                ...prev,
-                                target: {
-                                  ...prev.target,
-                                  [lenderName]: {
-                                    ...(prev.target[lenderName] ?? entry),
-                                    off: today,
-                                  },
-                                },
-                              }))
-                            }
+                            onClick={() => deletePlan.mutate(plan.id)}
                           >
                             ✕
                           </button>

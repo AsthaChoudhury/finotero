@@ -22,6 +22,9 @@ export const addDays = (iso: string, n: number) => {
 
 export type ReminderRow = Reminder & { dealId?: string; meetId?: string };
 
+/** How many are due today or overdue. */
+export const dueNowCount = (rows: ReminderRow[]): number => rows.filter((r) => r.late !== null && r.late <= 0).length;
+
 export const buildReminders = (input: {
   companies: ApiCompany[]; deals: ApiDeal[]; applications: ApiApplication[]; lenders: ApiLender[];
   meetings: Meeting[]; checklist: ApiChecklistItem[]; companyDocs: ApiCompanyDocument[];
@@ -43,14 +46,15 @@ export const buildReminders = (input: {
   deals.forEach((d) => {
     const cd = cadenceOf({ cadence: d.cadence ?? undefined }); if (!cd.days) return;
     const c = company.get(d.companyId); if (!c) return;
+    const withLenders = live.filter((a) => a.dealId === d.id);
+    if (!withLenders.length) return; // nothing in play, so nothing to update the customer on
     const since = days(d.lastStatusAt || d.createdAt, today);
     if (since - cd.days < 0) return;
-    const withLenders = live.filter((a) => a.dealId === d.id);
     push({
       kind: 'status', id: `s${d.id}`, cid: c.id, dealId: d.id,
       due: d.lastStatusAt ? addDays(d.lastStatusAt, cd.days) : today,
       title: `Status update due · every ${cd.days} days`,
-      sub: `${c.name} · ${withLenders.length ? `${withLenders.length} live with ${withLenders.slice(0, 2).map((a) => a.lenderName).join(', ')}` : 'nothing live'}`
+      sub: `${c.name} · ${withLenders.length} live with ${withLenders.slice(0, 2).map((a) => a.lenderName || 'no lender').join(', ')}`
         + ` · ${d.lastStatusAt ? `last update ${since}d ago` : 'never updated'}`,
     });
   });

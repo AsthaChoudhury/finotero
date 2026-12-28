@@ -6,6 +6,7 @@ import { StatusSelect } from '../components/shared/StatusSelect';
 import { DocChips } from '../components/shared/DocChips';
 import { CommonActions } from '../components/shared/CommonActions';
 import { LenderComposer } from '../components/shared/Composers';
+import { PoliciesPanel } from '../components/lenders/PoliciesPanel';
 import { IconMail, IconChevR, IconChevD, IconDrive } from '../components/icons/icon';
 import { useAuth } from '../context/AuthContext';
 import { errorMessage } from '../lib/api';
@@ -160,6 +161,8 @@ export const LenderDetail: FC = () => {
                   </div>
                 ) : <div className="empty">No files logged with this lender yet.</div>}
               </div>
+
+              <PoliciesPanel key={lender.id} lender={lender} isAdmin={isAdmin} />
 
               <div className="panel">
                 <h3 style={{ display: 'flex', alignItems: 'center', gap: 9 }}>

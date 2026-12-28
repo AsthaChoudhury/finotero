@@ -33,6 +33,7 @@ class RouteErrorBoundary extends Component<{ children: ReactNode }, { hasError: 
 const Customers = lazy(() => import('../pages/Customer'));
 const Home = lazy(() => import('../pages/Home'));
 const Analytics = lazy(() => import('../pages/Analytics'));
+const AnalyticsCustomer = lazy(() => import('../pages/AnalyticsCustomer'));
 const Leads = lazy(() => import('../pages/Leads'));
 const Deals = lazy(() => import('../pages/Deals'));
 const Lenders = lazy(() => import('../pages/Lenders'));
@@ -67,6 +68,7 @@ export const AppRouter: FC = () => {
                             <Route path="home" element={<Home />} />
                             <Route path="customers" element={<Customers />} />
                             <Route path="analytics" element={<Analytics />} />
+                            <Route path="analytics/:id" element={<AnalyticsCustomer />} />
                             <Route path="leads" element={<Leads />} />
                             <Route path="deals" element={<Deals />} />
                             <Route path="lenders" element={<Lenders />} />
