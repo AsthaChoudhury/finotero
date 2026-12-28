@@ -24,6 +24,7 @@ export const queryKeys = {
   pendingLeadChangeRequests: ['lead-change-requests', 'pending'] as const,
   disbursements: ['disbursements'] as const,
   meetings: ['meetings'] as const,
+  lenderPlans: ['lender-plans'] as const,
   settings: ['settings'] as const,
   creditAnalyses: ['credit-analyses'] as const,
   communications: (companyId: string) => ['communications', companyId] as const,
@@ -111,6 +112,14 @@ export interface ApiProduct { id: string; code: string; name: string; isActive: 
 export interface ApiDisbursement {
   id: string; applicationId: string; disbursedOn: string; amount: number; reference: string | null;
   createdBy: string; createdAt: string;
+}
+
+export interface ApiLenderPlan {
+  id: string; lenderId: string; lenderName: string;
+  /** later: reach out later. target: want to work with. */
+  kind: 'later' | 'target';
+  dueOn: string | null; note: string | null; type: string | null; status: string | null;
+  doneOn: string | null; createdAt: string;
 }
 
 export interface ApiMeeting {
@@ -206,6 +215,9 @@ export const fetchDisbursements = async () =>
 export const fetchMeetings = async () =>
   unwrap((await api.get<ApiEnvelope<ApiMeeting[]>>('/api/v1/meetings')).data);
 
+export const fetchLenderPlans = async () =>
+  unwrap((await api.get<ApiEnvelope<ApiLenderPlan[]>>('/api/v1/lender-plans')).data);
+
 export const fetchSettings = async () =>
   unwrap((await api.get<ApiEnvelope<ApiSettings>>('/api/v1/settings')).data);
 
@@ -283,6 +295,7 @@ export const lenderDocProgress = (checklist: ApiChecklistItem[], docs: ApiLender
 
 export const useDisbursements = () => useQuery({ queryKey: queryKeys.disbursements, queryFn: fetchDisbursements });
 export const useMeetings = () => useQuery({ queryKey: queryKeys.meetings, queryFn: fetchMeetings });
+export const useLenderPlans = () => useQuery({ queryKey: queryKeys.lenderPlans, queryFn: fetchLenderPlans });
 export const useSettings = () => useQuery({ queryKey: queryKeys.settings, queryFn: fetchSettings, staleTime: 5 * 60_000 });
 export const useCreditAnalyses = () => useQuery({ queryKey: queryKeys.creditAnalyses, queryFn: fetchCreditAnalyses });
 

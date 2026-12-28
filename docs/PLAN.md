@@ -21,7 +21,7 @@ The design is `docs/reference/Finotero __ Scrrip (Copy)/` (gitignored, local onl
 | Lender file | Done | `04` 2550-2635 | `pages/FileDetail` | Legal Vet quick step done from PD Call; from Queries needs a backend rule (section 8) |
 | Documents | Done | `04` 2348-2416 | `pages/Documents` | Visual check only |
 | Leads, approvals, bulk assign | Done | `04` 4723-5039 | `pages/Leads`, `LeadDrawer` | Visual check only |
-| Lenders (4 tabs) | Partial | `13` 794-854 | `pages/Lenders` | "Reach out later" and "Want to work with" are saved in localStorage, so not shared or backed up |
+| Lenders (4 tabs) | Partial | `13` 794-854 | `pages/Lenders` | Email counts and last email date wait for Gmail; "Who fits?" opens the assistant without the question |
 | Lender page | Partial | `04` 3207-3255 | `pages/LenderDetail` | Agreement drafting is a TODO (line 203) |
 | Reminders | Done | `04` 2835-2897, `fx53` 67-86, 138-175 | `pages/Reminders`, `lib/reminders.ts` | Status reminders need a chosen cadence and a live file on that deal |
 | Renewals | Done | `04` 2417-2440 | `pages/Renewals` | Visual check only |
@@ -92,11 +92,11 @@ The source of truth is the live artifact: https://claude.ai/artifact/5CWQTGwtC9j
 
 ## 6. Backend changes
 
-Schema is at V23; new migrations start at V24. Every table needs `organization_id` and the same access rules as its parent.
+Schema is at V24; new migrations start at V25. Every table needs `organization_id` and the same access rules as its parent.
 
 | Change | For |
 |---|---|
-| `lender_plans` (lender or free-text name, kind later/target, due, note, type, status, done) | Lenders tabs |
+| **Done (V24):** `lender_plans` (lender, kind later/target, due, note, type, status, done) | Lenders tabs |
 | `company_stars` (position; per user or shared, see section 8) | Stars |
 | `company_notes` (text, pinned, author) | Notes |
 | `companies`: `business_type`, `former_names`; `company_prospects` table | Names, prospects, ratios |
@@ -119,7 +119,7 @@ Each step is one small PR with lint, tests and build passing. Steps 1-6 are non-
 6. **Done (27 Dec 2026, no browser check).** Settings data quality: read-only lists of companies entered twice, names that look alike, live deals with no amount, and placeholder files, each linking to its record. Hidden when there is nothing to fix. Amounts and placeholders are checked per deal, not per customer, and an amount of zero counts as missing. Left out: the design's "Remove them" button, because this step is read-only.
 
 Non-AI, small backend change:
-7. `lender_plans`, with a one-time import of what is in localStorage.
+7. **Done (28 Dec 2026, browser check passed).** `lender_plans` (V24) and `/api/v1/lender-plans`: everyone in the organisation reads, only admins change. Every plan belongs to a lender record; one open plan per lender and kind, finished ones stay as history. Plans saved in a browser move over when an admin opens Lenders there, at the address they used before; what the server has wins, unmatched names are listed and not created, and the old copy is kept under a backup key. Backend tests run on an empty `finotero_test` database through `DB_URL`.
 8. Stars on Overview, Customers and the customer page.
 9. Notes panel with pins.
 10. Former names and prospects.

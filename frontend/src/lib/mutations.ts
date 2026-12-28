@@ -3,12 +3,13 @@ import { api, unwrap, errorMessage, type ApiEnvelope } from './api';
 import { localIsoDate } from './date';
 import {
   fetchDisbursements, fetchSettings, queryKeys, type ApiApplication, type ApiCompany, type ApiCompanyDocument, type ApiDeal, type ApiLead,
-  type ApiLender, type ApiLenderDocument, type ApiUser, type ApiDisbursement, type ApiMeeting,
+  type ApiLender, type ApiLenderDocument, type ApiUser, type ApiDisbursement, type ApiMeeting, type ApiLenderPlan,
   type ApiSettings, type ApiCreditAnalysis, type ApiProduct, type ApiChecklistItem,
 } from './queries';
 import { showToast } from '../components/shared/Toast';
 import { stg } from '../types/pipeline';
 import type { EntityType } from '../types/company';
+import type { LenderPlanImportItem, LenderPlanImportResult } from './lenderPlans';
 
 const PARK = ['hold', 'rejected', 'custrej'];
 const ALLOWED_TRANSITIONS: Record<string, string[]> = {
@@ -376,6 +377,7 @@ export const useUpdateLender = () => {
     onSettled: () => {
       qc.invalidateQueries({ queryKey: queryKeys.lenders });
       qc.invalidateQueries({ queryKey: queryKeys.applications });
+      qc.invalidateQueries({ queryKey: queryKeys.lenderPlans });
     },
   });
 };
@@ -489,6 +491,67 @@ export const useDeleteMeeting = () => {
   });
 };
 
+/** Plan edits run one at a time, so two quick changes cannot reach the server in the wrong order. */
+const PLAN_SCOPE = { id: 'lender-plans' };
+
+export const useSaveLenderPlan = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    scope: PLAN_SCOPE,
+    mutationFn: async (p: Pick<ApiLenderPlan, 'lenderId' | 'kind' | 'dueOn' | 'note'>) =>
+      unwrap((await api.post<ApiEnvelope<ApiLenderPlan>>('/api/v1/lender-plans', p)).data),
+    onError: onFail('Could not save the plan'),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.lenderPlans }),
+  });
+};
+
+export const useUpdateLenderPlan = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    scope: PLAN_SCOPE,
+    mutationFn: async ({ plan, changes }: {
+      plan: ApiLenderPlan; changes: Partial<Pick<ApiLenderPlan, 'dueOn' | 'note' | 'type' | 'status' | 'doneOn'>>;
+    }) => {
+      const latest = qc.getQueryData<ApiLenderPlan[]>(queryKeys.lenderPlans)?.find((p) => p.id === plan.id) ?? plan;
+      const { dueOn, note, type, status, doneOn } = { ...latest, ...changes };
+      return unwrap((await api.put<ApiEnvelope<ApiLenderPlan>>(`/api/v1/lender-plans/${plan.id}`,
+        { dueOn, note, type, status, doneOn })).data);
+    },
+    onMutate: async ({ plan, changes }) => {
+      await qc.cancelQueries({ queryKey: queryKeys.lenderPlans });
+      return patchList<ApiLenderPlan>(qc, queryKeys.lenderPlans, plan.id, changes);
+    },
+    onError: (err, _v, rollback) => { rollback?.(); onFail('Could not save the plan')(err); },
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.lenderPlans }),
+  });
+};
+
+export const useDeleteLenderPlan = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    scope: PLAN_SCOPE,
+    mutationFn: async (id: string) => { await api.delete(`/api/v1/lender-plans/${id}`); },
+    onMutate: async (id) => {
+      await qc.cancelQueries({ queryKey: queryKeys.lenderPlans });
+      const prev = qc.getQueryData<ApiLenderPlan[]>(queryKeys.lenderPlans);
+      if (prev) qc.setQueryData(queryKeys.lenderPlans, prev.filter((p) => p.id !== id));
+      return () => { if (prev) qc.setQueryData(queryKeys.lenderPlans, prev); };
+    },
+    onError: (err, _v, rollback) => { rollback?.(); onFail('Could not remove')(err); },
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.lenderPlans }),
+  });
+};
+
+export const useImportLenderPlans = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (plans: LenderPlanImportItem[]) =>
+      unwrap((await api.post<ApiEnvelope<LenderPlanImportResult>>('/api/v1/lender-plans/import', { plans })).data),
+    onError: onFail('Could not move the plans saved in this browser. They are still here and will be tried again'),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.lenderPlans }),
+  });
+};
+
 export const useUpdateSettings = () => {
   const qc = useQueryClient();
   return useMutation({
@@ -556,6 +619,7 @@ export const useDeleteLender = () => {
     onSettled: () => {
       qc.invalidateQueries({ queryKey: queryKeys.lenders });
       qc.invalidateQueries({ queryKey: queryKeys.applications });
+      qc.invalidateQueries({ queryKey: queryKeys.lenderPlans });
     },
   });
 };
