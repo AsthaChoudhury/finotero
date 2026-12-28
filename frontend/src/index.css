@@ -11010,3 +11010,30 @@ html[data-theme="ink-dark"] { --ch1: #338ced; --ch2: #e76624; --ch3: #00a888; }
   .pdfBody aside { flex: none; border-right: 0; border-bottom: 1px solid var(--line); overflow: visible; }
   .pdfPages { flex: none; overflow-x: auto; }
 }
+
+/* Analytics, one customer */
+.tone-ok { color: var(--grn) !important; }
+.tone-warn { color: var(--amber) !important; }
+.tone-bad { color: var(--red) !important; }
+.finList i.ok { color: var(--grn); background: var(--grn-bg); }
+.ratioT td small { display: block; font-size: 12px; line-height: 1.4; white-space: normal; color: var(--dim); }
+.ratioT td small.gap, .ratioT sup { color: var(--amber); }
+.ratioT td:first-child { min-width: 230px; white-space: normal; }
+.ratioT td:first-child b { font-weight: 600; }
+.ratioT th.norm, .ratioT td.norm { min-width: 130px; text-align: left; white-space: normal; font-size: 12px; color: var(--dim); }
+.ratioT sup { margin-left: 2px; font-weight: 700; }
+.ratioFoot { margin: 8px 0 0; font-size: 12px; line-height: 1.5; color: var(--dim); }
+.lenses, .noteBody { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 10px; padding: 0 17px 16px; }
+.lenses section { min-width: 0; padding: 11px 13px; border: 1px solid var(--line); border-radius: 10px; }
+.lenses h4, .noteBody h4 { margin: 0 0 6px; font-size: 13px; font-weight: 600; }
+.lenses h4 span { display: block; font-size: 12px; font-weight: 400; color: var(--dim); }
+.lenses dl, .noteBody dl { margin: 0; font-size: 13px; }
+.lenses dl div, .noteBody dl div { display: flex; gap: 10px; justify-content: space-between; padding: 6px 0; border-top: 1px solid var(--line); }
+.lenses dt, .noteBody dt { color: var(--mut); }
+.lenses dd, .noteBody dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.anlTwo { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 13px; align-items: start; }
+.noteBody { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 18px 24px; }
+.noteBody section { min-width: 0; }
+.noteBody .wide { grid-column: 1 / -1; }
+.noteBody .debtTable, .noteBody .finList { padding-left: 0; padding-right: 0; }
+.noteBody .empty { padding: 4px 0; text-align: left; }

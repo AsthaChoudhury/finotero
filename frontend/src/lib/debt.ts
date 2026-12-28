@@ -13,7 +13,7 @@ export const crore = (v: number | null) =>
   (v == null ? '—' : v.toLocaleString('en-IN', { maximumFractionDigits: Math.abs(v) < 1 ? 4 : 2 }));
 
 /** Adds up what is on file, or null when nothing is. */
-export const total = (list: Loan[], key: 'sanctioned' | 'outstanding' | 'emi'): number | null => {
+export const total = (list: Pick<Loan, 'sanctioned' | 'outstanding' | 'emi'>[], key: 'sanctioned' | 'outstanding' | 'emi'): number | null => {
   const known = list.flatMap((f) => f[key] ?? []);
   return known.length ? known.reduce((s, v) => s + v, 0) : null;
 };

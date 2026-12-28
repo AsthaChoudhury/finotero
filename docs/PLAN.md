@@ -28,7 +28,7 @@ The design is `docs/reference/Finotero __ Scrrip (Copy)/` (gitignored, local onl
 | Products, product page | Done | `04` 2637-2712 | `pages/Products`, `ProductDetail` | Visual check only |
 | Team, password reset | Done | `04` 1769-1908, `13` 506-531 | `pages/Team` | Visual check only |
 | Settings | Done | `04` 2714-2801, `fx53` 176-259 | `pages/Settings`, `lib/dataQuality.ts` | Admins merge customers from Data quality; the rest of it is read-only |
-| Analytics: diagnostic, credit reads | Partial | `04` 6137-6467, `05` 1532-1662 | `pages/Analytics`, `Diagnostic` | No per-customer page (section 3) |
+| Analytics: diagnostic, credit reads | Partial | `04` 6137-6467, `05` 1532-1662 | `pages/Analytics`, `Diagnostic`, `AnalyticsCustomer` | Customer page built; the rest is in section 3 |
 | Growth / Intelligence | Out of scope | `growth.js` 607-955, 1010-1440 | none | Dummy placeholder in the design; do not build (decided 27 Dec 2026) |
 | Ask Claude panel | Missing | `14` 68-295 | `AssistantPanel` is rule-based | AI |
 
@@ -69,21 +69,21 @@ Build the `v52` one-pager; `fx53` calls `12-onepager-v1.js` "the older one-pager
 
 | Feature | Status | Design lines | AI |
 |---|---|---|---|
-| Page and sections | Missing | `05` 1991-2031, 4350-4377 | No |
-| Ratio sheet with formulas | Missing | `05` 3416-3492 | No |
-| Cross-checks | Missing | `05` 3575-3654 | No, needs bank/GST data |
+| Page and sections | Done | `05` 1991-2031, 4350-4377 | No |
+| Ratio sheet with formulas | Done | `05` 3416-3492 | No |
+| Cross-checks | Partial: accounts, debt schedule, credit report | `05` 3575-3654 | No, the rest needs bank/GST data |
 | Lender policies and fit | Missing | `05` 3655-3770 | No |
-| Credit note | Missing | `05` 3771-3860 | No |
-| Credit snapshot PDF, group view | Missing | `05` 4458-5080 | No |
+| Credit note | Done | `05` 3771-3860 | No |
+| Credit snapshot PDF, group view | Partial: no group view | `05` 4458-5080 | No |
 | Reading statements from Drive | Missing | `fin53` 1-85, `24` 147-222 | Yes |
 | Research bots | Missing | `10` 280-381 | Yes |
 
 ## 4. The live design is newer than the local copy
-The source of truth is the live artifact: https://claude.ai/artifact/5CWQTGwtC9j1ofkmGDtHmP (version `1797432131-22b8`, checked 27 Dec 2026). The local folder is an older export, and line numbers in this plan refer to it.
+The source of truth is the live artifact: https://claude.ai/artifact/5CWQTGwtC9j1ofkmGDtHmP (version `1797432131-22b8`, checked 28 Dec 2026). The local folder is an older export, and line numbers in this plan refer to it.
 - `20-ux.js`, `21-lender-fit.js` and `22-brain.js` are not in the live design and it no longer loads them. Nothing to ask the client for.
-- New in the live design, not yet read: `25-risk.js`, `26-fm.js`, `27-lenderkb.js`, `28-match2.js`, `29-investors.js`, `30-match3.js`.
+- New in the live design, only skimmed (headers and function lists): `25-risk.js` (eight risk checks), `26-fm.js` (finance and matching defaults in Settings), `27-lenderkb.js`, `28-match2.js`, `30-match3.js` (lender policies and matching). `29-investors.js` is not opened.
 - Changed: `04`, `05`, `07`, `09`, `10`, `11`, `13`, `14`, `23`, `24`, `fin53`, `fx53`, `v52`, `index.html`. Read the live file before each step.
-- New customer tabs: CredMatrix, Lender match, Risk checks. They have no build step yet. Read files 25-30 before planning steps 13, 15 and 16.
+- New customer tabs: CredMatrix, Lender match, Risk checks. Lender match belongs to step 16; the other two have no build step yet. Read files 27-30 in full before step 16.
 - Loose ends in the design: `t36|more` ("See the emails", `13` 168) opens a tab the tab list lacks; `FX.stop31` is called but never defined.
 
 ## 5. Existing work on the customer page
@@ -129,7 +129,7 @@ Non-AI, small backend change:
 12. **Done (28 Dec 2026, browser check passed).** `financial_years` (V29) and `/api/v1/companies/{id}/financials`, with the same access as notes. One record per customer and year, saying what it is based on; a second one for the same year is refused, so there is no "where sources disagree" list. Figures are kept in crore to the rupee, can be typed in rupees, thousands, lakh or crore, and an empty one is never treated as zero. Projected years show in the table but never in tiles, charts or checks. Charts tab after Lenders. While some loans have no outstanding amount, the Debt schedule uses the balance sheet's debt. In a merge, the better basis wins a shared year. Left out: reading statements from Drive (step 18), the group view, and revenue mix.
 13. **Done (28 Dec 2026, browser check passed).** `companies.business_type` (V29) and `PUT /api/v1/companies/{id}/business-type`; 30 types in `lib/businessTypes.ts`, ratios and checks in `lib/financials.ts`, both ported from the live `23` with tests. The type is chosen by hand on the Financials tab. "What a lender will look at" is on Overview once a year is on file. Left out: guessing the type from documents, the "sells to" and "sells through" tags, separate traits (they follow from the type and entity), the MSME class, and the full ratio sheet with lender norms (step 15).
 14. **Done (28 Dec 2026, browser check passed).** `company_highlights` and `deal_asks` (V30), `/api/v1/companies/{id}/pitch`. Highlights are per customer, with the same access as notes; a save made on an old version is refused. The ask is per deal, or per lender file where it differs; only the deal's assignee or an admin changes it, and it never changes the deal. New figures join the one-pager by themselves after a choice was made, as in the design. Differences from the design: projections are never used, a typed fact shows only when selected and only once, long blocks break across pages instead of being cut off, and footer contacts are typed (the design hardcodes names and phone numbers). Other lenders are counted, never named, on the one-pager. PDFs are made in the browser with `jspdf` and `html2canvas`, bundled and loaded on demand; pages are images, so their text cannot be selected. In a merge the kept customer's choice wins and the other's facts and sections are added. Left out: "Suggest with Claude", rating, revenue mix, company research and compliance items, emails, meetings, ratios against norms (step 15), HTML download, and the older layout.
-15. Analytics customer page, ratio sheet, credit note, snapshot PDF.
+15. **Done (28 Dec 2026, browser check passed).** `/analytics/:id`, opened from Analytics > Customers, the customer toolbar or Financials. Tabs: key numbers, ratios, borrowings, credit report, funding gap, credit note; plus the snapshot PDF. No schema or API change: everything is worked out from saved data in `lib/ratioSheet.ts`, `creditRead.ts` and `creditDocs.ts`. The live design dropped the ratio sheet and credit note from Analytics; they are here because this step asks for them, and the ratio sheet is also on Financials. Differences: one set of norms everywhere (the design mixes 2× and 2.5× interest cover), TOL / TNW on reported net worth, projections never used in the note or snapshot, and differences from a credit report are marked "check", not "mismatch", because the report does not state its year. The snapshot is internal and names lenders; the credit note names none and hides ID numbers. Left out: group view and report (needs a group field), lender policies and best fit (step 16), GST and bank cross-checks, research, reading documents, FOIR, CredMatrix GST/PF/charges details, and the risk checks tab.
 16. Lender policies and fit (read live `27`, `28`, `30` first). Company merge is done (see step 11).
 
 AI and integrations, last. PROPOSED; phases are from [AI-PLAN.md](AI-PLAN.md), which also has the job flow and model choice:

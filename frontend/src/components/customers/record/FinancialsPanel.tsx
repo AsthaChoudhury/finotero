@@ -1,10 +1,12 @@
 import { Fragment, useState, type FC } from 'react';
+import { Link } from 'react-router-dom';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { errorMessage } from '../../../lib/api';
 import { BUSINESS_TYPES, FAMILIES, businessType } from '../../../lib/businessTypes';
 import { BASES, FIGURES, SECTIONS, fmtAmount, fmtFigure, fmtValue, fyLabel, type Check, type Financials } from '../../../lib/financials';
 import { useDeleteFinancialYear, useSetBusinessType } from '../../../lib/mutations';
 import type { ApiCompany, ApiFinancialYear } from '../../../lib/queries';
+import { RatioTable } from '../../analytics/RatioTable';
 import { FinancialYearModal } from './FinancialYearModal';
 
 interface Props {
@@ -70,7 +72,10 @@ export const FinancialsPanel: FC<Props> = ({ company, yearsQ, fin, emi, canEdit 
       <div className="panel">
         <h3 style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
           Financials
-          {canEdit && yearsQ.data && <button type="button" className="btn gh" style={{ marginLeft: 'auto', fontSize: 11 }} onClick={() => setEditing({})}>Add a year</button>}
+          <span style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
+            {fin?.latest && <Link className="btn gh" style={{ fontSize: 11 }} to={`/analytics/${company.id}`}>Full breakdown in Analytics</Link>}
+            {canEdit && yearsQ.data && <button type="button" className="btn gh" style={{ fontSize: 11 }} onClick={() => setEditing({})}>Add a year</button>}
+          </span>
         </h3>
         <label className="finType">
           <span>Type of business</span>
@@ -138,6 +143,12 @@ export const FinancialsPanel: FC<Props> = ({ company, yearsQ, fin, emi, canEdit 
               {emi == null && ' EMIs come from the debt schedule.'}
             </div>
           </div>
+          {fin.latest && (
+            <details className="finRaw">
+              <summary>Ratio sheet: formulas, and what lenders look for</summary>
+              <RatioTable fin={fin} type={type} />
+            </details>
+          )}
           {SECTIONS.map(([section, label]) => {
             const rows = FIGURES.filter((f) => f.section === section && years.some((y) => y.figures[f.key] != null));
             return rows.length > 0 && (

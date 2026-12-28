@@ -1,4 +1,5 @@
 import { useState,type FC } from 'react';
+import { Link } from 'react-router-dom';
 import { isSettled } from '../../../types/pipeline';
 import { dealBlock,type DealAction } from '../../../lib/customerHeader';
 import { mandateEmail } from '../../../lib/messages';
@@ -85,6 +86,7 @@ export const CustomerToolbar: FC<Props> = ({
         <button type="button" className="btn" onClick={onNotes}><IconPencil />Notes{noteCount ? ` · ${noteCount}` : ''}</button>
         <button type="button" className="btn" disabled={!deals.length} title={deals.length ? 'For lenders' : 'Add a deal first'} onClick={onOnePager}><IconFile />One-pager</button>
         <button type="button" className="btn" title="Everything on this customer in one PDF, for Finotero only" onClick={onInternalNote}><IconFile />Internal note</button>
+        <Link className="btn" to={`/analytics/${company.id}`}>Analytics</Link>
         <button type="button" className="btn" onClick={onNewDeal}><IconPlus />New deal</button>
         <button className="btn" {...gate('file')}><IconSend />Send file to lender</button>
         <button className="btn" {...gate('status')}><IconClock />Status update to lender</button>

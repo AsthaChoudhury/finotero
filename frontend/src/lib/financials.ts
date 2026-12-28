@@ -71,7 +71,7 @@ export const fyLabel = (year: number) => `FY${String(year % 100).padStart(2, '0'
 export type Scale = 'L' | 'Cr';
 /** Below this, in crore, a company is small. */
 const SMALL = 10;
-type Format = 'amt' | 'pct' | 'pctv' | 'x' | 'd' | 'n';
+export type Format = 'amt' | 'pct' | 'pctv' | 'x' | 'd' | 'n';
 type N = number | null;
 
 export const fmtAmount = (v: N, scale: Scale | 'auto'): string => {

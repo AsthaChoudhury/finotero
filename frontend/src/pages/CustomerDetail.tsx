@@ -21,7 +21,7 @@ import { useDeleteCompany,useSetCompanyDocumentStatus,useUpdateCompany,strOrNull
 import { businessType } from '../lib/businessTypes';
 import { total } from '../lib/debt';
 import { buildFinancials } from '../lib/financials';
-import { recordTab,type RecordTab } from '../lib/recordTabs';
+import { RECORD_TABS,recordTab,type RecordTab } from '../lib/recordTabs';
 import { fmtA,isParked } from '../types/pipeline';
 import { formerLine } from '../lib/companyNames';
 import { dealLine } from '../lib/customerHeader';
@@ -276,7 +276,7 @@ export const CustomerDetail: FC = () => {
           )}
 
           <RecordTabs
-            current={tab} top={topH} onSelect={selectTab}
+            tabs={RECORD_TABS} current={tab} top={topH} onSelect={selectTab}
             counts={{ debt: facilitiesQ.data?.length, lenders: allApps.filter((a) => !isParked(a.status)).length, documents: pending.length + query.length, financials: yearsQ.data?.length }}
           />
 

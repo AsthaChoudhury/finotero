@@ -34,11 +34,11 @@ export interface PageDoc {
 }
 
 export const section = (title: string, body: string) => (body ? `<div class="sec"><div class="h">${esc(title)}</div>${body}</div>` : '');
-/** The cells are HTML. The first column and those named in `left` are aligned left. */
+/** The cells are HTML. The first column and those named in `left` are aligned left. A row of one cell is a heading. */
 export const table = (heads: string[], rows: string[][], left: number[] = [], strong: number[] = []) => {
   const cls = (i: number) => (left.includes(i) ? ' class="l"' : '');
   return `<table><thead><tr>${heads.map((h, i) => `<th${cls(i)}>${h}</th>`).join('')}</tr></thead><tbody data-rows>${
-    rows.map((r, n) => `<tr${strong.includes(n) ? ' class="b"' : ''}>${r.map((c, i) => `<td${cls(i)}>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    rows.map((r, n) => (r.length === 1 && heads.length > 1 ? `<tr class="g"><td colspan="${heads.length}">${r[0]}</td></tr>` : `<tr${strong.includes(n) ? ' class="b"' : ''}>${r.map((c, i) => `<td${cls(i)}>${c}</td>`).join('')}</tr>`)).join('')}</tbody></table>`;
 };
 export const bullets = (items: string[]) => (items.length ? `<ul data-rows>${items.map((x) => `<li>${x}</li>`).join('')}</ul>` : '');
 
@@ -62,6 +62,11 @@ body{margin:0;background:#E9ECF2;font-family:"Helvetica Neue",Helvetica,Arial,sa
 .hl>div{display:grid;grid-template-columns:22px 1fr;margin-bottom:7px;font-size:11.5px;line-height:1.5;overflow-wrap:anywhere}.hl b{color:#1E40AF}
 table{width:100%;border-collapse:collapse;font-size:11px}th{padding:6px 8px;border-bottom:1.5px solid #141B2D;font-size:9.5px;font-weight:600;text-align:right;vertical-align:bottom;color:#5A6478}th small{display:block;font-weight:400}
 td{padding:7px 8px;border-bottom:1px solid #E5E8EF;text-align:right;vertical-align:top;overflow-wrap:anywhere}th:first-child,td:first-child,th.l,td.l{text-align:left}tr.b td{font-weight:700}
+.tn-bad{color:#B42318}.tn-warn{color:#8A5A00}.tn-ok{color:#0F6B4A}td .tn-bad,td .tn-warn,td .tn-ok{font-weight:600}
+tr.g td{padding-top:9px;background:#F5F6FA;font-size:9.5px;font-weight:700;color:#5A6478}
+.sec .tl{margin-top:0}.sec .tl b{font-size:17px}
+.sec .tl b span{display:inline;margin:0;font-size:inherit;color:inherit}.sec .tl b .tn-bad{color:#B42318}.sec .tl b .tn-warn{color:#8A5A00}.sec .tl b .tn-ok{color:#0F6B4A}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:24px}
 .nt{margin-top:6px;font-size:9.5px;line-height:1.5;color:#6B7487}
 .cs p{margin:0 0 4px;font-size:11.5px;line-height:1.5;overflow-wrap:anywhere}
 ul{margin:2px 0;padding-left:18px;font-size:11.5px;line-height:1.5}li{margin:3px 0;overflow-wrap:anywhere}
