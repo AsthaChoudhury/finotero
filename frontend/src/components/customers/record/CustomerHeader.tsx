@@ -11,18 +11,20 @@ interface Props {
   /** The customer's only deal, for an admin. With several deals each card has its own assignee. */
   assignDeal: ApiDeal | null;
   users: ApiUser[] | undefined;
+  /** The star button, shown beside the name. */
+  star: ReactNode;
   /** The toolbar. */
   children: ReactNode;
 }
 
 /** Top of the customer page: identity and numbers, one toolbar, one meta line. */
-export const CustomerHeader: FC<Props> = ({ name, entityLabel, line, assignDeal, users, children }) => {
+export const CustomerHeader: FC<Props> = ({ name, entityLabel, line, assignDeal, users, star, children }) => {
   const assignedBy = users?.find((u) => u.id === assignDeal?.assignedById)?.name;
   return (
     <div className="recHead">
       <div className="recSum">
         <div className="recSumTop">
-          <b>{name}</b>
+          <span className="recName">{star}<b>{name}</b></span>
           <span className="recTag">{entityLabel}</span>
         </div>
         <div className="recDeal">

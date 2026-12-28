@@ -25,6 +25,7 @@ export const queryKeys = {
   disbursements: ['disbursements'] as const,
   meetings: ['meetings'] as const,
   lenderPlans: ['lender-plans'] as const,
+  companyStars: ['company-stars'] as const,
   settings: ['settings'] as const,
   creditAnalyses: ['credit-analyses'] as const,
   communications: (companyId: string) => ['communications', companyId] as const,
@@ -218,6 +219,10 @@ export const fetchMeetings = async () =>
 export const fetchLenderPlans = async () =>
   unwrap((await api.get<ApiEnvelope<ApiLenderPlan[]>>('/api/v1/lender-plans')).data);
 
+/** The user's own starred customer ids, in their order. */
+export const fetchCompanyStars = async () =>
+  unwrap((await api.get<ApiEnvelope<string[]>>('/api/v1/company-stars')).data);
+
 export const fetchSettings = async () =>
   unwrap((await api.get<ApiEnvelope<ApiSettings>>('/api/v1/settings')).data);
 
@@ -296,6 +301,7 @@ export const lenderDocProgress = (checklist: ApiChecklistItem[], docs: ApiLender
 export const useDisbursements = () => useQuery({ queryKey: queryKeys.disbursements, queryFn: fetchDisbursements });
 export const useMeetings = () => useQuery({ queryKey: queryKeys.meetings, queryFn: fetchMeetings });
 export const useLenderPlans = () => useQuery({ queryKey: queryKeys.lenderPlans, queryFn: fetchLenderPlans });
+export const useCompanyStars = () => useQuery({ queryKey: queryKeys.companyStars, queryFn: fetchCompanyStars });
 export const useSettings = () => useQuery({ queryKey: queryKeys.settings, queryFn: fetchSettings, staleTime: 5 * 60_000 });
 export const useCreditAnalyses = () => useQuery({ queryKey: queryKeys.creditAnalyses, queryFn: fetchCreditAnalyses });
 

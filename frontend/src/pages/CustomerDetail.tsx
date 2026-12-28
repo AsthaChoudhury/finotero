@@ -21,6 +21,7 @@ import { useDeleteCompany,useSetCompanyDocumentStatus,useUpdateCompany,strOrNull
 import { recordTab,type RecordTab } from '../lib/recordTabs';
 import { fmtA,isParked } from '../types/pipeline';
 import { dealLine } from '../lib/customerHeader';
+import { StarButton } from '../components/customers/StarButton';
 import { CustomerHeader } from '../components/customers/record/CustomerHeader';
 import { CustomerToolbar } from '../components/customers/record/CustomerToolbar';
 import { DealDetailsPanel } from '../components/customers/record/DealDetailsPanel';
@@ -30,6 +31,7 @@ import { LendersGlance } from '../components/customers/record/LendersGlance';
 import { LendersPanel } from '../components/customers/record/LendersPanel';
 import { RecordTabs } from '../components/customers/record/RecordTabs';
 import { WhereItStands } from '../components/customers/record/WhereItStands';
+import { useStars } from '../lib/useStars';
 
 const DAY = 86400000;
 const plural = (n: number, noun: string) => (n ? `${n} ${noun}${n === 1 ? '' : 's'}` : '');
@@ -58,6 +60,7 @@ export const CustomerDetail: FC = () => {
     return () => ro.disconnect();
   }, []);
 
+  const { stars, ready: starsReady, toggle: toggleStar } = useStars();
   const companyQ = useCompany(id);
   const dealsQ = useDeals();
   const appsQ = useApplications();
@@ -181,6 +184,12 @@ export const CustomerDetail: FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <CustomerHeader
             name={company.name} entityLabel={entityLabel} users={usersQ.data}
+            star={(
+              <StarButton
+                big name={company.name} on={stars.includes(company.id)} disabled={!starsReady}
+                onToggle={() => toggleStar(company.id)}
+              />
+            )}
             assignDeal={isAdmin && companyDeals.length === 1 ? companyDeals[0] : null}
             line={dealLine({
               deals: companyDeals, applications: allApps, sanctioned: totalSanctioned, disbursed: totalDisbursed,

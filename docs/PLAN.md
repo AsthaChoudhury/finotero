@@ -14,8 +14,8 @@ The design is `docs/reference/Finotero __ Scrrip (Copy)/` (gitignored, local onl
 | Screen | Status | Design lines | App file (`frontend/src/`) | Gap |
 |---|---|---|---|---|
 | Shell, nav, themes, login | Done | `11` 24-184, `06` 8-53, `01`, `04` 4418-4470 | `components/layout/*`, `lib/theme.ts`, `pages/Login`, `ForceChange` | Visual check only |
-| Overview | Partial | `13` 26-152, `11` 186-215 | `pages/Home` | Has Today figures, Needs attention, customer cards. No stars or manual order, no data-fix list |
-| Customers list | Partial | `04` 2203-2292 | `pages/Customer` | No stars, no "new since last look" marks |
+| Overview | Partial | `13` 26-152, `11` 186-215 | `pages/Home` | Has Today figures, Needs attention, customer cards, stars with manual order. No data-fix list |
+| Customers list | Partial | `04` 2203-2292 | `pages/Customer` | Has stars. No "new since last look" marks |
 | Customer page | Partial | see section 2 | `pages/CustomerDetail` | 5 of 12 tabs; most panels missing |
 | Deals board | Done | `05` 1118-1199, `04` 2313-2346 | `pages/Deals` | Visual check only |
 | Lender file | Done | `04` 2550-2635 | `pages/FileDetail` | Legal Vet quick step done from PD Call; from Queries needs a backend rule (section 8) |
@@ -92,12 +92,12 @@ The source of truth is the live artifact: https://claude.ai/artifact/5CWQTGwtC9j
 
 ## 6. Backend changes
 
-Schema is at V24; new migrations start at V25. Every table needs `organization_id` and the same access rules as its parent.
+Schema is at V25; new migrations start at V26. Every table needs `organization_id` and the same access rules as its parent.
 
 | Change | For |
 |---|---|
 | **Done (V24):** `lender_plans` (lender, kind later/target, due, note, type, status, done) | Lenders tabs |
-| `company_stars` (position; per user or shared, see section 8) | Stars |
+| **Done (V25):** `company_stars` (user, company, position; per user) | Stars |
 | `company_notes` (text, pinned, author) | Notes |
 | `companies`: `business_type`, `former_names`; `company_prospects` table | Names, prospects, ratios |
 | `facilities` (lender, type, sanctioned, outstanding, rate, EMI, dates, security) | Debt schedule |
@@ -120,7 +120,7 @@ Each step is one small PR with lint, tests and build passing. Steps 1-6 are non-
 
 Non-AI, small backend change:
 7. **Done (28 Dec 2026, browser check passed).** `lender_plans` (V24) and `/api/v1/lender-plans`: everyone in the organisation reads, only admins change. Every plan belongs to a lender record; one open plan per lender and kind, finished ones stay as history. Plans saved in a browser move over when an admin opens Lenders there, at the address they used before; what the server has wins, unmatched names are listed and not created, and the old copy is kept under a backup key. Backend tests run on an empty `finotero_test` database through `DB_URL`.
-8. Stars on Overview, Customers and the customer page.
+8. **Done (28 Dec 2026, browser check passed).** `company_stars` (V25) and `/api/v1/company-stars`: each person has their own stars and order. Any number; a new star goes to the end. A star on a customer you can no longer see is hidden but kept. Overview shows starred cards first, always, and never as quiet; order is set there by dragging or with the up/down buttons, and dropping beside an unstarred card stars both, as in the design. Customers shows starred ones on top but has no dragging (the design has it), because the list has one row per deal. The star is beside the name on the customer page.
 9. Notes panel with pins.
 10. Former names and prospects.
 11. Facilities and the Debt schedule tab.
@@ -143,7 +143,7 @@ Out of scope: Growth (dummy placeholder in the design). Deferred: research bots.
 Every AI step follows the AI-PLAN rules: a person approves before real records change, PAN/Aadhaar/account numbers are masked where possible, only fake or anonymised data until the company approves in writing, and tests use a fake `AiClient`.
 
 ## 8. Questions for the client
-- Are stars and their order shared by the team (as in the prototype) or per person?
+- **Resolved (28 Dec 2026):** stars and their order are per person, not shared by the team as in the prototype. Agents see only some customers, so a shared list would have entries hidden from them.
 - Do they need web research (the research bots)? It needs a web data source.
 - Will they approve in writing sending customer documents and emails to Bedrock, who pays, and can they provide an AWS account?
 - How is Read AI used today, and who owns that account?

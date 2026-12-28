@@ -552,6 +552,44 @@ export const useImportLenderPlans = () => {
   });
 };
 
+/** Star changes run one at a time and show at once. The list is only read back after the last one. */
+const STARS_KEY = ['company-stars', 'change'];
+
+function useStarMutation<V>(send: (v: V) => Promise<unknown>, apply: (stars: string[], v: V) => string[], failed: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationKey: STARS_KEY,
+    scope: { id: 'company-stars' },
+    mutationFn: send,
+    onMutate: async (v: V) => {
+      await qc.cancelQueries({ queryKey: queryKeys.companyStars });
+      const prev = qc.getQueryData<string[]>(queryKeys.companyStars);
+      if (prev) qc.setQueryData(queryKeys.companyStars, apply(prev, v));
+      return () => { if (prev) qc.setQueryData(queryKeys.companyStars, prev); };
+    },
+    onError: (err, _v, rollback) => { rollback?.(); onFail(failed)(err); },
+    onSettled: () => {
+      if (qc.isMutating({ mutationKey: STARS_KEY }) === 1) qc.invalidateQueries({ queryKey: queryKeys.companyStars });
+    },
+  });
+}
+
+export const useToggleStar = () => useStarMutation(
+  ({ companyId, on }: { companyId: string; on: boolean }) =>
+    (on ? api.put(`/api/v1/company-stars/${companyId}`) : api.delete(`/api/v1/company-stars/${companyId}`)),
+  (stars, { companyId, on }) => {
+    const rest = stars.filter((id) => id !== companyId);
+    return on ? [...rest, companyId] : rest;
+  },
+  'Could not change the star',
+);
+
+export const useSaveStarOrder = () => useStarMutation(
+  (companyIds: string[]) => api.put('/api/v1/company-stars/order', { companyIds }),
+  (_stars, companyIds) => companyIds,
+  'Could not save the order',
+);
+
 export const useUpdateSettings = () => {
   const qc = useQueryClient();
   return useMutation({
