@@ -16,6 +16,7 @@ import java.util.regex.Pattern;
 public class ExcelWorkbookParser {
 
     private static final int MAX_HEADER_SCAN_ROWS = 5;
+    private static final int EARLIEST_YEAR = 2000;
     private static final DataFormatter FORMATTER = new DataFormatter();
     private static final Pattern LENDER_SEPARATOR = Pattern.compile("[\\n/]");
 
@@ -203,7 +204,9 @@ public class ExcelWorkbookParser {
         if (col == null) {
             return null;
         }
-        return parseDate(row.getCell(col));
+        LocalDate date = parseDate(row.getCell(col));
+        // A plain number in a date column, such as 365, reads as a day in 1900.
+        return date == null || date.getYear() < EARLIEST_YEAR ? null : date;
     }
 
     private String text(Cell cell) {

@@ -21,6 +21,8 @@ import {
 } from '../lib/queries';
 import { toMeeting } from '../lib/book';
 import { buildHomeSummary } from '../lib/homeSummary';
+import { dueNowCount } from '../lib/reminders';
+import { useReminders } from '../lib/useReminders';
 import { errorMessage } from '../lib/api';
 import { canTransition, useChangeApplicationStatus } from '../lib/mutations';
 import { openMeeting } from '../lib/meetingBus';
@@ -85,6 +87,7 @@ export const Home: FC = () => {
   const deals = useDeals();
   const applications = useApplications();
   const meetings = useMeetings();
+  const reminders = useReminders();
   const checklist = useChecklistItems();
   const companyDocs = useAllCompanyDocuments();
 
@@ -295,9 +298,7 @@ export const Home: FC = () => {
     (app) => !isSettled(app.status)
   );
 
-  const dueCount = d.needs.filter(
-    (item) => item.kind === 'due'
-  ).length;
+  const dueCount = dueNowCount(reminders);
 
   const sanctionedApps = applications.data.filter(
     (app) => Number(app.sanctionedAmount) > 0 && !['rejected', 'custrej'].includes(app.status)
