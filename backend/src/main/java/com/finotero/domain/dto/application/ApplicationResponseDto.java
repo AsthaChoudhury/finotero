@@ -4,6 +4,7 @@ import com.finotero.domain.enums.ApplicationStatus;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 
 public record ApplicationResponseDto(
@@ -27,5 +28,7 @@ public record ApplicationResponseDto(
                 LocalDate snoozeUntil,
                 OffsetDateTime createdAt,
                 OffsetDateTime updatedAt,
-                ApplicationStatus holdFromStatus) {
+                ApplicationStatus holdFromStatus,
+                List<String> declineReasons,
+                String declineNote) {
 }

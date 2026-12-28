@@ -60,6 +60,13 @@ public class Company {
     @Column(name = "business_type", columnDefinition = "TEXT")
     private String businessType;
 
+    @Column(name = "established_year")
+    private Integer establishedYear;
+
+    /** One of CreditRatings, or null when there is none on file. */
+    @Column(name = "credit_rating", columnDefinition = "TEXT")
+    private String creditRating;
+
     /** The customer this one was merged into. Set only on deleted customers. */
     @Column(name = "merged_into_id")
     private UUID mergedIntoId;
@@ -67,6 +74,22 @@ public class Company {
     @PreUpdate
     public void preUpdate() {
         this.updatedAt = OffsetDateTime.now();
+    }
+
+    public Integer getEstablishedYear() {
+        return establishedYear;
+    }
+
+    public void setEstablishedYear(Integer establishedYear) {
+        this.establishedYear = establishedYear;
+    }
+
+    public String getCreditRating() {
+        return creditRating;
+    }
+
+    public void setCreditRating(String creditRating) {
+        this.creditRating = creditRating;
     }
 
     public void setMergedIntoId(UUID mergedIntoId) {

@@ -13,6 +13,8 @@ public record CompanyResponse(
         List<String> formerNames,
         EntityType entityType,
         String businessType,
+        Integer establishedYear,
+        String creditRating,
         String contactEmail,
         String contactPhone,
         OffsetDateTime createdAt,

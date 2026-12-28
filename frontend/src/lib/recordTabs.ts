@@ -3,6 +3,7 @@ export const RECORD_TABS = [
   ['overview', 'Overview'],
   ['debt', 'Debt schedule'],
   ['lenders', 'Lenders'],
+  ['match', 'Lender match'],
   ['charts', 'Charts'],
   ['documents', 'Documents'],
   ['financials', 'Financials'],

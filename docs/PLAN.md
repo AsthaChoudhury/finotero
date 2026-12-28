@@ -72,7 +72,7 @@ Build the `v52` one-pager; `fx53` calls `12-onepager-v1.js` "the older one-pager
 | Page and sections | Done | `05` 1991-2031, 4350-4377 | No |
 | Ratio sheet with formulas | Done | `05` 3416-3492 | No |
 | Cross-checks | Partial: accounts, debt schedule, credit report | `05` 3575-3654 | No, the rest needs bank/GST data |
-| Lender policies and fit | Missing | `05` 3655-3770 | No |
+| Lender policies and fit | Done, on the customer's Lender match tab | `05` 3655-3770, live `27`, `28`, `30` | No |
 | Credit note | Done | `05` 3771-3860 | No |
 | Credit snapshot PDF, group view | Partial: no group view | `05` 4458-5080 | No |
 | Reading statements from Drive | Missing | `fin53` 1-85, `24` 147-222 | Yes |
@@ -81,9 +81,9 @@ Build the `v52` one-pager; `fx53` calls `12-onepager-v1.js` "the older one-pager
 ## 4. The live design is newer than the local copy
 The source of truth is the live artifact: https://claude.ai/artifact/5CWQTGwtC9j1ofkmGDtHmP (version `1797432131-22b8`, checked 28 Dec 2026). The local folder is an older export, and line numbers in this plan refer to it.
 - `20-ux.js`, `21-lender-fit.js` and `22-brain.js` are not in the live design and it no longer loads them. Nothing to ask the client for.
-- New in the live design, only skimmed (headers and function lists): `25-risk.js` (eight risk checks), `26-fm.js` (finance and matching defaults in Settings), `27-lenderkb.js`, `28-match2.js`, `30-match3.js` (lender policies and matching). `29-investors.js` is not opened.
+- New in the live design: `25-risk.js` (eight risk checks), `26-fm.js` (finance and matching defaults in Settings), `27-lenderkb.js`, `28-match2.js`, `30-match3.js` (lender policies and matching), `29-investors.js` (investors). Read 28 Dec 2026.
 - Changed: `04`, `05`, `07`, `09`, `10`, `11`, `13`, `14`, `23`, `24`, `fin53`, `fx53`, `v52`, `index.html`. Read the live file before each step.
-- New customer tabs: CredMatrix, Lender match, Risk checks. Lender match belongs to step 16; the other two have no build step yet. Read files 27-30 in full before step 16.
+- New customer tabs: CredMatrix, Lender match, Risk checks. Lender match is step 16. Risk checks (`25`) come after step 18, since most need documents to be read. CredMatrix has no build step yet.
 - Loose ends in the design: `t36|more` ("See the emails", `13` 168) opens a tab the tab list lacks; `FX.stop31` is called but never defined.
 
 ## 5. Existing work on the customer page
@@ -92,7 +92,7 @@ The source of truth is the live artifact: https://claude.ai/artifact/5CWQTGwtC9j
 
 ## 6. Backend changes
 
-Schema is at V30; new migrations start at V31. Every table needs `organization_id` and the same access rules as its parent.
+Schema is at V31; new migrations start at V32. Every table needs `organization_id` and the same access rules as its parent.
 
 | Change | For |
 |---|---|
@@ -104,7 +104,8 @@ Schema is at V30; new migrations start at V31. Every table needs `organization_i
 | **Done (V28):** `company_facilities` (lender, type, sanctioned, outstanding, rate, EMI, tenor, end date, security) | Debt schedule |
 | **Done (V29):** `financial_years` (year, basis, figures, source) | Financials, charts, ratios, PDFs |
 | **Done (V30):** `company_highlights` (choice, typed facts, sections, contacts); `deal_asks` (amount, product, tenor, purpose, security) | One-pager |
-| `lender_policies` (criteria, dated) | Lender fit |
+| **Done (V31):** `lender_policies` (kind, products, criteria, policy date, source) and `lender_policy_history`; `applications.decline_reasons` and `decline_note`; `companies.established_year` and `credit_rating` | Lender match |
+| `investors` (V32) | Investors, step 16b |
 | **Done (V28):** company merge endpoint, `companies.merged_into_id` | Data quality |
 | Later: `ai_job` (status, draft result), AI usage log, `suggestions`, Gmail tables | AI steps 17-22 |
 
@@ -130,7 +131,8 @@ Non-AI, small backend change:
 13. **Done (28 Dec 2026, browser check passed).** `companies.business_type` (V29) and `PUT /api/v1/companies/{id}/business-type`; 30 types in `lib/businessTypes.ts`, ratios and checks in `lib/financials.ts`, both ported from the live `23` with tests. The type is chosen by hand on the Financials tab. "What a lender will look at" is on Overview once a year is on file. Left out: guessing the type from documents, the "sells to" and "sells through" tags, separate traits (they follow from the type and entity), the MSME class, and the full ratio sheet with lender norms (step 15).
 14. **Done (28 Dec 2026, browser check passed).** `company_highlights` and `deal_asks` (V30), `/api/v1/companies/{id}/pitch`. Highlights are per customer, with the same access as notes; a save made on an old version is refused. The ask is per deal, or per lender file where it differs; only the deal's assignee or an admin changes it, and it never changes the deal. New figures join the one-pager by themselves after a choice was made, as in the design. Differences from the design: projections are never used, a typed fact shows only when selected and only once, long blocks break across pages instead of being cut off, and footer contacts are typed (the design hardcodes names and phone numbers). Other lenders are counted, never named, on the one-pager. PDFs are made in the browser with `jspdf` and `html2canvas`, bundled and loaded on demand; pages are images, so their text cannot be selected. In a merge the kept customer's choice wins and the other's facts and sections are added. Left out: "Suggest with Claude", rating, revenue mix, company research and compliance items, emails, meetings, ratios against norms (step 15), HTML download, and the older layout.
 15. **Done (28 Dec 2026, browser check passed).** `/analytics/:id`, opened from Analytics > Customers, the customer toolbar or Financials. Tabs: key numbers, ratios, borrowings, credit report, funding gap, credit note; plus the snapshot PDF. No schema or API change: everything is worked out from saved data in `lib/ratioSheet.ts`, `creditRead.ts` and `creditDocs.ts`. The live design dropped the ratio sheet and credit note from Analytics; they are here because this step asks for them, and the ratio sheet is also on Financials. Differences: one set of norms everywhere (the design mixes 2× and 2.5× interest cover), TOL / TNW on reported net worth, projections never used in the note or snapshot, and differences from a credit report are marked "check", not "mismatch", because the report does not state its year. The snapshot is internal and names lenders; the credit note names none and hides ID numbers. Left out: group view and report (needs a group field), lender policies and best fit (step 16), GST and bank cross-checks, research, reading documents, FOIR, CredMatrix GST/PF/charges details, and the risk checks tab.
-16. Lender policies and fit (read live `27`, `28`, `30` first). Company merge is done (see step 11).
+16. **Done (28 Dec 2026, browser check passed).** V31, `/api/v1/lender-policies`, `/applications/{id}/decline`, `/companies/{id}/credit-profile`, `/companies/{id}/lender-evidence`. Admins keep policies on the lender page; everyone reads them, and one over 180 days old is flagged. Decline reasons are ticked on rejected files. The customer's Lender match tab ranks lenders in `lib/lenderMatch.ts` from past files and policies, with the checks, a loan size and the gaps worth closing. Agents see other agents' files without the customer's name or dates; sanctioned amounts are ranges for everyone. Differences from the design: "Sanction Awaited" is not a win; past files count once; missing figures are "not on file", never a fail; bureau, GST, banking, collateral and location are shown to confirm by hand; the weights are in code, not Settings. Policy history is saved but has no screen. Left out: structures, the review queue and the AI "beyond your book" (step 20).
+    **16b. Investors.** V32: an investors list in Settings and a section on the Lender match tab (live `29`).
 
 AI and integrations, last. PROPOSED; phases are from [AI-PLAN.md](AI-PLAN.md), which also has the job flow and model choice:
 17. Phase 0, foundation: `AiClient` (Claude on Amazon Bedrock, EC2 IAM role, no key), `ai_job`, usage log, monthly cap, one test call.

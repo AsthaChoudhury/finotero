@@ -4,6 +4,7 @@ import com.finotero.domain.dto.ApiResponse;
 import com.finotero.domain.dto.company.BusinessTypeRequest;
 import com.finotero.domain.dto.company.CompanyRequest;
 import com.finotero.domain.dto.company.CompanyResponse;
+import com.finotero.domain.dto.company.CreditProfileRequest;
 import com.finotero.domain.dto.company.FormerNamesRequest;
 import com.finotero.domain.dto.company.MergeCompanyRequest;
 import com.finotero.domain.enums.UserRole;
@@ -84,6 +85,17 @@ public class CompanyController {
         CompanyResponse company = companyService.setBusinessType(id, request.businessType(),
                 currentUser.getOrganizationId(), currentUser.getId(), currentUser.getRole() == UserRole.ADMIN);
         return ResponseEntity.ok(ApiResponse.success(company, "Business type updated"));
+    }
+
+    /** The year established and the external rating. */
+    @PutMapping("/{id}/credit-profile")
+    public ResponseEntity<ApiResponse<CompanyResponse>> setCreditProfile(
+            @PathVariable UUID id,
+            @RequestBody CreditProfileRequest request,
+            @AuthenticationPrincipal UserPrincipal currentUser) {
+        CompanyResponse company = companyService.setCreditProfile(id, request, currentUser.getOrganizationId(),
+                currentUser.getId(), currentUser.getRole() == UserRole.ADMIN);
+        return ResponseEntity.ok(ApiResponse.success(company, "Credit profile updated"));
     }
 
     /** Folds another customer into this one. */

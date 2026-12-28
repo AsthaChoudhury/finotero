@@ -30,6 +30,7 @@ import { allItems,chosen,figureItems } from '../lib/pitch';
 import { StarButton } from '../components/customers/StarButton';
 import { ChartsPanel } from '../components/customers/record/ChartsPanel';
 import { CompanyNames } from '../components/customers/record/CompanyNames';
+import { CreditProfileRows } from '../components/customers/record/CreditProfileRows';
 import { CustomerHeader } from '../components/customers/record/CustomerHeader';
 import { CustomerToolbar } from '../components/customers/record/CustomerToolbar';
 import { DealDetailsPanel } from '../components/customers/record/DealDetailsPanel';
@@ -43,6 +44,7 @@ import { KeyDataPanel } from '../components/customers/record/KeyDataPanel';
 import { LenderLens } from '../components/customers/record/LenderLens';
 import { LendersGlance } from '../components/customers/record/LendersGlance';
 import { LendersPanel } from '../components/customers/record/LendersPanel';
+import { MatchPanel } from '../components/customers/record/MatchPanel';
 import { ProspectsList } from '../components/customers/record/ProspectsList';
 import { OnePagerWindow } from '../components/customers/record/OnePagerWindow';
 import { NotesPanel } from '../components/customers/record/NotesPanel';
@@ -324,6 +326,13 @@ export const CustomerDetail: FC = () => {
                 </LendersPanel>
               </>
             )}
+            {tab === 'match' && (
+              <MatchPanel
+                key={company.id} company={company} deals={companyDeals} applications={allApps} lenders={lendersQ.data ?? []} products={productsQ.data ?? []}
+                fin={facilitiesQ.data ? fin : undefined} emi={emi} inputError={yearsQ.error ?? facilitiesQ.error}
+                onRetry={() => { if (yearsQ.isError) yearsQ.refetch(); if (facilitiesQ.isError) facilitiesQ.refetch(); }} onTab={selectTab}
+              />
+            )}
             {tab === 'charts' && (
               <ChartsPanel
                 yearsQ={yearsQ} facilitiesQ={facilitiesQ} fin={fin} applications={allApps}
@@ -403,6 +412,7 @@ export const CustomerDetail: FC = () => {
                         {Object.entries(ENTITY_TYPE_LABELS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
                       </select>
                     </span></div>
+                    <CreditProfileRows key={`credit-${company.id}`} company={company} canEdit={canEditCompany} />
                     <div className="dRow"><span className="dK">Email</span><span className="dV"><EditableCell disabled={!canEditCompany} value={company.contactEmail} placeholder="add email — every mail action uses it" width={220} onCommit={(v) => updateCompany.mutate({ company, changes: { contactEmail: strOrNull(v) } })} /></span></div>
                     <div className="dRow"><span className="dK">Phone</span><span className="dV"><EditableCell disabled={!canEditCompany} value={company.contactPhone} placeholder="add phone — WhatsApp uses it" width={170} onCommit={(v) => updateCompany.mutate({ company, changes: { contactPhone: strOrNull(v) } })} /></span></div>
                   </div>

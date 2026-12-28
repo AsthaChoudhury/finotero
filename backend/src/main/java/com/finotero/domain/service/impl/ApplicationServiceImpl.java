@@ -4,10 +4,12 @@ import com.finotero.domain.dto.*;
 import com.finotero.domain.dto.application.ApplicationResponseDto;
 import com.finotero.domain.dto.application.ChangeApplicationStatusRequestDto;
 import com.finotero.domain.dto.application.CreateApplicationRequestDto;
+import com.finotero.domain.dto.application.DeclineRequest;
 import com.finotero.domain.dto.application.StageHistoryResponseDto;
 import com.finotero.domain.dto.application.UpdateApplicationRequestDto;
 import com.finotero.domain.entity.*;
 import com.finotero.domain.enums.ApplicationStatus;
+import com.finotero.domain.enums.DeclineReasons;
 import com.finotero.domain.mapper.ApplicationMapper;
 import com.finotero.domain.repository.*;
 import com.finotero.domain.service.ApplicationService;
@@ -252,6 +254,24 @@ public class ApplicationServiceImpl implements ApplicationService {
                         events.publishEvent(new DocsStageReachedEvent(app.getDeal().getId(), orgId));
                 }
 
+                return applicationMapper.toDto(applicationRepository.save(app));
+        }
+
+        @Override
+        public ApplicationResponseDto setDecline(UUID id, DeclineRequest dto, UUID orgId, UUID userId,
+                        boolean isAdmin) {
+                Application app = applicationRepository.findByIdAndOrganizationIdAndDeletedAtIsNull(id, orgId)
+                                .orElseThrow(() -> new EntityNotFoundException("Application not found: " + id));
+                assertVisible(app, userId, isAdmin);
+                if (app.getStatus() != ApplicationStatus.REJECTED) {
+                        throw new IllegalArgumentException("Only a file the lender rejected can have decline reasons");
+                }
+                if (!DeclineReasons.ALL.containsAll(dto.reasons())) {
+                        throw new IllegalArgumentException("Unknown decline reason");
+                }
+                String note = dto.note() == null || dto.note().isBlank() ? null : dto.note().strip();
+                app.setDecline(dto.reasons().stream().distinct().toList(), note);
+                app.setUpdatedBy(userId);
                 return applicationMapper.toDto(applicationRepository.save(app));
         }
 

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { fmtA, fmtD, isParked, stg } from '../../../types/pipeline';
 import { EditableCell } from '../Editablecell';
 import { StageSelect } from '../Stageselect';
+import { DeclineReasons } from '../../shared/DeclineReasons';
 import { PickCell } from '../../shared/PickCell';
 import { Tranches } from '../../shared/Tranches';
 import { IconArrow, IconChevD, IconChevR } from '../../icons/icon';
@@ -80,6 +81,8 @@ export const LenderRow: FC<Props> = ({ app: a, dealLabel, lenders, products, tra
           </div>
         )}
       </div>
+
+      {a.status === 'rejected' && <DeclineReasons app={a} canEdit={canEdit} />}
 
       {open && (
         <div className="lendMore">

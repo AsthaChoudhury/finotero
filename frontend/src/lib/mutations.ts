@@ -9,6 +9,7 @@ import {
 } from './queries';
 import type { FacilityInput } from './debt';
 import type { FinancialYearInput } from './financials';
+import type { LenderPolicy, PolicyInput } from './lenderPolicy';
 import type { Ask, Highlights, Pitch } from './pitch';
 import { showToast } from '../components/shared/Toast';
 import { stg } from '../types/pipeline';
@@ -119,6 +120,25 @@ export const useSetBusinessType = (companyId: string) => {
   });
 };
 
+/** Year established and external rating. Both are sent each time, so the one not being changed is read from the cache. */
+export const useSetCreditProfile = (companyId: string) => {
+  const qc = useQueryClient();
+  return useMutation({
+    scope: { id: `credit-profile-${companyId}` },
+    mutationFn: async (changes: Partial<Pick<ApiCompany, 'establishedYear' | 'creditRating'>>) => {
+      const now = qc.getQueryData<ApiCompany>(queryKeys.company(companyId)) ?? await fetchCompany(companyId);
+      return unwrap((await api.put<ApiEnvelope<ApiCompany>>(`/api/v1/companies/${companyId}/credit-profile`,
+        { establishedYear: now.establishedYear, creditRating: now.creditRating, ...changes })).data);
+    },
+    onSuccess: (company) => qc.setQueryData(queryKeys.company(companyId), company),
+    onError: onFail('Could not save'),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.company(companyId) });
+      qc.invalidateQueries({ queryKey: queryKeys.companies, exact: true });
+    },
+  });
+};
+
 export const useCreateCustomer = () => {
   const qc = useQueryClient();
   return useMutation({
@@ -186,6 +206,26 @@ export const useUpdateApplication = () => {
     onMutate: ({ app, changes }) => patchApp(qc, app.id, changes),
     onError: (err, _v, rollback) => { rollback?.(); onFail('Could not save file')(err); },
     onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.applications }),
+  });
+};
+
+/** Why the lender said no, on a rejected file. An empty list clears it. */
+export const useSetDecline = (id: string) => {
+  const qc = useQueryClient();
+  const mutationKey = ['decline', id];
+  return useMutation({
+    mutationKey,
+    scope: { id: `decline-${id}` },
+    mutationFn: async ({ reasons, note }: { reasons: string[]; note: string | null }) =>
+      unwrap((await api.put<ApiEnvelope<ApiApplication>>(`/api/v1/applications/${id}/decline`, { reasons, note })).data),
+    onMutate: async ({ reasons, note }) => {
+      // A list already being read would arrive with the old reasons, and the next tick would build on those.
+      await qc.cancelQueries({ queryKey: queryKeys.applications });
+      patchApp(qc, id, { declineReasons: reasons, declineNote: note });
+    },
+    onError: onFail('Could not save the reasons'),
+    // Reading it back between two quick ticks would undo the second one on screen.
+    onSettled: () => { if (qc.isMutating({ mutationKey }) === 1) return qc.invalidateQueries({ queryKey: queryKeys.applications }); },
   });
 };
 
@@ -877,6 +917,27 @@ export const useDeleteCompany = () => {
       qc.invalidateQueries({ queryKey: queryKeys.company(id), refetchType: 'none' });
       qc.invalidateQueries({ queryKey: queryKeys.allCompanyDocuments, exact: true });
     },
+  });
+};
+
+export const useSaveLenderPolicy = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ policy, input }: { policy?: LenderPolicy; input: PolicyInput }) =>
+      unwrap((policy
+        ? await api.put<ApiEnvelope<LenderPolicy>>(`/api/v1/lender-policies/${policy.id}`, { ...input, version: policy.version })
+        : await api.post<ApiEnvelope<LenderPolicy>>('/api/v1/lender-policies', input)).data),
+    onError: onFail('Could not save the policy'),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.lenderPolicies }),
+  });
+};
+
+export const useDeleteLenderPolicy = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => { await api.delete(`/api/v1/lender-policies/${id}`); },
+    onError: onFail('Could not remove the policy'),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.lenderPolicies }),
   });
 };
 

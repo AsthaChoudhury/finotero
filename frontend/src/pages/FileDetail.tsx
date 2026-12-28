@@ -14,6 +14,7 @@ import { CustomerComposer, LenderComposer } from '../components/shared/Composers
 import { errorMessage } from '../lib/api';
 import { disbursedByApp, disbursedOf, useApplication, useApplications, useDeals, useDisbursements, useLenders, useProducts } from '../lib/queries';
 import { Tranches } from '../components/shared/Tranches';
+import { DeclineReasons } from '../components/shared/DeclineReasons';
 import { PickCell } from '../components/shared/PickCell';
 import { canTransition, numOrNull, strOrNull, useChangeApplicationStatus, useDeleteApplication, useUpdateApplication } from '../lib/mutations';
 import { NEXT_STEPS } from '../lib/nextSteps';
@@ -281,6 +282,7 @@ export const FileDetail: FC = () => {
                     </button>
                   </div>
                 )}
+                {a.status === 'rejected' && <DeclineReasons app={a} canEdit={canWork} />}
               </div>
             </div>
           </div>

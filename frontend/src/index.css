@@ -11037,3 +11037,46 @@ html[data-theme="ink-dark"] { --ch1: #338ced; --ch2: #e76624; --ch3: #00a888; }
 .noteBody .wide { grid-column: 1 / -1; }
 .noteBody .debtTable, .noteBody .finList { padding-left: 0; padding-right: 0; }
 .noteBody .empty { padding: 4px 0; text-align: left; }
+
+/* Lender policies, decline reasons and lender match */
+.tickRow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+.tick { padding: 4px 10px; border: 1px solid var(--line2); border-radius: 999px; background: var(--surface); font-size: 12px; color: var(--mut); cursor: pointer; }
+.tick:hover { background: var(--raise); }
+.tick[aria-pressed="true"] { border-color: var(--gold-line); background: var(--gold-bg); font-weight: 600; color: var(--text); }
+.decl { margin-top: 10px; }
+.decl input { width: 100%; max-width: 460px; margin-top: 7px; }
+.declSaid { margin: 8px 0 0; font-size: 13px; color: var(--mut); overflow-wrap: anywhere; }
+.lendRow > .decl, .lendRow > .declSaid { margin-bottom: 10px; }
+.polCard { padding: 12px 17px 14px; border-top: 1px solid var(--line); font-size: 13px; overflow-wrap: anywhere; }
+.polCard header { display: flex; flex-wrap: wrap; gap: 6px 9px; align-items: center; }
+.polCard p, .matchFit p { margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: var(--mut); }
+.polCard p.polOld, .matchFit p.polOld { color: var(--amber); }
+.polCard dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 8px 16px; margin: 10px 0 0; }
+.polCard dt { font-size: 12px; color: var(--dim); }
+.polCard dd { margin: 1px 0 0; }
+.matchAsk { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; padding: 0 17px 14px; font-size: 13px; }
+.matchAsk label { min-width: 0; max-width: 100%; }
+.matchAsk .lbl { display: block; margin-bottom: 4px; }
+.matchAsk select { max-width: 100%; }
+.matchAsk input { width: 130px; }
+.matchCount { margin-left: 5px; font-weight: 400; color: var(--dim); }
+.matchAll > summary { padding: 0 17px 13px; font-size: 13px; font-weight: 600; color: var(--mut); cursor: pointer; }
+.matchRow { border-top: 1px solid var(--line); font-size: 13px; line-height: 1.5; }
+.matchRow > summary { display: flex; flex-wrap: wrap; gap: 3px 10px; align-items: baseline; padding: 10px 17px; cursor: pointer; }
+.matchRow > summary:hover { background: var(--raise); }
+.matchRow > summary > .mono { margin-left: auto; }
+.matchRow > summary em { flex-basis: 100%; font-size: 12px; font-style: normal; color: var(--dim); overflow-wrap: anywhere; }
+.matchRow i { padding: 1px 7px; border-radius: 6px; font-size: 11px; font-style: normal; font-weight: 600; white-space: nowrap; color: var(--mut); background: var(--raise); }
+.matchRow i.ok { color: var(--grn); background: var(--grn-bg); }
+.matchRow i.warn { color: var(--amber); background: var(--amber-bg); }
+.matchRow i.bad { color: var(--red); background: var(--red-bg); }
+.matchBody { display: grid; gap: 10px; padding: 2px 17px 15px; overflow-wrap: anywhere; }
+.matchBody > * { min-width: 0; }
+.matchBody > p { margin: 0; }
+.matchBody ul { margin: 3px 0 0; padding-left: 18px; }
+.matchBody small { display: block; font-size: 12px; color: var(--dim); }
+.matchFit { padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; }
+.matchFit h5 { margin: 0; font-size: 13px; font-weight: 600; }
+.matchScroll { margin-top: 8px; overflow-x: auto; }
+.matchScroll table { width: 100%; min-width: 480px; font-size: 12px; }
+.matchScroll th, .matchScroll td { padding: 6px 8px 6px 0; text-align: left; white-space: normal; vertical-align: top; }

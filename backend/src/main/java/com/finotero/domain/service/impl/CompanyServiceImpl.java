@@ -2,10 +2,12 @@ package com.finotero.domain.service.impl;
 
 import com.finotero.domain.dto.company.CompanyRequest;
 import com.finotero.domain.dto.company.CompanyResponse;
+import com.finotero.domain.dto.company.CreditProfileRequest;
 import com.finotero.domain.entity.Company;
 import com.finotero.domain.entity.Organization;
 import com.finotero.domain.entity.User;
 import com.finotero.domain.enums.BusinessTypes;
+import com.finotero.domain.enums.CreditRatings;
 import com.finotero.domain.exception.BadRequestException;
 import com.finotero.domain.exception.ResourceNotFoundException;
 import com.finotero.domain.repository.ApplicationRepository;
@@ -186,6 +188,24 @@ public class CompanyServiceImpl implements CompanyService {
 
     @Override
     @Transactional
+    public CompanyResponse setCreditProfile(UUID id, CreditProfileRequest request, UUID orgId, UUID userId,
+            boolean isAdmin) {
+        Integer year = request.establishedYear();
+        if (year != null && (year < 1800 || year > OffsetDateTime.now().getYear())) {
+            throw new BadRequestException("The year established is not valid");
+        }
+        if (request.creditRating() != null && !CreditRatings.ALL.contains(request.creditRating())) {
+            throw new BadRequestException("Unknown credit rating");
+        }
+        Company company = lockForEdit(id, orgId, userId, isAdmin);
+        company.setEstablishedYear(year);
+        company.setCreditRating(request.creditRating());
+        company.setUpdatedBy(currentUser(userId));
+        return mapToResponse(companyRepository.save(company));
+    }
+
+    @Override
+    @Transactional
     public CompanyResponse mergeCompany(UUID targetId, UUID sourceId, UUID orgId, UUID userId) {
         if (targetId.equals(sourceId)) {
             throw new BadRequestException("Choose two different customers to merge");
@@ -208,6 +228,12 @@ public class CompanyServiceImpl implements CompanyService {
         }
         if (target.getBusinessType() == null) {
             target.setBusinessType(source.getBusinessType());
+        }
+        if (target.getEstablishedYear() == null) {
+            target.setEstablishedYear(source.getEstablishedYear());
+        }
+        if (target.getCreditRating() == null) {
+            target.setCreditRating(source.getCreditRating());
         }
         target.setUpdatedBy(currentUser);
         source.setMergedIntoId(targetId);
@@ -246,6 +272,8 @@ public class CompanyServiceImpl implements CompanyService {
                 List.copyOf(company.getFormerNames()),
                 company.getEntityType(),
                 company.getBusinessType(),
+                company.getEstablishedYear(),
+                company.getCreditRating(),
                 company.getContactEmail(),
                 company.getContactPhone(),
                 company.getCreatedAt(),

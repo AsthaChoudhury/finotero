@@ -23,6 +23,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -95,7 +96,7 @@ class ApplicationServiceImplTest {
                 ApplicationResponseDto expectedResponse = new ApplicationResponseDto(
                                 appId, dealId, UUID.randomUUID(), "Acme Corp", lenderId, "Bank A", productId, "Home Loan",
                                 ApplicationStatus.MEETING, null, null, new BigDecimal("50000.00"), null, null,
-                                "Remarks", "Call client", LocalDate.now().plusDays(2), null, null, null, null);
+                                "Remarks", "Call client", LocalDate.now().plusDays(2), null, null, null, null, List.of(), null);
 
                 when(dealRepository.findByIdAndOrganizationId(dealId, orgId)).thenReturn(Optional.of(deal));
                 when(lenderRepository.findByIdAndOrganizationId(lenderId, orgId)).thenReturn(Optional.of(lender));
@@ -127,7 +128,7 @@ class ApplicationServiceImplTest {
                 ApplicationResponseDto expectedResponse = new ApplicationResponseDto(
                                 UUID.randomUUID(), dealId, UUID.randomUUID(), "Acme Corp", lenderId, "Bank A", productId,
                                 "Home Loan", ApplicationStatus.MANDATE, null, null, null, null, null, null, null, null,
-                                null, null, null, null);
+                                null, null, null, null, List.of(), null);
 
                 when(applicationRepository.findByIdAndOrganizationIdAndDeletedAtIsNull(app.getId(), orgId))
                                 .thenReturn(Optional.of(app));

@@ -1,4 +1,6 @@
 import type { FinancialYearInput } from './financials';
+import type { Evidence } from './lenderMatch';
+import type { LenderPolicy } from './lenderPolicy';
 import type { ProspectKind } from './companyNames';
 import type { Pitch } from './pitch';
 import { useQuery } from '@tanstack/react-query';
@@ -36,6 +38,8 @@ export const queryKeys = {
   pitch: (companyId: string) => ['pitch', companyId] as const,
   settings: ['settings'] as const,
   creditAnalyses: ['credit-analyses'] as const,
+  lenderPolicies: ['lender-policies'] as const,
+  lenderEvidence: (companyId: string) => ['lender-evidence', companyId] as const,
   communications: (companyId: string) => ['communications', companyId] as const,
 };
 
@@ -43,6 +47,7 @@ export interface ApiCompany {
   id: string; organizationId: string; name: string; entityType: EntityType;
   /** An id from lib/businessTypes, or null until someone chooses. */
   businessType: string | null;
+  establishedYear: number | null; creditRating: string | null;
   /** Oldest first. */
   formerNames: string[];
   contactEmail: string | null; contactPhone: string | null;
@@ -70,6 +75,8 @@ export interface ApiApplication {
   lenderRemarks: string | null; nextAction: string | null; nextActionDate: string | null;
   snoozeUntil: string | null; createdAt: string; updatedAt: string;
   holdFromStatus: string | null;
+  /** Keys from DECLINE_REASONS in lib/lenderPolicy. */
+  declineReasons: string[]; declineNote: string | null;
 }
 
 export interface ApiLender {
@@ -274,6 +281,16 @@ export const useDriveStatus = () => useQuery({
 export const useDeals = () => useQuery({ queryKey: queryKeys.deals, queryFn: fetchDeals });
 export const useApplications = () => useQuery({ queryKey: queryKeys.applications, queryFn: fetchApplications });
 export const useLenders = () => useQuery({ queryKey: queryKeys.lenders, queryFn: fetchLenders });
+export const useLenderPolicies = () => useQuery({
+  queryKey: queryKeys.lenderPolicies,
+  queryFn: async () => unwrap((await api.get<ApiEnvelope<LenderPolicy[]>>('/api/v1/lender-policies')).data),
+});
+/** What lenders did with past files. Read again on every visit, since any file's stage can change it. */
+export const useLenderEvidence = (companyId: string) => useQuery({
+  queryKey: queryKeys.lenderEvidence(companyId),
+  queryFn: async () => unwrap((await api.get<ApiEnvelope<Evidence[]>>(`/api/v1/companies/${companyId}/lender-evidence`)).data),
+  staleTime: 0,
+});
 export const useProducts = () => useQuery({ queryKey: queryKeys.products, queryFn: fetchProducts });
 export const useUsers = (enabled = true) =>
   useQuery({ queryKey: queryKeys.users, queryFn: fetchUsers, enabled, retry: false, staleTime: 5 * 60_000 });
