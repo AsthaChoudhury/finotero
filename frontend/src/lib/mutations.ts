@@ -4,10 +4,11 @@ import { localIsoDate } from './date';
 import {
   fetchCompany, fetchDisbursements, fetchSettings, queryKeys, type ApiApplication, type ApiCompany, type ApiCompanyDocument, type ApiDeal, type ApiLead,
   type ApiLender, type ApiLenderDocument, type ApiUser, type ApiDisbursement, type ApiMeeting, type ApiLenderPlan, type ApiCompanyNote,
-  type ApiCompanyFacility, type ApiCompanyProspect,
+  type ApiCompanyFacility, type ApiCompanyProspect, type ApiFinancialYear,
   type ApiSettings, type ApiCreditAnalysis, type ApiProduct, type ApiChecklistItem,
 } from './queries';
 import type { FacilityInput } from './debt';
+import type { FinancialYearInput } from './financials';
 import { showToast } from '../components/shared/Toast';
 import { stg } from '../types/pipeline';
 import type { EntityType } from '../types/company';
@@ -94,6 +95,22 @@ export const useSetFormerNames = (companyId: string) => {
       unwrap((await api.put<ApiEnvelope<ApiCompany>>(`/api/v1/companies/${companyId}/former-names`, { names })).data),
     onSuccess: (company) => qc.setQueryData(queryKeys.company(companyId), company),
     onError: onFail('Could not save the former names'),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.company(companyId) });
+      qc.invalidateQueries({ queryKey: queryKeys.companies, exact: true });
+    },
+  });
+};
+
+/** Sets the kind of business; null clears it. */
+export const useSetBusinessType = (companyId: string) => {
+  const qc = useQueryClient();
+  return useMutation({
+    scope: { id: `business-type-${companyId}` },
+    mutationFn: async (businessType: string | null) =>
+      unwrap((await api.put<ApiEnvelope<ApiCompany>>(`/api/v1/companies/${companyId}/business-type`, { businessType })).data),
+    onSuccess: (company) => qc.setQueryData(queryKeys.company(companyId), company),
+    onError: onFail('Could not save the type of business'),
     onSettled: () => {
       qc.invalidateQueries({ queryKey: queryKeys.company(companyId) });
       qc.invalidateQueries({ queryKey: queryKeys.companies, exact: true });
@@ -611,6 +628,7 @@ export const useSaveStarOrder = () => useStarMutation(
 
 const COMPANY_LISTS = {
   notes: queryKeys.companyNotes, prospects: queryKeys.companyProspects, facilities: queryKeys.companyFacilities,
+  financials: queryKeys.financialYears,
 };
 
 /** Changes to one customer's list run one at a time. Each returns the whole list, which replaces the cached one. */
@@ -658,6 +676,19 @@ export const useSaveFacility = (companyId: string) => useFacilityMutation(
 
 export const useDeleteFacility = (companyId: string) => useFacilityMutation(
   companyId, (url, id: string) => api.delete(`${url}/${id}`), 'Could not remove the loan',
+);
+
+const useYearMutation = <V>(companyId: string, send: (url: string, v: V) => Promise<{ data: ApiEnvelope<ApiFinancialYear[]> }>, failed: string) =>
+  useCompanyListMutation<ApiFinancialYear, V>('financials', companyId, send, failed);
+
+/** Adds the year, or changes it when it has an id. */
+export const useSaveFinancialYear = (companyId: string) => useYearMutation(
+  companyId, (url, { id, input }: { id?: string; input: FinancialYearInput }) => (id ? api.put(`${url}/${id}`, input) : api.post(url, input)),
+  'Could not save the year',
+);
+
+export const useDeleteFinancialYear = (companyId: string) => useYearMutation(
+  companyId, (url, id: string) => api.delete(`${url}/${id}`), 'Could not remove the year',
 );
 
 export const useAddCompanyNote = (companyId: string) => useNoteMutation(

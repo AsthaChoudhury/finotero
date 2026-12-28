@@ -2,6 +2,7 @@ import { useState, type FC } from 'react';
 import { errorMessage } from '../../../lib/api';
 import { localIsoDate } from '../../../lib/date';
 import { crore, debtTiles, maturingSoon, openAsk, total } from '../../../lib/debt';
+import { fmtAmount, fyLabel, type Financials } from '../../../lib/financials';
 import { useDeleteFacility } from '../../../lib/mutations';
 import {
   disbursedOf, useCompanyFacilities, type ApiApplication, type ApiCompany, type ApiCompanyFacility, type ApiDeal, type ApiLender,
@@ -17,18 +18,21 @@ interface Props {
   disbByApp: Map<string, number>;
   dealLabel: (a: ApiApplication) => string | undefined;
   canEdit: boolean;
+  /** Undefined until the yearly figures have loaded. */
+  fin?: Financials;
 }
 
 const day = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
 /** Loans the customer already has, and what we have arranged for them. */
-export const DebtPanel: FC<Props> = ({ company, deals, applications, lenders, disbByApp, dealLabel, canEdit }) => {
+export const DebtPanel: FC<Props> = ({ company, deals, applications, lenders, disbByApp, dealLabel, canEdit, fin }) => {
   const listQ = useCompanyFacilities(company.id);
   const remove = useDeleteFacility(company.id);
   const [editing, setEditing] = useState<{ facility?: ApiCompanyFacility } | null>(null);
 
   const list = listQ.data ?? [];
   const soon = maturingSoon(list, localIsoDate());
+  const debtYears = (fin?.actual ?? []).filter((y) => y.row.debt != null);
   const ours = applications.filter((a) => Number(a.sanctionedAmount) > 0 || disbursedOf(a, disbByApp) > 0);
   const onRemove = (f: ApiCompanyFacility) => {
     if (window.confirm(`Remove the ${f.lender} ${f.type ?? 'loan'} from the debt schedule?`)) remove.mutate(f.id);
@@ -54,7 +58,7 @@ export const DebtPanel: FC<Props> = ({ company, deals, applications, lenders, di
         {list.length > 0 && (
           <>
             <div className="lendGlance">
-              {debtTiles(list, openAsk(deals, applications)).map((t) => (
+              {debtTiles(list, openAsk(deals, applications), fin).map((t) => (
                 <div key={t.key}><span>{t.label}</span><b>{t.value}</b>{t.note && <em>{t.note}</em>}</div>
               ))}
             </div>
@@ -106,6 +110,26 @@ export const DebtPanel: FC<Props> = ({ company, deals, applications, lenders, di
           </>
         )}
       </div>
+
+      {fin && debtYears.length > 0 && (
+        <div className="panel">
+          <h3>Debt over the years</h3>
+          <div className="debtTable">
+            <table className="anlT">
+              <thead><tr><th>Year end</th><th>Term loans</th><th>Working capital</th><th>From promoters</th><th>Total debt</th></tr></thead>
+              <tbody>
+                {debtYears.map(({ year, row }) => (
+                  <tr key={year.year}>
+                    <td>{fyLabel(year.year)}</td>
+                    {[row.debtTerm, row.debtWC, row.debtPromoter, row.debt].map((v, i) => <td key={i} className="mono">{fmtAmount(v, fin.scale)}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div style={{ marginTop: 6, fontSize: 12, color: 'var(--dim)' }}>From the balance sheets under Financials.</div>
+          </div>
+        </div>
+      )}
 
       {ours.length > 0 && (
         <div className="panel">

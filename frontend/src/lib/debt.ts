@@ -1,4 +1,5 @@
 import { isSettled } from '../types/pipeline';
+import { emiRunway, fyLabel, type Financials } from './financials';
 import type { GlanceTile } from './lenderRows';
 import type { ApiApplication, ApiCompanyFacility, ApiDeal } from './queries';
 
@@ -46,13 +47,18 @@ export const maturingSoon = <T extends Loan>(list: T[], today: string): T[] => {
     .sort((a, b) => a.maturityDate!.localeCompare(b.maturityDate!));
 };
 
-export const debtTiles = (list: Loan[], ask: number | null): GlanceTile[] => {
+/** The balance sheet's debt is used while some loans have no outstanding amount. */
+export const debtTiles = (list: Loan[], ask: number | null, fin?: Financials): GlanceTile[] => {
   const cr = (v: number | null) => (v == null ? '—' : `₹${crore(v)} Cr`);
   const known = (key: 'sanctioned' | 'outstanding' | 'emi' | 'rate') => list.filter((f) => f[key] != null).length;
   const cover = (n: number, what: string) => (n === list.length ? '' : n ? `${n} of ${loans(list.length)} with ${what}` : `no ${what} on file`);
-  const debt = total(list, 'outstanding');
+  const listed = total(list, 'outstanding');
+  const booked = known('outstanding') < list.length ? fin?.latest?.row.debt ?? null : null;
+  const debt = booked ?? listed;
   const rate = averageRate(list);
-  const missing = cover(known('outstanding'), 'outstanding');
+  const missing = booked == null ? cover(known('outstanding'), 'outstanding')
+    : `from the ${fyLabel(fin!.latest!.year.year)} balance sheet${listed == null ? '' : `; loans listed so far, ${cr(listed)}`}`;
+  const runway = fin && emiRunway(fin, total(list, 'emi'));
   return [
     { key: 'debt', label: 'Existing debt', value: cr(debt), note: missing || 'outstanding' },
     { key: 'limits', label: 'Sanctioned limits', value: cr(total(list, 'sanctioned')), note: cover(known('sanctioned'), 'a limit') || `across ${loans(list.length)}` },
@@ -66,6 +72,7 @@ export const debtTiles = (list: Loan[], ask: number | null): GlanceTile[] => {
       key: 'rate', label: 'Average rate', value: rate == null ? '—' : `${Math.round(rate * 10) / 10}%`,
       note: rate == null ? 'no rate on file' : `weighted by outstanding, ${known('rate')} of ${loans(list.length)} with a rate`,
     },
+    ...(runway ? [{ key: 'runway', label: 'Cash runway at current EMI', value: runway.text, note: runway.note }] : []),
   ];
 };
 

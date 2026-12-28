@@ -16,7 +16,7 @@ The design is `docs/reference/Finotero __ Scrrip (Copy)/` (gitignored, local onl
 | Shell, nav, themes, login | Done | `11` 24-184, `06` 8-53, `01`, `04` 4418-4470 | `components/layout/*`, `lib/theme.ts`, `pages/Login`, `ForceChange` | Visual check only |
 | Overview | Partial | `13` 26-152, `11` 186-215 | `pages/Home` | Has Today figures, Needs attention, customer cards, stars with manual order. No data-fix list |
 | Customers list | Partial | `04` 2203-2292 | `pages/Customer` | Has stars. No "new since last look" marks |
-| Customer page | Partial | see section 2 | `pages/CustomerDetail` | 6 of 12 tabs; most panels missing |
+| Customer page | Partial | see section 2 | `pages/CustomerDetail` | 8 of 12 tabs; some panels missing |
 | Deals board | Done | `05` 1118-1199, `04` 2313-2346 | `pages/Deals` | Visual check only |
 | Lender file | Done | `04` 2550-2635 | `pages/FileDetail` | Legal Vet quick step done from PD Call; from Queries needs a backend rule (section 8) |
 | Documents | Done | `04` 2348-2416 | `pages/Documents` | Visual check only |
@@ -38,7 +38,7 @@ Design tabs, in order: Overview, Debt schedule, Lenders, Charts, Emails, Documen
 
 | Feature | Status | Design lines | AI |
 |---|---|---|---|
-| Tab bar with counts | Done (6 tabs) | `11` 217-262, `v52` 263-278 | No |
+| Tab bar with counts | Done (8 tabs) | `11` 217-262, `v52` 263-278 | No |
 | Header: identity, numbers, one toolbar | Done, for what exists | live: `05` 4475-4515, `11` 230-242, `04` 3060-3083, `13` 449-450 | No |
 | Where it stands, next steps | Partial | `08` 33-84 | Partly: Claude's priorities wait for step 19 |
 | Lenders as rows, parked ones last | Done, for what exists | live: `13` 393-433 | No, except email lines |
@@ -48,11 +48,11 @@ Design tabs, in order: Overview, Debt schedule, Lenders, Charts, Emails, Documen
 | Details, mandate | Done | `04` 3167-3205, `13` 433-440 | No |
 | Notes side panel, two pinned | Done | `13` 762-793 | No |
 | Former names, possible lenders/investors/buyers | Done, except the name check on files and emails | `13` 582-639 | No |
-| Debt schedule, average rate, runway | Done, except cash runway and yearly debt (need step 12) | `13` 640-700 | No, if typed in |
-| Financials by year | Missing | `13` 420-432, `24` 72-146 | No, if typed in |
-| Ratios and checks by business type | Missing | `23` 104-171, 295-520 | No |
-| "What a lender will look at" | Missing | `13` 453-479 | No |
-| Charts | Missing | `v52` 215-248 | No |
+| Debt schedule, average rate, runway | Done | `13` 640-700 | No, if typed in |
+| Financials by year | Done, typed in | live: `24` 118-240 | No, if typed in |
+| Ratios and checks by business type | Done; type is chosen by hand | live: `23` 97-180, 560-835 | No |
+| "What a lender will look at" | Done | `13` 453-479 | No |
+| Charts | Done, except revenue mix | live: `v52` 215-248 | No |
 | Highlights, key-data cards | Missing | `v52` 30-146 | "Suggest" only (147-206) |
 | Lender one-pager PDF, the ask | Missing | `v52` 279-456 | No |
 | Internal note PDF | Missing | `v52` 457-493 | No |
@@ -92,7 +92,7 @@ The source of truth is the live artifact: https://claude.ai/artifact/5CWQTGwtC9j
 
 ## 6. Backend changes
 
-Schema is at V28; new migrations start at V29. Every table needs `organization_id` and the same access rules as its parent.
+Schema is at V29; new migrations start at V30. Every table needs `organization_id` and the same access rules as its parent.
 
 | Change | For |
 |---|---|
@@ -100,9 +100,9 @@ Schema is at V28; new migrations start at V29. Every table needs `organization_i
 | **Done (V25):** `company_stars` (user, company, position; per user) | Stars |
 | **Done (V26):** `company_notes` (text, when pinned, author) | Notes |
 | **Done (V27):** `companies.former_names`; `company_prospects` (name, kind, note) | Names, prospects |
-| `companies.business_type` | Ratios |
+| **Done (V29):** `companies.business_type` | Ratios |
 | **Done (V28):** `company_facilities` (lender, type, sanctioned, outstanding, rate, EMI, tenor, end date, security) | Debt schedule |
-| `financial_years` (year, basis, figures, source) | Financials, charts, ratios, PDFs |
+| **Done (V29):** `financial_years` (year, basis, figures, source) | Financials, charts, ratios, PDFs |
 | `deal_pitch` (ask, tenor, security, purpose, highlights) | One-pager |
 | `lender_policies` (criteria, dated) | Lender fit |
 | **Done (V28):** company merge endpoint, `companies.merged_into_id` | Data quality |
@@ -124,10 +124,10 @@ Non-AI, small backend change:
 8. **Done (28 Dec 2026, browser check passed).** `company_stars` (V25) and `/api/v1/company-stars`: each person has their own stars and order. Any number; a new star goes to the end. A star on a customer you can no longer see is hidden but kept. Overview shows starred cards first, always, and never as quiet; order is set there by dragging or with the up/down buttons, and dropping beside an unstarred card stars both, as in the design. Customers shows starred ones on top but has no dragging (the design has it), because the list has one row per deal. The star is beside the name on the customer page.
 9. **Done (28 Dec 2026, no browser check).** `company_notes` (V26) and `/api/v1/companies/{id}/notes`: shared by everyone who can see the customer, including every agent when a deal is unassigned. Adding and pinning follow the customer edit rule; only the author (while they can edit) or an admin deletes, which is stricter than the design. No editing, as in the design. A third pin replaces the one pinned longest ago. Deleted notes are kept but hidden. Remarks are per deal here, so the panel shows them read-only, labelled by deal.
 10. **Done (28 Dec 2026, browser check passed).** `companies.former_names` and `company_prospects` (V27), `PUT /api/v1/companies/{id}/former-names` and `/api/v1/companies/{id}/prospects`. Customers can be renamed in Details; the old name is kept unless only case or spacing changed, and renaming back drops it. Customer list search, the command palette, the duplicate check and the sheet import also match former names; a current name wins, and the import asks when two customers share a former name. The possible lenders list is under the Lenders tab, with the same access as notes. Starting a lender file opens the log-file window, and the name leaves the list once that file is saved. Files start at Meeting, as we have no "Yet to send". Left out: the name check on Drive files and emails (needs those connected), and the design's hardcoded renames.
-11. **Done (28 Dec 2026, browser check passed).** `company_facilities` (V28) and `/api/v1/companies/{id}/facilities`, with the same access as notes; Debt schedule tab after Overview. Amounts are in crore with four decimals. The new ask leaves out a deal that has paid out and has no live file. Files we arranged are listed apart and never added to existing debt. Left out: cash runway and debt over the years (need step 12), "Build with Claude", and the source document of each loan.
+11. **Done (28 Dec 2026, browser check passed).** `company_facilities` (V28) and `/api/v1/companies/{id}/facilities`, with the same access as notes; Debt schedule tab after Overview. Amounts are in crore with four decimals. The new ask leaves out a deal that has paid out and has no live file. Files we arranged are listed apart and never added to existing debt. Cash runway and debt over the years came with step 12. Left out: "Build with Claude", and the source document of each loan.
     **Company merge**, moved here from step 16: `POST /api/v1/companies/{id}/merge`, admins only, from Settings > Data quality, two customers at a time. Everything moves to the kept customer; the other is soft-deleted with `merged_into_id` set, and its name becomes a former name. Per checklist item the more complete document wins and the other stays on the deleted record. At most two notes stay pinned. Loans typed on both are kept twice for a person to check. No undo in the app, and only customers with similar names are offered.
-12. Yearly financials, typed in; Financials tab; then Charts.
-13. Business type, ratios, "What a lender will look at" (port the pure logic in `23`, with tests).
+12. **Done (28 Dec 2026, browser check passed).** `financial_years` (V29) and `/api/v1/companies/{id}/financials`, with the same access as notes. One record per customer and year, saying what it is based on; a second one for the same year is refused, so there is no "where sources disagree" list. Figures are kept in crore to the rupee, can be typed in rupees, thousands, lakh or crore, and an empty one is never treated as zero. Projected years show in the table but never in tiles, charts or checks. Charts tab after Lenders. While some loans have no outstanding amount, the Debt schedule uses the balance sheet's debt. In a merge, the better basis wins a shared year. Left out: reading statements from Drive (step 18), the group view, and revenue mix.
+13. **Done (28 Dec 2026, browser check passed).** `companies.business_type` (V29) and `PUT /api/v1/companies/{id}/business-type`; 30 types in `lib/businessTypes.ts`, ratios and checks in `lib/financials.ts`, both ported from the live `23` with tests. The type is chosen by hand on the Financials tab. "What a lender will look at" is on Overview once a year is on file. Left out: guessing the type from documents, the "sells to" and "sells through" tags, separate traits (they follow from the type and entity), the MSME class, and the full ratio sheet with lender norms (step 15).
 14. Highlights, the ask, one-pager PDF, internal note PDF.
 15. Analytics customer page, ratio sheet, credit note, snapshot PDF.
 16. Lender policies and fit (read live `27`, `28`, `30` first). Company merge is done (see step 11).

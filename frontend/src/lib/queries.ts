@@ -1,3 +1,4 @@
+import type { FinancialYearInput } from './financials';
 import type { ProspectKind } from './companyNames';
 import { useQuery } from '@tanstack/react-query';
 import { api, unwrap, type ApiEnvelope } from './api';
@@ -30,6 +31,7 @@ export const queryKeys = {
   companyNotes: (companyId: string) => ['company-notes', companyId] as const,
   companyProspects: (companyId: string) => ['company-prospects', companyId] as const,
   companyFacilities: (companyId: string) => ['company-facilities', companyId] as const,
+  financialYears: (companyId: string) => ['financial-years', companyId] as const,
   settings: ['settings'] as const,
   creditAnalyses: ['credit-analyses'] as const,
   communications: (companyId: string) => ['communications', companyId] as const,
@@ -37,6 +39,8 @@ export const queryKeys = {
 
 export interface ApiCompany {
   id: string; organizationId: string; name: string; entityType: EntityType;
+  /** An id from lib/businessTypes, or null until someone chooses. */
+  businessType: string | null;
   /** Oldest first. */
   formerNames: string[];
   contactEmail: string | null; contactPhone: string | null;
@@ -136,6 +140,9 @@ export interface ApiCompanyFacility {
   sanctioned: number | null; outstanding: number | null; emi: number | null; rate: number | null;
   tenorMonths: number | null; maturityDate: string | null; security: string | null;
 }
+
+/** One financial year of figures, in crore. */
+export interface ApiFinancialYear extends FinancialYearInput { id: string; updatedAt: string }
 
 export interface ApiLenderPlan {
   id: string; lenderId: string; lenderName: string;
@@ -337,6 +344,11 @@ export const useCompanyProspects = (companyId: string) => useQuery({
 export const useCompanyFacilities = (companyId: string) => useQuery({
   queryKey: queryKeys.companyFacilities(companyId),
   queryFn: async () => unwrap((await api.get<ApiEnvelope<ApiCompanyFacility[]>>(`/api/v1/companies/${companyId}/facilities`)).data),
+  enabled: !!companyId,
+});
+export const useFinancialYears = (companyId: string) => useQuery({
+  queryKey: queryKeys.financialYears(companyId),
+  queryFn: async () => unwrap((await api.get<ApiEnvelope<ApiFinancialYear[]>>(`/api/v1/companies/${companyId}/financials`)).data),
   enabled: !!companyId,
 });
 export const useCompanyStars = () => useQuery({ queryKey: queryKeys.companyStars, queryFn: fetchCompanyStars });

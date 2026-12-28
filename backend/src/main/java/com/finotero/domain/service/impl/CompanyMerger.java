@@ -1,15 +1,18 @@
 package com.finotero.domain.service.impl;
 
 import com.finotero.domain.entity.CompanyProspect;
+import com.finotero.domain.enums.FinancialBasis;
 import com.finotero.domain.repository.CompanyProspectRepository;
 import com.finotero.domain.service.importing.RowResolver;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -42,6 +45,7 @@ class CompanyMerger {
         for (String table : List.of("communications", "company_facilities")) {
             jdbc.update("UPDATE " + table + " SET company_id = ? WHERE company_id = ?", target, source);
         }
+        moveFinancialYears(source, target);
         // An import previewed before the merge must still find the customer when it is saved.
         jdbc.update("UPDATE import_rows SET matched_company_id = ? WHERE matched_company_id = ?", target, source);
     }
@@ -87,6 +91,25 @@ class CompanyMerger {
             }
         }
         jdbc.update("UPDATE company_prospects SET company_id = ? WHERE company_id = ?", target, source);
+    }
+
+    /**
+     * Where both have the same year, the better basis is kept, and on a tie the kept customer's. The other record
+     * goes to, or stays with, the merged customer.
+     */
+    private void moveFinancialYears(UUID source, UUID target) {
+        jdbc.update("UPDATE financial_years t SET company_id = ?, deleted_at = now() FROM financial_years s "
+                + "WHERE t.company_id = ? AND t.deleted_at IS NULL AND s.company_id = ? AND s.deleted_at IS NULL "
+                + "AND s.year = t.year AND " + basisOrder("s") + " < " + basisOrder("t"), source, target, source);
+        jdbc.update("UPDATE financial_years s SET company_id = ? WHERE s.company_id = ? AND s.deleted_at IS NULL "
+                + "AND NOT EXISTS (SELECT 1 FROM financial_years t WHERE t.company_id = ? AND t.deleted_at IS NULL "
+                + "AND t.year = s.year)", target, source, target);
+    }
+
+    /** Lower is more reliable, in the order of the enum. */
+    private static String basisOrder(String alias) {
+        String names = Arrays.stream(FinancialBasis.values()).map(Enum::name).collect(Collectors.joining(","));
+        return "array_position(string_to_array('" + names + "', ','), " + alias + ".basis)";
     }
 
     private void moveStars(UUID source, UUID target) {

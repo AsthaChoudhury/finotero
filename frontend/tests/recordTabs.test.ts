@@ -7,6 +7,6 @@ describe('recordTab', () => {
   });
   it('falls back to Overview for a missing or unknown tab', () => {
     expect(recordTab(null)).toBe('overview');
-    expect(recordTab('charts')).toBe('overview');
+    expect(recordTab('nope')).toBe('overview');
   });
 });

@@ -1,6 +1,7 @@
 package com.finotero.domain.controller;
 
 import com.finotero.domain.dto.ApiResponse;
+import com.finotero.domain.dto.company.BusinessTypeRequest;
 import com.finotero.domain.dto.company.CompanyRequest;
 import com.finotero.domain.dto.company.CompanyResponse;
 import com.finotero.domain.dto.company.FormerNamesRequest;
@@ -73,6 +74,16 @@ public class CompanyController {
         CompanyResponse company = companyService.setFormerNames(id, request.names(),
                 currentUser.getOrganizationId(), currentUser.getId(), currentUser.getRole() == UserRole.ADMIN);
         return ResponseEntity.ok(ApiResponse.success(company, "Former names updated"));
+    }
+
+    @PutMapping("/{id}/business-type")
+    public ResponseEntity<ApiResponse<CompanyResponse>> setBusinessType(
+            @PathVariable UUID id,
+            @RequestBody BusinessTypeRequest request,
+            @AuthenticationPrincipal UserPrincipal currentUser) {
+        CompanyResponse company = companyService.setBusinessType(id, request.businessType(),
+                currentUser.getOrganizationId(), currentUser.getId(), currentUser.getRole() == UserRole.ADMIN);
+        return ResponseEntity.ok(ApiResponse.success(company, "Business type updated"));
     }
 
     /** Folds another customer into this one. */

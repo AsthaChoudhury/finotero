@@ -56,6 +56,10 @@ public class Company {
     @Column(name = "deleted_at")
     private OffsetDateTime deletedAt;
 
+    /** One of BusinessTypes, or null until someone chooses. */
+    @Column(name = "business_type", columnDefinition = "TEXT")
+    private String businessType;
+
     /** The customer this one was merged into. Set only on deleted customers. */
     @Column(name = "merged_into_id")
     private UUID mergedIntoId;
@@ -123,6 +127,14 @@ public class Company {
 
     public void setFormerNames(List<String> formerNames) {
         this.formerNames = formerNames;
+    }
+
+    public String getBusinessType() {
+        return businessType;
+    }
+
+    public void setBusinessType(String businessType) {
+        this.businessType = businessType;
     }
 
     public OffsetDateTime getCreatedAt() {

@@ -15,22 +15,28 @@ import { CustomerComposer } from '../components/shared/Composers';
 import { useAuth } from '../context/AuthContext';
 import { errorMessage } from '../lib/api';
 import {
-disbursedByApp,disbursedOf,useApplications,useCommunications,useSettings,useChecklistItems,useCompany,useCompanyDocuments,useCompanyFacilities,useCompanyNotes,useDeals,useDisbursements,useLenders,useProducts,useUsers,type ApiDeal,docProgress
+disbursedByApp,disbursedOf,useApplications,useCommunications,useSettings,useChecklistItems,useCompany,useCompanyDocuments,useCompanyFacilities,useCompanyNotes,useDeals,useDisbursements,useFinancialYears,useLenders,useProducts,useUsers,type ApiDeal,docProgress
 } from '../lib/queries';
 import { useDeleteCompany,useSetCompanyDocumentStatus,useUpdateCompany,strOrNull } from '../lib/mutations';
+import { businessType } from '../lib/businessTypes';
+import { total } from '../lib/debt';
+import { buildFinancials } from '../lib/financials';
 import { recordTab,type RecordTab } from '../lib/recordTabs';
 import { fmtA,isParked } from '../types/pipeline';
 import { formerLine } from '../lib/companyNames';
 import { dealLine } from '../lib/customerHeader';
 import { dealRemarks,headerPins } from '../lib/notes';
 import { StarButton } from '../components/customers/StarButton';
+import { ChartsPanel } from '../components/customers/record/ChartsPanel';
 import { CompanyNames } from '../components/customers/record/CompanyNames';
 import { CustomerHeader } from '../components/customers/record/CustomerHeader';
 import { CustomerToolbar } from '../components/customers/record/CustomerToolbar';
 import { DealDetailsPanel } from '../components/customers/record/DealDetailsPanel';
 import { DebtPanel } from '../components/customers/record/DebtPanel';
 import { DealPanel } from '../components/customers/record/DealPanel';
+import { FinancialsPanel } from '../components/customers/record/FinancialsPanel';
 import { HistoryPanel } from '../components/customers/record/HistoryPanel';
+import { LenderLens } from '../components/customers/record/LenderLens';
 import { LendersGlance } from '../components/customers/record/LendersGlance';
 import { LendersPanel } from '../components/customers/record/LendersPanel';
 import { ProspectsList } from '../components/customers/record/ProspectsList';
@@ -83,6 +89,7 @@ export const CustomerDetail: FC = () => {
   const commsQ = useCommunications(id);
   const notesQ = useCompanyNotes(id);
   const facilitiesQ = useCompanyFacilities(id);
+  const yearsQ = useFinancialYears(id);
   /** The customer whose notes are open, so moving to another customer closes them. */
   const [notesFor, setNotesFor] = useState<string | null>(null);
   const closeNotes = useCallback(() => setNotesFor(null), []);
@@ -98,6 +105,12 @@ export const CustomerDetail: FC = () => {
     return Object.fromEntries(companyDeals.map((d) => [d.id, apps.filter((a) => a.dealId === d.id)]));
   }, [companyDeals, appsQ.data]);
   const allApps = useMemo(() => companyDeals.flatMap((d) => dealApps[d.id] || []), [companyDeals, dealApps]);
+
+  const emi = useMemo(() => total(facilitiesQ.data ?? [], 'emi'), [facilitiesQ.data]);
+  const fin = useMemo(
+    () => (company && yearsQ.data ? buildFinancials(yearsQ.data, businessType(company.businessType), company.entityType, emi ?? 0) : undefined),
+    [company, yearsQ.data, emi],
+  );
 
   const docView = useMemo(
     () => (company ? docProgress(company.entityType, checklistQ.data ?? [], docsQ.data ?? [], allApps) : null),
@@ -233,13 +246,14 @@ export const CustomerDetail: FC = () => {
 
           <RecordTabs
             current={tab} top={topH} onSelect={selectTab}
-            counts={{ debt: facilitiesQ.data?.length, lenders: allApps.filter((a) => !isParked(a.status)).length, documents: pending.length + query.length }}
+            counts={{ debt: facilitiesQ.data?.length, lenders: allApps.filter((a) => !isParked(a.status)).length, documents: pending.length + query.length, financials: yearsQ.data?.length }}
           />
 
           <div id="rec-tabpanel" role="tabpanel" aria-labelledby={`rec-tab-${tab}`} style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
             {tab === 'overview' && (
               <>
                 <WhereItStands applications={allApps} />
+                {fin && <LenderLens fin={fin} emi={emi} onOpen={() => selectTab('financials')} />}
                 {companyDeals.length === 0 && (
                   <div className="panel"><div className="empty">No deals yet for this company.</div></div>
                 )}
@@ -260,7 +274,7 @@ export const CustomerDetail: FC = () => {
             {tab === 'debt' && (
               <DebtPanel
                 key={company.id} company={company} deals={companyDeals} applications={allApps} lenders={lendersQ.data ?? []}
-                disbByApp={disbByApp} dealLabel={dealLabel} canEdit={canEditCompany}
+                disbByApp={disbByApp} dealLabel={dealLabel} canEdit={canEditCompany} fin={fin}
               />
             )}
             {tab === 'lenders' && (
@@ -277,6 +291,12 @@ export const CustomerDetail: FC = () => {
                   />
                 </LendersPanel>
               </>
+            )}
+            {tab === 'charts' && (
+              <ChartsPanel
+                yearsQ={yearsQ} facilitiesQ={facilitiesQ} fin={fin} applications={allApps}
+                docs={{ inHand: docView?.inHand.length ?? 0, pending: pending.length, query: query.length }}
+              />
             )}
             {tab === 'documents' && (
               <div className="panel">
@@ -311,6 +331,9 @@ export const CustomerDetail: FC = () => {
                   )}
                 </div>
               </div>
+            )}
+            {tab === 'financials' && (
+              <FinancialsPanel key={company.id} company={company} yearsQ={yearsQ} fin={fin} emi={emi} canEdit={canEditCompany} />
             )}
             {tab === 'activity' && (companyDeals.length > 0 ? (
               <HistoryPanel

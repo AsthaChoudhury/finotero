@@ -5,6 +5,7 @@ import com.finotero.domain.dto.company.CompanyResponse;
 import com.finotero.domain.entity.Company;
 import com.finotero.domain.entity.Organization;
 import com.finotero.domain.entity.User;
+import com.finotero.domain.enums.BusinessTypes;
 import com.finotero.domain.exception.BadRequestException;
 import com.finotero.domain.exception.ResourceNotFoundException;
 import com.finotero.domain.repository.ApplicationRepository;
@@ -173,6 +174,18 @@ public class CompanyServiceImpl implements CompanyService {
 
     @Override
     @Transactional
+    public CompanyResponse setBusinessType(UUID id, String businessType, UUID orgId, UUID userId, boolean isAdmin) {
+        if (businessType != null && !BusinessTypes.ALL.contains(businessType)) {
+            throw new BadRequestException("Unknown business type");
+        }
+        Company company = lockForEdit(id, orgId, userId, isAdmin);
+        company.setBusinessType(businessType);
+        company.setUpdatedBy(currentUser(userId));
+        return mapToResponse(companyRepository.save(company));
+    }
+
+    @Override
+    @Transactional
     public CompanyResponse mergeCompany(UUID targetId, UUID sourceId, UUID orgId, UUID userId) {
         if (targetId.equals(sourceId)) {
             throw new BadRequestException("Choose two different customers to merge");
@@ -192,6 +205,9 @@ public class CompanyServiceImpl implements CompanyService {
         }
         if (isBlank(target.getContactPhone())) {
             target.setContactPhone(source.getContactPhone());
+        }
+        if (target.getBusinessType() == null) {
+            target.setBusinessType(source.getBusinessType());
         }
         target.setUpdatedBy(currentUser);
         source.setMergedIntoId(targetId);
@@ -229,6 +245,7 @@ public class CompanyServiceImpl implements CompanyService {
                 company.getName(),
                 List.copyOf(company.getFormerNames()),
                 company.getEntityType(),
+                company.getBusinessType(),
                 company.getContactEmail(),
                 company.getContactPhone(),
                 company.getCreatedAt(),

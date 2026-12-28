@@ -4,7 +4,7 @@ import { duplicateText, findDuplicate } from '../src/lib/customerMatch';
 import type { ApiCompany } from '../src/lib/queries';
 
 const company = (id: string, name: string, formerNames: string[] = []): ApiCompany => ({
-  id, name, formerNames, organizationId: 'o', entityType: 'PRIVATE_LIMITED_COMPANY', contactEmail: null, contactPhone: null,
+  id, name, formerNames, organizationId: 'o', entityType: 'PRIVATE_LIMITED_COMPANY', businessType: null, contactEmail: null, contactPhone: null,
   createdAt: '2026-12-28T10:00:00Z', updatedAt: '2026-12-28T10:00:00Z',
 });
 

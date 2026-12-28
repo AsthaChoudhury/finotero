@@ -3,7 +3,9 @@ export const RECORD_TABS = [
   ['overview', 'Overview'],
   ['debt', 'Debt schedule'],
   ['lenders', 'Lenders'],
+  ['charts', 'Charts'],
   ['documents', 'Documents'],
+  ['financials', 'Financials'],
   ['activity', 'Activity'],
   ['details', 'Details'],
 ] as const;

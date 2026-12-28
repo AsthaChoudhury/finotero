@@ -10882,3 +10882,63 @@ html[data-theme="ink-dark"] .dgOpen {
 .mergeBody small { margin-left: auto; font-size: 12px; white-space: nowrap; color: var(--dim); }
 .mergeBody p { margin: 0; }
 @media (max-width: 520px) { .debtForm { grid-template-columns: 1fr; } }
+
+/* Financials and charts */
+html { --ch1: #257de0; --ch2: #f47230; --ch3: #00b894; }
+html[data-theme="ink-dark"] { --ch1: #338ced; --ch2: #e76624; --ch3: #00a888; }
+.finType { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 0 17px 14px; font-size: 13px; }
+.finType span { font-weight: 600; color: var(--mut); }
+.finType select.q { max-width: 100%; padding: 6px 9px; border: 1px solid var(--line2); border-radius: 8px; background: var(--surface); }
+.finType em { font-size: 12px; font-style: normal; color: var(--dim); }
+.finHint { margin: 0; padding: 0 17px 12px; font-size: 13px; line-height: 1.5; color: var(--mut); }
+.finBasis { font-size: 11px; font-weight: 400; color: var(--dim); }
+.anlT .finProj { background: var(--raise); }
+.finRaw { padding: 0 17px 12px; font-size: 13px; }
+.finRaw summary, .finSection summary { cursor: pointer; font-weight: 600; color: var(--mut); }
+.finRaw .debtTable { padding: 8px 0 4px; }
+.finList { margin: 0; padding: 0 17px 14px; list-style: none; font-size: 13px; line-height: 1.5; }
+.finList li { padding: 7px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.finList li:first-child { border-top: 0; }
+.finList b { font-weight: 600; }
+.finList span { display: block; font-size: 12px; color: var(--dim); }
+.finList i { display: inline-block; margin-right: 8px; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-style: normal; font-weight: 600; color: var(--mut); background: var(--raise); }
+.finList i.bad { color: var(--red); background: var(--red-bg); }
+.finList i.warn { color: var(--amber); background: var(--amber-bg); }
+.lendGlance > .finWarn { border-color: var(--amber); }
+.finWarn span i { margin-left: 6px; font-size: 11px; font-style: normal; color: var(--amber); }
+.modal.finModal { display: flex; flex-direction: column; max-height: calc(100vh - 80px); }
+@media (min-width: 821px) { .modal.finModal { width: 720px; } }
+.finScroll { flex: 1; min-height: 0; overflow-y: auto; }
+.finModal .debtForm label { display: flex; flex-direction: column; justify-content: flex-end; }
+.finModal .debtForm select { width: 100%; margin-top: 4px; }
+.finSection { min-width: 0; margin: 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--line); }
+.finSection legend { float: left; width: 100%; padding: 0 18px 10px; font-size: 14px; font-weight: 600; }
+.finSection legend + * { clear: both; }
+.finSection details { padding-bottom: 12px; font-size: 13px; }
+.finSection summary { padding: 0 18px 10px; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 12px; padding: 0 17px 16px; }
+.chart { min-width: 0; margin: 0; padding: 12px 13px; border: 1px solid var(--line); border-radius: 10px; }
+.chart figcaption { margin-bottom: 8px; font-size: 13px; font-weight: 600; }
+.chart p { margin: 8px 0 0; font-size: 12px; color: var(--dim); }
+.chart svg { display: block; width: 100%; }
+.chart svg text { font-size: 11px; fill: var(--dim); }
+.chart svg line { stroke: var(--line); }
+.chart svg line.zero { stroke: var(--dim); }
+.chart .hit { fill: transparent; outline: none; }
+.chart .hit:hover, .chart .hit:focus-visible { fill: var(--dim); fill-opacity: .1; }
+.chartPlot { position: relative; }
+.chartTip { position: absolute; top: 0; z-index: 2; transform: translateX(-50%); min-width: 170px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: 0 4px 14px rgb(0 0 0 / .14); font-size: 12px; pointer-events: none; }
+.chartTip div { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+.chartTip em { margin-left: auto; padding-left: 10px; font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; }
+.chartTip i, .chartKey i, .chartDonut i { flex: none; display: inline-block; width: 9px; height: 9px; border-radius: 2px; }
+.chartKey { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 12px; color: var(--mut); }
+.chartKey span, .chartDonut span { display: inline-flex; gap: 6px; align-items: center; }
+.chartRows { display: flex; flex-direction: column; gap: 9px; font-size: 12px; }
+.chartRows > div { display: grid; grid-template-columns: minmax(80px, 30%) 1fr auto; gap: 8px; align-items: center; }
+.chartRows span { overflow-wrap: anywhere; color: var(--mut); }
+.chartRows i { display: block; height: 14px; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--ch1); }
+.chartRows b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.chartDonut { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.chartDonut svg { flex: none; width: 140px; }
+.chartDonut svg text.big { font-size: 20px; font-weight: 600; fill: var(--text); }
+.chartDonut > div { display: flex; flex-direction: column; gap: 5px; min-width: 0; font-size: 12px; color: var(--mut); }
