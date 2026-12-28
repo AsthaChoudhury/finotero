@@ -56,9 +56,17 @@ public class Company {
     @Column(name = "deleted_at")
     private OffsetDateTime deletedAt;
 
+    /** The customer this one was merged into. Set only on deleted customers. */
+    @Column(name = "merged_into_id")
+    private UUID mergedIntoId;
+
     @PreUpdate
     public void preUpdate() {
         this.updatedAt = OffsetDateTime.now();
+    }
+
+    public void setMergedIntoId(UUID mergedIntoId) {
+        this.mergedIntoId = mergedIntoId;
     }
 
     public UUID getId() {

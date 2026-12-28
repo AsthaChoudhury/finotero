@@ -4,9 +4,10 @@ import { localIsoDate } from './date';
 import {
   fetchCompany, fetchDisbursements, fetchSettings, queryKeys, type ApiApplication, type ApiCompany, type ApiCompanyDocument, type ApiDeal, type ApiLead,
   type ApiLender, type ApiLenderDocument, type ApiUser, type ApiDisbursement, type ApiMeeting, type ApiLenderPlan, type ApiCompanyNote,
-  type ApiCompanyProspect,
+  type ApiCompanyFacility, type ApiCompanyProspect,
   type ApiSettings, type ApiCreditAnalysis, type ApiProduct, type ApiChecklistItem,
 } from './queries';
+import type { FacilityInput } from './debt';
 import { showToast } from '../components/shared/Toast';
 import { stg } from '../types/pipeline';
 import type { EntityType } from '../types/company';
@@ -608,12 +609,16 @@ export const useSaveStarOrder = () => useStarMutation(
   'Could not save the order',
 );
 
+const COMPANY_LISTS = {
+  notes: queryKeys.companyNotes, prospects: queryKeys.companyProspects, facilities: queryKeys.companyFacilities,
+};
+
 /** Changes to one customer's list run one at a time. Each returns the whole list, which replaces the cached one. */
 function useCompanyListMutation<T, V>(
-  list: 'notes' | 'prospects', companyId: string, send: (url: string, v: V) => Promise<{ data: ApiEnvelope<T[]> }>, failed: string,
+  list: keyof typeof COMPANY_LISTS, companyId: string, send: (url: string, v: V) => Promise<{ data: ApiEnvelope<T[]> }>, failed: string,
 ) {
   const qc = useQueryClient();
-  const key = list === 'notes' ? queryKeys.companyNotes(companyId) : queryKeys.companyProspects(companyId);
+  const key = COMPANY_LISTS[list](companyId);
   return useMutation({
     scope: { id: `company-${list}-${companyId}` },
     mutationFn: async (v: V) => unwrap((await send(`/api/v1/companies/${companyId}/${list}`, v)).data),
@@ -640,6 +645,19 @@ export const useUpdateProspect = (companyId: string) => useProspectMutation(
 
 export const useDeleteProspect = (companyId: string) => useProspectMutation(
   companyId, (url, id: string) => api.delete(`${url}/${id}`), 'Could not remove the name',
+);
+
+const useFacilityMutation = <V>(companyId: string, send: (url: string, v: V) => Promise<{ data: ApiEnvelope<ApiCompanyFacility[]> }>, failed: string) =>
+  useCompanyListMutation<ApiCompanyFacility, V>('facilities', companyId, send, failed);
+
+/** Adds the loan, or changes it when it has an id. */
+export const useSaveFacility = (companyId: string) => useFacilityMutation(
+  companyId, (url, { id, input }: { id?: string; input: FacilityInput }) => (id ? api.put(`${url}/${id}`, input) : api.post(url, input)),
+  'Could not save the loan',
+);
+
+export const useDeleteFacility = (companyId: string) => useFacilityMutation(
+  companyId, (url, id: string) => api.delete(`${url}/${id}`), 'Could not remove the loan',
 );
 
 export const useAddCompanyNote = (companyId: string) => useNoteMutation(
@@ -796,6 +814,17 @@ export const useDeleteCompany = () => {
       qc.invalidateQueries({ queryKey: queryKeys.company(id), refetchType: 'none' });
       qc.invalidateQueries({ queryKey: queryKeys.allCompanyDocuments, exact: true });
     },
+  });
+};
+
+/** Folds `sourceId` into `targetId`. Nearly every list can change, so everything is read again. */
+export const useMergeCompanies = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ targetId, sourceId }: { targetId: string; sourceId: string }) =>
+      unwrap((await api.post<ApiEnvelope<ApiCompany>>(`/api/v1/companies/${targetId}/merge`, { sourceId })).data),
+    onError: onFail('Could not merge the customers'),
+    onSettled: () => { qc.invalidateQueries(); },
   });
 };
 

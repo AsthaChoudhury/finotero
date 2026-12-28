@@ -24,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 @Service
 public class CompanyServiceImpl implements CompanyService {
@@ -33,17 +34,20 @@ public class CompanyServiceImpl implements CompanyService {
     private final UserRepository userRepository;
     private final DealRepository dealRepository;
     private final ApplicationRepository applicationRepository;
+    private final CompanyMerger merger;
 
     public CompanyServiceImpl(CompanyRepository companyRepository,
             OrganizationRepository organizationRepository,
             UserRepository userRepository,
             DealRepository dealRepository,
-            ApplicationRepository applicationRepository) {
+            ApplicationRepository applicationRepository,
+            CompanyMerger merger) {
         this.companyRepository = companyRepository;
         this.organizationRepository = organizationRepository;
         this.userRepository = userRepository;
         this.dealRepository = dealRepository;
         this.applicationRepository = applicationRepository;
+        this.merger = merger;
     }
 
     @Override
@@ -165,6 +169,50 @@ public class CompanyServiceImpl implements CompanyService {
         company.setDeletedAt(now);
         company.setUpdatedBy(currentUser);
         companyRepository.save(company);
+    }
+
+    @Override
+    @Transactional
+    public CompanyResponse mergeCompany(UUID targetId, UUID sourceId, UUID orgId, UUID userId) {
+        if (targetId.equals(sourceId)) {
+            throw new BadRequestException("Choose two different customers to merge");
+        }
+        // Always in the same order, so merging A into B and B into A at once cannot deadlock.
+        Stream.of(targetId, sourceId).sorted().forEach(id -> companyRepository.lockActive(id, orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("Company", "id", id)));
+        Company target = companyRepository.findByIdAndOrganizationId(targetId, orgId).orElseThrow();
+        Company source = companyRepository.findByIdAndOrganizationId(sourceId, orgId).orElseThrow();
+
+        merger.moveAll(sourceId, targetId, orgId, userId);
+
+        User currentUser = currentUser(userId);
+        target.setFormerNames(formerNamesAfterMerge(target, source));
+        if (isBlank(target.getContactEmail())) {
+            target.setContactEmail(source.getContactEmail());
+        }
+        if (isBlank(target.getContactPhone())) {
+            target.setContactPhone(source.getContactPhone());
+        }
+        target.setUpdatedBy(currentUser);
+        source.setMergedIntoId(targetId);
+        source.setDeletedAt(OffsetDateTime.now());
+        source.setUpdatedBy(currentUser);
+        companyRepository.save(source);
+        return mapToResponse(companyRepository.save(target));
+    }
+
+    private static boolean isBlank(String s) {
+        return s == null || s.isBlank();
+    }
+
+    /** Both customers' former names and the merged one's name, each once, without the name being kept. */
+    private static List<String> formerNamesAfterMerge(Company target, Company source) {
+        Map<String, String> byKey = new LinkedHashMap<>();
+        Stream.of(target.getFormerNames(), source.getFormerNames(), List.of(source.getName()))
+                .flatMap(List::stream)
+                .forEach(n -> byKey.putIfAbsent(RowResolver.normalize(n), n));
+        byKey.remove(RowResolver.normalize(target.getName()));
+        return new ArrayList<>(byKey.values());
     }
 
     private void mapRequestToEntity(CompanyRequest request, Company company) {

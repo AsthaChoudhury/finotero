@@ -18,5 +18,8 @@ public interface CompanyService {
     /** Replaces the customer's former names. */
     CompanyResponse setFormerNames(UUID id, List<String> names, UUID orgId, UUID userId, boolean isAdmin);
 
+    /** Moves everything on the source customer to the target, then deletes the source. Returns the target. */
+    CompanyResponse mergeCompany(UUID targetId, UUID sourceId, UUID orgId, UUID userId);
+
     void softDeleteCompany(UUID id, UUID orgId, UUID userId);
 }

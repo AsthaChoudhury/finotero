@@ -10862,3 +10862,23 @@ html[data-theme="ink-dark"] .dgOpen {
 .prosRow .qin { flex: 1; min-width: 140px; }
 .prosAdd { display: flex; gap: 6px; margin-top: 8px; }
 .prosAdd input { flex: 1; min-width: 0; max-width: 340px; }
+
+/* Debt schedule and merging customers */
+.debtSoon { margin: 0 17px 14px; padding: 8px 12px; border: 1px solid var(--gold-line); border-radius: 8px; background: var(--gold-bg); font-size: 13px; line-height: 1.5; }
+.debtTable { overflow-x: auto; padding: 0 17px 16px; }
+.debtTable .txt { text-align: left; }
+.debtTable td.txt { white-space: normal; }
+.debtTable td.sec { min-width: 140px; overflow-wrap: anywhere; }
+.debtAct { display: inline-flex; gap: 4px; }
+.debtForm { display: grid; grid-template-columns: 1fr 1fr; gap: 11px 10px; padding: 0 18px 14px; }
+.debtForm label { min-width: 0; }
+.debtForm .wide { grid-column: 1 / -1; }
+.debtForm input { width: 100%; margin-top: 4px; }
+.dqMerge { margin-left: 8px; font-size: 12px; }
+.mergeBody { display: flex; flex-direction: column; gap: 12px; padding: 0 18px 14px; font-size: 13px; line-height: 1.5; }
+.mergeBody fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.mergeBody legend { margin-bottom: 4px; padding: 0; font-weight: 600; }
+.mergeBody label { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; overflow-wrap: anywhere; }
+.mergeBody small { margin-left: auto; font-size: 12px; white-space: nowrap; color: var(--dim); }
+.mergeBody p { margin: 0; }
+@media (max-width: 520px) { .debtForm { grid-template-columns: 1fr; } }

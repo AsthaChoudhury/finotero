@@ -21,7 +21,7 @@ import java.util.UUID;
 @Service
 public class CompanyNoteServiceImpl implements CompanyNoteService {
 
-    private static final int MAX_PINNED = 2;
+    static final int MAX_PINNED = 2;
 
     private final CompanyNoteRepository noteRepository;
     private final CompanyAccess access;

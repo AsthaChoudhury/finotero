@@ -4,6 +4,7 @@ import com.finotero.domain.dto.ApiResponse;
 import com.finotero.domain.dto.company.CompanyRequest;
 import com.finotero.domain.dto.company.CompanyResponse;
 import com.finotero.domain.dto.company.FormerNamesRequest;
+import com.finotero.domain.dto.company.MergeCompanyRequest;
 import com.finotero.domain.enums.UserRole;
 import com.finotero.domain.security.UserPrincipal;
 import com.finotero.domain.service.CompanyService;
@@ -72,6 +73,18 @@ public class CompanyController {
         CompanyResponse company = companyService.setFormerNames(id, request.names(),
                 currentUser.getOrganizationId(), currentUser.getId(), currentUser.getRole() == UserRole.ADMIN);
         return ResponseEntity.ok(ApiResponse.success(company, "Former names updated"));
+    }
+
+    /** Folds another customer into this one. */
+    @PostMapping("/{id}/merge")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<CompanyResponse>> mergeCompany(
+            @PathVariable UUID id,
+            @Valid @RequestBody MergeCompanyRequest request,
+            @AuthenticationPrincipal UserPrincipal currentUser) {
+        CompanyResponse company = companyService.mergeCompany(id, request.sourceId(),
+                currentUser.getOrganizationId(), currentUser.getId());
+        return ResponseEntity.ok(ApiResponse.success(company, "Customers merged"));
     }
 
     @DeleteMapping("/{id}")

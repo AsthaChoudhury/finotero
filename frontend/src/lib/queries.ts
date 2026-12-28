@@ -29,6 +29,7 @@ export const queryKeys = {
   companyStars: ['company-stars'] as const,
   companyNotes: (companyId: string) => ['company-notes', companyId] as const,
   companyProspects: (companyId: string) => ['company-prospects', companyId] as const,
+  companyFacilities: (companyId: string) => ['company-facilities', companyId] as const,
   settings: ['settings'] as const,
   creditAnalyses: ['credit-analyses'] as const,
   communications: (companyId: string) => ['communications', companyId] as const,
@@ -128,6 +129,13 @@ export interface ApiCompanyNote {
 
 /** Someone who might lend to, invest in or buy from a customer, not approached yet. */
 export interface ApiCompanyProspect { id: string; name: string; kind: ProspectKind | null; note: string | null }
+
+/** A loan the customer already has. Amounts are in crore, the rate is percent a year. */
+export interface ApiCompanyFacility {
+  id: string; lender: string; type: string | null;
+  sanctioned: number | null; outstanding: number | null; emi: number | null; rate: number | null;
+  tenorMonths: number | null; maturityDate: string | null; security: string | null;
+}
 
 export interface ApiLenderPlan {
   id: string; lenderId: string; lenderName: string;
@@ -324,6 +332,11 @@ export const useCompanyNotes = (companyId: string) => useQuery({
 export const useCompanyProspects = (companyId: string) => useQuery({
   queryKey: queryKeys.companyProspects(companyId),
   queryFn: async () => unwrap((await api.get<ApiEnvelope<ApiCompanyProspect[]>>(`/api/v1/companies/${companyId}/prospects`)).data),
+  enabled: !!companyId,
+});
+export const useCompanyFacilities = (companyId: string) => useQuery({
+  queryKey: queryKeys.companyFacilities(companyId),
+  queryFn: async () => unwrap((await api.get<ApiEnvelope<ApiCompanyFacility[]>>(`/api/v1/companies/${companyId}/facilities`)).data),
   enabled: !!companyId,
 });
 export const useCompanyStars = () => useQuery({ queryKey: queryKeys.companyStars, queryFn: fetchCompanyStars });

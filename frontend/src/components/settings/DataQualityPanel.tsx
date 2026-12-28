@@ -1,7 +1,9 @@
 import { Fragment, useMemo, useState, type FC, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { MergeModal } from './MergeModal';
 import { dealsWithoutAmount, placeholderFiles, similarCompanies } from '../../lib/dataQuality';
-import { useApplications, useCompanies, useDeals, useDisbursements } from '../../lib/queries';
+import { useAuth } from '../../context/AuthContext';
+import { useApplications, useCompanies, useDeals, useDisbursements, type ApiCompany } from '../../lib/queries';
 
 const SHOWN = 6;
 
@@ -23,9 +25,11 @@ const Finding: FC<{ title: string; note: string; items: { key: string; node: Rea
   );
 };
 
-/** Read-only: lists what bends the figures and links to where each is fixed. Hidden when there is nothing to fix. */
+/** Lists what bends the figures and links to where each is fixed. Admins can merge customers from here. Hidden when there is nothing to fix. */
 export const DataQualityPanel: FC = () => {
   const navigate = useNavigate();
+  const isAdmin = useAuth().currentUser?.role === 'ADMIN';
+  const [merging, setMerging] = useState<ApiCompany[] | null>(null);
   const companiesQ = useCompanies();
   const dealsQ = useDeals();
   const appsQ = useApplications();
@@ -50,9 +54,16 @@ export const DataQualityPanel: FC = () => {
   if (found && !found.same.length && !found.alike.length && !found.noAmount.length && !found.placeholders.length) return null;
 
   const link = (to: string, text: string) => <button type="button" className="dqLink" onClick={() => navigate(to)}>{text}</button>;
-  const group = (list: { id: string; name: string }[]) => ({
+  const group = (list: ApiCompany[]) => ({
     key: list.map((c) => c.id).join('|'),
-    node: list.map((c, i) => <Fragment key={c.id}>{i > 0 && ' / '}{link(`/customers/${c.id}`, c.name)}</Fragment>),
+    node: (
+      <>
+        {list.map((c, i) => <Fragment key={c.id}>{i > 0 && ' / '}{link(`/customers/${c.id}`, c.name)}</Fragment>)}
+        {isAdmin && (
+          <button type="button" className="btn gh dqMerge" aria-label={`Merge ${list.map((c) => c.name).join(' and ')}`} onClick={() => setMerging(list)}>Merge…</button>
+        )}
+      </>
+    ),
   });
   const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
@@ -104,6 +115,7 @@ export const DataQualityPanel: FC = () => {
           </>
         )}
       </div>
+      {merging && <MergeModal companies={merging} deals={dealsQ.data ?? []} files={appsQ.data ?? []} onClose={() => setMerging(null)} />}
     </div>
   );
 };

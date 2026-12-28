@@ -1,6 +1,7 @@
 /** Customer page tabs, in the design's order. The key is the `?tab=` value. */
 export const RECORD_TABS = [
   ['overview', 'Overview'],
+  ['debt', 'Debt schedule'],
   ['lenders', 'Lenders'],
   ['documents', 'Documents'],
   ['activity', 'Activity'],

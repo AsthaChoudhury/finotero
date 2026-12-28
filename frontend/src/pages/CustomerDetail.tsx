@@ -15,7 +15,7 @@ import { CustomerComposer } from '../components/shared/Composers';
 import { useAuth } from '../context/AuthContext';
 import { errorMessage } from '../lib/api';
 import {
-disbursedByApp,disbursedOf,useApplications,useCommunications,useSettings,useChecklistItems,useCompany,useCompanyDocuments,useCompanyNotes,useDeals,useDisbursements,useLenders,useProducts,useUsers,type ApiDeal,docProgress
+disbursedByApp,disbursedOf,useApplications,useCommunications,useSettings,useChecklistItems,useCompany,useCompanyDocuments,useCompanyFacilities,useCompanyNotes,useDeals,useDisbursements,useLenders,useProducts,useUsers,type ApiDeal,docProgress
 } from '../lib/queries';
 import { useDeleteCompany,useSetCompanyDocumentStatus,useUpdateCompany,strOrNull } from '../lib/mutations';
 import { recordTab,type RecordTab } from '../lib/recordTabs';
@@ -28,6 +28,7 @@ import { CompanyNames } from '../components/customers/record/CompanyNames';
 import { CustomerHeader } from '../components/customers/record/CustomerHeader';
 import { CustomerToolbar } from '../components/customers/record/CustomerToolbar';
 import { DealDetailsPanel } from '../components/customers/record/DealDetailsPanel';
+import { DebtPanel } from '../components/customers/record/DebtPanel';
 import { DealPanel } from '../components/customers/record/DealPanel';
 import { HistoryPanel } from '../components/customers/record/HistoryPanel';
 import { LendersGlance } from '../components/customers/record/LendersGlance';
@@ -81,6 +82,7 @@ export const CustomerDetail: FC = () => {
   const [nowTs] = useState(() => Date.now());
   const commsQ = useCommunications(id);
   const notesQ = useCompanyNotes(id);
+  const facilitiesQ = useCompanyFacilities(id);
   /** The customer whose notes are open, so moving to another customer closes them. */
   const [notesFor, setNotesFor] = useState<string | null>(null);
   const closeNotes = useCallback(() => setNotesFor(null), []);
@@ -231,7 +233,7 @@ export const CustomerDetail: FC = () => {
 
           <RecordTabs
             current={tab} top={topH} onSelect={selectTab}
-            counts={{ lenders: allApps.filter((a) => !isParked(a.status)).length, documents: pending.length + query.length }}
+            counts={{ debt: facilitiesQ.data?.length, lenders: allApps.filter((a) => !isParked(a.status)).length, documents: pending.length + query.length }}
           />
 
           <div id="rec-tabpanel" role="tabpanel" aria-labelledby={`rec-tab-${tab}`} style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
@@ -254,6 +256,12 @@ export const CustomerDetail: FC = () => {
                   />
                 ))}
               </>
+            )}
+            {tab === 'debt' && (
+              <DebtPanel
+                key={company.id} company={company} deals={companyDeals} applications={allApps} lenders={lendersQ.data ?? []}
+                disbByApp={disbByApp} dealLabel={dealLabel} canEdit={canEditCompany}
+              />
             )}
             {tab === 'lenders' && (
               <>

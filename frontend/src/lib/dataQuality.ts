@@ -17,14 +17,14 @@ const sharedStart = (a: string, b: string) => {
 };
 
 /** `same`: one company entered more than once. `alike`: close names that may be two real companies. */
-export const similarCompanies = (companies: Company[]) => {
-  const byKey = new Map<string, Company[]>();
+export const similarCompanies = <C extends Company>(companies: C[]) => {
+  const byKey = new Map<string, C[]>();
   companies.forEach((c) => {
     const k = companyKey(c.name);
     if (k.length >= 3) byKey.set(k, [...(byKey.get(k) ?? []), c]);
   });
   const groups = [...byKey];
-  const alike: Company[][] = [];
+  const alike: C[][] = [];
   groups.forEach(([a, first], i) => {
     if (a.length < 6) return;
     groups.slice(i + 1).forEach(([b, second]) => {
@@ -53,4 +53,10 @@ export const placeholderFiles = <F extends File>(files: F[], disbursements: Pick
   return files.filter((f) => noLender(f) && named.has(f.dealId) && !paid.has(f.id)
     && f.loggedAmount == null && f.sanctionedAmount == null && !f.loginDate && !f.outcomeDate
     && !f.lenderRemarks?.trim() && !f.nextAction?.trim() && !f.nextActionDate);
+};
+
+/** The record to keep by default: most deals, then the one entered first. */
+export const suggestKeep = <C extends Pick<ApiCompany, 'id' | 'createdAt'>>(companies: C[], deals: Pick<ApiDeal, 'companyId'>[]): C => {
+  const count = (c: C) => deals.filter((d) => d.companyId === c.id).length;
+  return [...companies].sort((a, b) => count(b) - count(a) || a.createdAt.localeCompare(b.createdAt))[0];
 };

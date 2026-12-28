@@ -41,7 +41,10 @@ public interface CompanyRepository extends JpaRepository<Company, UUID> {
     List<UUID> filterVisibleToAgent(@Param("ids") Collection<UUID> ids, @Param("orgId") UUID orgId,
             @Param("userId") UUID userId);
 
-    /** Holds the customer's row until the transaction ends. */
+    /**
+     * Holds the customer's row until the transaction ends. Take it before adding anything to a customer, so nothing
+     * lands on one that is being merged or deleted.
+     */
     @Query(value = "SELECT id FROM companies WHERE id = :id AND organization_id = :orgId AND deleted_at IS NULL "
             + "FOR UPDATE", nativeQuery = true)
     Optional<UUID> lockActive(@Param("id") UUID id, @Param("orgId") UUID orgId);

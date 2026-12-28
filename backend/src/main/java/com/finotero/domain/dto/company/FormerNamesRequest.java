@@ -7,5 +7,5 @@ import jakarta.validation.constraints.Size;
 import java.util.List;
 
 public record FormerNamesRequest(
-        @NotNull @Size(max = 20, message = "At most 20 former names") List<@NotBlank @Size(max = 255) String> names) {
+        @NotNull @Size(max = 50, message = "At most 50 former names") List<@NotBlank @Size(max = 255) String> names) {
 }
