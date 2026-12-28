@@ -11087,3 +11087,63 @@ html[data-theme="ink-dark"] { --ch1: #338ced; --ch2: #e76624; --ch3: #00a888; }
 .invList small { margin-left: 5px; font-size: 12px; color: var(--dim); }
 .invList div { margin-top: 4px; }
 .debtForm select.q { width: 100%; margin-top: 4px; padding: 8px 9px; border: 1px solid var(--line2); border-radius: 8px; background: var(--surface); }
+
+/* Team */
+.teamCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+.teamCard {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.teamCardHead {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-weight: 600;
+  font-size: var(--fs-md);
+}
+.teamCardName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.teamStats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-content: start;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.teamStat {
+  padding: 8px 10px;
+  min-width: 0;
+  border-top: 1px solid var(--line);
+}
+.teamStat:nth-child(-n + 2) {
+  border-top: none;
+}
+.teamStat:nth-child(2n) {
+  border-left: 1px solid var(--line);
+}
+.teamStat .lbl {
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+.teamStat .v {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  margin-top: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
