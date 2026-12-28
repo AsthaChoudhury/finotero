@@ -2,8 +2,9 @@ import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-quer
 import { api, unwrap, errorMessage, type ApiEnvelope } from './api';
 import { localIsoDate } from './date';
 import {
-  fetchDisbursements, fetchSettings, queryKeys, type ApiApplication, type ApiCompany, type ApiCompanyDocument, type ApiDeal, type ApiLead,
+  fetchCompany, fetchDisbursements, fetchSettings, queryKeys, type ApiApplication, type ApiCompany, type ApiCompanyDocument, type ApiDeal, type ApiLead,
   type ApiLender, type ApiLenderDocument, type ApiUser, type ApiDisbursement, type ApiMeeting, type ApiLenderPlan, type ApiCompanyNote,
+  type ApiCompanyProspect,
   type ApiSettings, type ApiCreditAnalysis, type ApiProduct, type ApiChecklistItem,
 } from './queries';
 import { showToast } from '../components/shared/Toast';
@@ -61,9 +62,11 @@ export const useUpdateCompany = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({ company, changes }: { company: ApiCompany; changes: Partial<CompanyInput> }) => {
+      // The whole record is sent, so start from what is saved now: a stale page must not undo a rename.
+      const now = await fetchCompany(company.id);
       const body: CompanyInput = {
-        name: company.name, entityType: company.entityType,
-        contactEmail: company.contactEmail, contactPhone: company.contactPhone, ...changes,
+        name: now.name, entityType: now.entityType,
+        contactEmail: now.contactEmail, contactPhone: now.contactPhone, ...changes,
       };
       return unwrap((await api.put<ApiEnvelope<ApiCompany>>(`/api/v1/companies/${company.id}`, body)).data);
     },
@@ -78,6 +81,21 @@ export const useUpdateCompany = () => {
       qc.invalidateQueries({ queryKey: queryKeys.company(company.id) });
       qc.invalidateQueries({ queryKey: queryKeys.companies, exact: true });
       qc.invalidateQueries({ queryKey: queryKeys.deals });
+    },
+  });
+};
+
+/** Replaces the customer's former names. */
+export const useSetFormerNames = (companyId: string) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (names: string[]) =>
+      unwrap((await api.put<ApiEnvelope<ApiCompany>>(`/api/v1/companies/${companyId}/former-names`, { names })).data),
+    onSuccess: (company) => qc.setQueryData(queryKeys.company(companyId), company),
+    onError: onFail('Could not save the former names'),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.company(companyId) });
+      qc.invalidateQueries({ queryKey: queryKeys.companies, exact: true });
     },
   });
 };
@@ -590,20 +608,39 @@ export const useSaveStarOrder = () => useStarMutation(
   'Could not save the order',
 );
 
-/** Note changes to one customer run one at a time. Each returns the whole list, which replaces the cached one. */
-function useNoteMutation<V>(companyId: string, send: (url: string, v: V) => Promise<{ data: ApiEnvelope<ApiCompanyNote[]> }>, failed: string) {
+/** Changes to one customer's list run one at a time. Each returns the whole list, which replaces the cached one. */
+function useCompanyListMutation<T, V>(
+  list: 'notes' | 'prospects', companyId: string, send: (url: string, v: V) => Promise<{ data: ApiEnvelope<T[]> }>, failed: string,
+) {
   const qc = useQueryClient();
-  const key = queryKeys.companyNotes(companyId);
+  const key = list === 'notes' ? queryKeys.companyNotes(companyId) : queryKeys.companyProspects(companyId);
   return useMutation({
-    scope: { id: `company-notes-${companyId}` },
-    mutationFn: async (v: V) => unwrap((await send(`/api/v1/companies/${companyId}/notes`, v)).data),
-    onSuccess: async (notes) => {
+    scope: { id: `company-${list}-${companyId}` },
+    mutationFn: async (v: V) => unwrap((await send(`/api/v1/companies/${companyId}/${list}`, v)).data),
+    onSuccess: async (rows) => {
       await qc.cancelQueries({ queryKey: key });
-      qc.setQueryData(key, notes);
+      qc.setQueryData(key, rows);
     },
     onError: (err) => { onFail(failed)(err); qc.invalidateQueries({ queryKey: key }); },
   });
 }
+
+const useNoteMutation = <V>(companyId: string, send: (url: string, v: V) => Promise<{ data: ApiEnvelope<ApiCompanyNote[]> }>, failed: string) =>
+  useCompanyListMutation<ApiCompanyNote, V>('notes', companyId, send, failed);
+const useProspectMutation = <V>(companyId: string, send: (url: string, v: V) => Promise<{ data: ApiEnvelope<ApiCompanyProspect[]> }>, failed: string) =>
+  useCompanyListMutation<ApiCompanyProspect, V>('prospects', companyId, send, failed);
+
+export const useAddProspect = (companyId: string) => useProspectMutation(
+  companyId, (url, p: Omit<ApiCompanyProspect, 'id'>) => api.post(url, p), 'Could not add the name',
+);
+
+export const useUpdateProspect = (companyId: string) => useProspectMutation(
+  companyId, (url, { id, ...p }: ApiCompanyProspect) => api.put(`${url}/${id}`, p), 'Could not save the change',
+);
+
+export const useDeleteProspect = (companyId: string) => useProspectMutation(
+  companyId, (url, id: string) => api.delete(`${url}/${id}`), 'Could not remove the name',
+);
 
 export const useAddCompanyNote = (companyId: string) => useNoteMutation(
   companyId, (url, note: { text: string; pinned: boolean }) => api.post(url, note), 'Could not add the note',

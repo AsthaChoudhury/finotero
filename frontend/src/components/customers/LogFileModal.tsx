@@ -13,10 +13,14 @@ interface Props {
   lenders: ApiLender[];
   products: ApiProduct[];
   isAdmin: boolean;
+  /** Fills the search, and picks the lender when the name is on the list. */
+  initialLender?: string;
+  /** Gets the names of the lenders whose files were saved. */
+  onLogged?: (lenders: string[]) => void;
   onClose: () => void;
 }
 
-export const LogFileModal: FC<Props> = ({ deal, companyName, applications, lenders: listed, products, isAdmin, onClose }) => {
+export const LogFileModal: FC<Props> = ({ deal, companyName, applications, lenders: listed, products, isAdmin, initialLender = '', onLogged, onClose }) => {
   const [added, setAdded] = useState<ApiLender[]>([]);
   const lenders = useMemo(() => [...listed, ...added.filter((a) => !listed.some((l) => l.id === a.id))], [listed, added]);
   const activeProducts = products.filter((p) => p.isActive !== false);
@@ -24,8 +28,9 @@ export const LogFileModal: FC<Props> = ({ deal, companyName, applications, lende
     deal.productId && activeProducts.some((p) => p.id === deal.productId) ? deal.productId : activeProducts[0]?.id ?? '',
   );
   const [amount, setAmount] = useState('');
-  const [filter, setFilter] = useState('');
-  const [picked, setPicked] = useState<string[]>([]);
+  const [filter, setFilter] = useState(initialLender);
+  const [picked, setPicked] = useState<string[]>(() =>
+    listed.filter((l) => l.name.trim().toLowerCase() === initialLender.trim().toLowerCase()).map((l) => l.id));
   const logFiles = useLogFiles();
   const createLender = useCreateLender();
 
@@ -63,6 +68,8 @@ export const LogFileModal: FC<Props> = ({ deal, companyName, applications, lende
           showToast(ok);
           onClose();
         }
+        const saved = chosen.map((l) => l.name).filter((n) => !failed.some((f) => f.lender === n));
+        if (saved.length) onLogged?.(saved);
       },
     });
   };

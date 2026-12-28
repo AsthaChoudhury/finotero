@@ -5,6 +5,7 @@ import com.finotero.domain.dto.company.CompanyResponse;
 import com.finotero.domain.entity.Company;
 import com.finotero.domain.entity.Organization;
 import com.finotero.domain.entity.User;
+import com.finotero.domain.exception.BadRequestException;
 import com.finotero.domain.exception.ResourceNotFoundException;
 import com.finotero.domain.repository.ApplicationRepository;
 import com.finotero.domain.repository.CompanyRepository;
@@ -12,12 +13,16 @@ import com.finotero.domain.repository.DealRepository;
 import com.finotero.domain.repository.OrganizationRepository;
 import com.finotero.domain.repository.UserRepository;
 import com.finotero.domain.service.CompanyService;
+import com.finotero.domain.service.importing.RowResolver;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -86,19 +91,64 @@ public class CompanyServiceImpl implements CompanyService {
     @Transactional
     public CompanyResponse updateCompany(UUID id, CompanyRequest request, UUID orgId, UUID userId,
             boolean isAdmin) {
-        Company company = companyRepository.findByIdAndOrganizationId(id, orgId)
+        Company company = lockForEdit(id, orgId, userId, isAdmin);
+        String oldName = company.getName();
+        mapRequestToEntity(request, company);
+        company.setFormerNames(formerNamesAfterRename(oldName, company.getName(), company.getFormerNames()));
+        company.setUpdatedBy(currentUser(userId));
+
+        return mapToResponse(companyRepository.save(company));
+    }
+
+    @Override
+    @Transactional
+    public CompanyResponse setFormerNames(UUID id, List<String> names, UUID orgId, UUID userId, boolean isAdmin) {
+        Company company = lockForEdit(id, orgId, userId, isAdmin);
+        Map<String, String> byKey = new LinkedHashMap<>();
+        for (String raw : names) {
+            String name = raw.strip();
+            String key = RowResolver.normalize(name);
+            if (key.isEmpty()) {
+                throw new BadRequestException("A former name cannot be blank");
+            }
+            if (key.equals(RowResolver.normalize(company.getName()))) {
+                throw new BadRequestException(name + " is the customer's current name");
+            }
+            byKey.putIfAbsent(key, name);
+        }
+        company.setFormerNames(new ArrayList<>(byKey.values()));
+        company.setUpdatedBy(currentUser(userId));
+        return mapToResponse(companyRepository.save(company));
+    }
+
+    /** Loads the customer for a change, holding its row so two renames at once cannot lose a former name. */
+    private Company lockForEdit(UUID id, UUID orgId, UUID userId, boolean isAdmin) {
+        companyRepository.lockActive(id, orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("Company", "id", id));
         if (!isAdmin && !dealRepository.existsAssignedForCompany(id, orgId, userId)) {
             throw new AccessDeniedException("You can only edit customers you have a deal with");
         }
-        User currentUser = userRepository.findById(userId)
+        return companyRepository.findByIdAndOrganizationId(id, orgId)
+                .orElseThrow(() -> new ResourceNotFoundException("Company", "id", id));
+    }
+
+    private User currentUser(UUID userId) {
+        return userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
+    }
 
-        mapRequestToEntity(request, company);
-        company.setUpdatedBy(currentUser);
-
-        Company updated = companyRepository.save(company);
-        return mapToResponse(updated);
+    /** Adds the old name and drops the new one. A change of case or spacing only is not a rename. */
+    private static List<String> formerNamesAfterRename(String oldName, String newName, List<String> former) {
+        String oldKey = RowResolver.normalize(oldName);
+        String newKey = RowResolver.normalize(newName);
+        if (oldKey.equals(newKey)) {
+            return former;
+        }
+        List<String> names = new ArrayList<>(former.stream()
+                .filter(n -> !RowResolver.normalize(n).equals(newKey) && !RowResolver.normalize(n).equals(oldKey))
+                .toList());
+        names.add(oldName);
+        return names;
     }
 
     @Override
@@ -118,7 +168,7 @@ public class CompanyServiceImpl implements CompanyService {
     }
 
     private void mapRequestToEntity(CompanyRequest request, Company company) {
-        company.setName(request.name());
+        company.setName(request.name().strip());
         company.setEntityType(request.entityType());
         company.setContactEmail(request.contactEmail());
         company.setContactPhone(request.contactPhone());
@@ -129,6 +179,7 @@ public class CompanyServiceImpl implements CompanyService {
                 company.getId(),
                 company.getOrganization().getId(),
                 company.getName(),
+                List.copyOf(company.getFormerNames()),
                 company.getEntityType(),
                 company.getContactEmail(),
                 company.getContactPhone(),

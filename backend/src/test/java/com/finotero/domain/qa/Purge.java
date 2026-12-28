@@ -34,6 +34,7 @@ final class Purge {
                 "DELETE FROM company_documents WHERE company_id IN (SELECT id FROM companies WHERE organization_id = ?)",
                 "DELETE FROM company_stars WHERE organization_id = ?",
                 "DELETE FROM company_notes WHERE organization_id = ?",
+                "DELETE FROM company_prospects WHERE organization_id = ?",
                 "DELETE FROM companies WHERE organization_id = ?",
                 "DELETE FROM lender_documents WHERE lender_id IN (SELECT id FROM lenders WHERE organization_id = ?)",
                 "DELETE FROM lender_plans WHERE organization_id = ?",

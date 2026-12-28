@@ -20,9 +20,11 @@ disbursedByApp,disbursedOf,useApplications,useCommunications,useSettings,useChec
 import { useDeleteCompany,useSetCompanyDocumentStatus,useUpdateCompany,strOrNull } from '../lib/mutations';
 import { recordTab,type RecordTab } from '../lib/recordTabs';
 import { fmtA,isParked } from '../types/pipeline';
+import { formerLine } from '../lib/companyNames';
 import { dealLine } from '../lib/customerHeader';
 import { dealRemarks,headerPins } from '../lib/notes';
 import { StarButton } from '../components/customers/StarButton';
+import { CompanyNames } from '../components/customers/record/CompanyNames';
 import { CustomerHeader } from '../components/customers/record/CustomerHeader';
 import { CustomerToolbar } from '../components/customers/record/CustomerToolbar';
 import { DealDetailsPanel } from '../components/customers/record/DealDetailsPanel';
@@ -30,6 +32,7 @@ import { DealPanel } from '../components/customers/record/DealPanel';
 import { HistoryPanel } from '../components/customers/record/HistoryPanel';
 import { LendersGlance } from '../components/customers/record/LendersGlance';
 import { LendersPanel } from '../components/customers/record/LendersPanel';
+import { ProspectsList } from '../components/customers/record/ProspectsList';
 import { NotesPanel } from '../components/customers/record/NotesPanel';
 import { RecordTabs } from '../components/customers/record/RecordTabs';
 import { WhereItStands } from '../components/customers/record/WhereItStands';
@@ -189,7 +192,7 @@ export const CustomerDetail: FC = () => {
       <div className="body">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <CustomerHeader
-            name={company.name} entityLabel={entityLabel} users={usersQ.data}
+            name={company.name} entityLabel={entityLabel} former={formerLine(company)} users={usersQ.data}
             star={(
               <StarButton
                 big name={company.name} on={stars.includes(company.id)} disabled={!starsReady}
@@ -259,7 +262,12 @@ export const CustomerDetail: FC = () => {
                   applications={allApps} lenders={lendersQ.data ?? []} products={productsQ.data ?? []} tranches={disbQ.data ?? []}
                   canEdit={(a) => isAdmin || companyDeals.some((d) => d.id === a.dealId && d.assignedToId === currentUser?.id)}
                   dealLabel={dealLabel}
-                />
+                >
+                  <ProspectsList
+                    key={company.id} company={company} deals={companyDeals} dealApps={dealApps} lenders={lendersQ.data ?? []}
+                    products={productsQ.data ?? []} isAdmin={isAdmin} currentUserId={currentUser?.id} canEdit={canEditCompany}
+                  />
+                </LendersPanel>
               </>
             )}
             {tab === 'documents' && (
@@ -312,6 +320,7 @@ export const CustomerDetail: FC = () => {
                     {canEditCompany && <span style={{ marginLeft: 'auto', fontSize: 11, fontWeight: 400, color: 'var(--dim)' }}>click any value to edit</span>}
                   </h3>
                   <div style={{ padding: '0 18px 16px' }}>
+                    <CompanyNames key={company.id} company={company} canEdit={canEditCompany} />
                     <div className="dRow"><span className="dK">Entity type</span><span className="dV">
                       <select className="q" disabled={!canEditCompany} value={company.entityType} onChange={(e) => updateCompany.mutate({ company, changes: { entityType: e.target.value as EntityType } })}>
                         {Object.entries(ENTITY_TYPE_LABELS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}

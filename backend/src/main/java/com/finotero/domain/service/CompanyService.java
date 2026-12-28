@@ -15,5 +15,8 @@ public interface CompanyService {
 
     CompanyResponse updateCompany(UUID id, CompanyRequest request, UUID orgId, UUID userId, boolean isAdmin);
 
+    /** Replaces the customer's former names. */
+    CompanyResponse setFormerNames(UUID id, List<String> names, UUID orgId, UUID userId, boolean isAdmin);
+
     void softDeleteCompany(UUID id, UUID orgId, UUID userId);
 }

@@ -10844,3 +10844,21 @@ html[data-theme="ink-dark"] .dgOpen {
 .recPins { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
 .recPins button { padding: 5px 10px; border: 1px solid var(--gold-line); border-radius: 8px; background: var(--gold-bg); color: var(--text); font: inherit; font-size: 13px; line-height: 1.4; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .recPins button:hover { border-color: var(--gold); }
+
+/* Former names and possible lenders */
+.recFormer { margin-top: 3px; font-size: 12px; color: var(--dim); overflow-wrap: anywhere; }
+.nameLine { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.nameLine > span { overflow-wrap: anywhere; }
+.nameLine .qin { width: 240px; max-width: 100%; }
+.nameLine small { flex-basis: 100%; font-size: 12px; color: var(--dim); }
+.nameChip { display: inline-flex; gap: 6px; align-items: center; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--raise); }
+.nameChip button { display: inline-flex; padding: 2px; border: 0; background: none; color: var(--dim); cursor: pointer; }
+.pros { margin: 0 17px 16px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.pros h4 { margin: 0 0 6px; font-size: 13px; font-weight: 600; }
+.pros h4 span { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--dim); }
+.prosRow { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.prosRow b { overflow-wrap: anywhere; }
+.prosRow > span { font-size: 12px; color: var(--dim); }
+.prosRow .qin { flex: 1; min-width: 140px; }
+.prosAdd { display: flex; gap: 6px; margin-top: 8px; }
+.prosAdd input { flex: 1; min-width: 0; max-width: 340px; }

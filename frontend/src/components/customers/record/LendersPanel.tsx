@@ -1,4 +1,4 @@
-import type { FC } from 'react';
+import type { FC, ReactNode } from 'react';
 import { disbursedByApp, disbursedOf, type ApiApplication, type ApiDisbursement, type ApiLender, type ApiProduct } from '../../../lib/queries';
 import { splitLenderFiles } from '../../../lib/lenderRows';
 import { LenderRow } from './LenderRow';
@@ -12,10 +12,12 @@ interface Props {
   canEdit: (a: ApiApplication) => boolean;
   /** Names the deal a file is on, when the customer has several. */
   dealLabel: (a: ApiApplication) => string | undefined;
+  /** Shown below the files. */
+  children?: ReactNode;
 }
 
 /** One row per lender file, most advanced first; parked files are folded away at the end. */
-export const LendersPanel: FC<Props> = ({ applications, lenders, products, tranches, canEdit, dealLabel }) => {
+export const LendersPanel: FC<Props> = ({ applications, lenders, products, tranches, canEdit, dealLabel, children }) => {
   const { active, parked } = splitLenderFiles(applications);
   const disbByApp = disbursedByApp(tranches);
   const lenderOpts = [...lenders].sort((a, b) => a.name.localeCompare(b.name));
@@ -49,6 +51,7 @@ export const LendersPanel: FC<Props> = ({ applications, lenders, products, tranc
           </details>
         )}
       </div>
+      {children}
     </div>
   );
 };

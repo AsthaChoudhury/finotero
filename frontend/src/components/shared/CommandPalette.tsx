@@ -4,6 +4,7 @@ import { fmtA, stg } from '../../types/pipeline';
 import { searchEntities } from '../../lib/fuzzySearch';
 import type { Company } from '../../types/company';
 import type { Deal, Application } from '../../types/deal';
+import { formerHit } from '../../lib/companyNames';
 import type { Lender } from '../../types/lender';
 
 interface Result {
@@ -45,7 +46,7 @@ export const CommandPalette: FC<CommandPaletteProps> = ({ open, onClose, compani
 
     if (s) {
       const words = s.split(/\s+/);
-      const custMatches = companies.filter((c) => words.some((w) => w.length > 2 && c.name.toLowerCase().includes(w)));
+      const custMatches = companies.filter((c) => words.some((w) => w.length > 2 && [c.name, ...c.formerNames].some((n) => n.toLowerCase().includes(w))));
       const lenderNames = [...new Set(applications.map((a) => lenderNameFor(a.lenderId)))];
       const lenderMatch = lenderNames
         .filter((l) => words.some((w) => w.length > 2 && l.toLowerCase().includes(w)))
@@ -61,7 +62,8 @@ export const CommandPalette: FC<CommandPaletteProps> = ({ open, onClose, compani
           sub: `Open the file · ${stg(a.status).name} · ${fmtA(a.sanctionedAmount || a.loggedAmount)}`,
           onRun: () => navigate(`/file/${a.id}`),
         }));
-        out.push({ label: c.name, sub: `${list.length} lender${list.length === 1 ? '' : 's'} · needs ${fmtA(totalAmt)}`, onRun: () => navigate(`/customers/${c.id}`) });
+        const was = words.filter((w) => w.length > 2).map((w) => formerHit(c, w)).find(Boolean);
+        out.push({ label: c.name, sub: `${was ? `formerly ${was} · ` : ''}${list.length} lender${list.length === 1 ? '' : 's'} · needs ${fmtA(totalAmt)}`, onRun: () => navigate(`/customers/${c.id}`) });
       });
 
       const lmatch = lenderNames.filter((l) => words.some((w) => w.length > 2 && l.toLowerCase().includes(w))).slice(0, 3);

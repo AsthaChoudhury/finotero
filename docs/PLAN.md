@@ -47,7 +47,7 @@ Design tabs, in order: Overview, Debt schedule, Lenders, Charts, Emails, Documen
 | Activity / history | Partial | `04` 3059-3205 | No |
 | Details, mandate | Done | `04` 3167-3205, `13` 433-440 | No |
 | Notes side panel, two pinned | Done | `13` 762-793 | No |
-| Former names, possible lenders/investors/buyers | Missing | `13` 582-639 | No |
+| Former names, possible lenders/investors/buyers | Done, except the name check on files and emails | `13` 582-639 | No |
 | Debt schedule, average rate, runway | Missing | `13` 640-700 | No, if typed in |
 | Financials by year | Missing | `13` 420-432, `24` 72-146 | No, if typed in |
 | Ratios and checks by business type | Missing | `23` 104-171, 295-520 | No |
@@ -92,14 +92,15 @@ The source of truth is the live artifact: https://claude.ai/artifact/5CWQTGwtC9j
 
 ## 6. Backend changes
 
-Schema is at V26; new migrations start at V27. Every table needs `organization_id` and the same access rules as its parent.
+Schema is at V27; new migrations start at V28. Every table needs `organization_id` and the same access rules as its parent.
 
 | Change | For |
 |---|---|
 | **Done (V24):** `lender_plans` (lender, kind later/target, due, note, type, status, done) | Lenders tabs |
 | **Done (V25):** `company_stars` (user, company, position; per user) | Stars |
 | **Done (V26):** `company_notes` (text, when pinned, author) | Notes |
-| `companies`: `business_type`, `former_names`; `company_prospects` table | Names, prospects, ratios |
+| **Done (V27):** `companies.former_names`; `company_prospects` (name, kind, note) | Names, prospects |
+| `companies.business_type` | Ratios |
 | `facilities` (lender, type, sanctioned, outstanding, rate, EMI, dates, security) | Debt schedule |
 | `financial_years` (year, basis, figures, source) | Financials, charts, ratios, PDFs |
 | `deal_pitch` (ask, tenor, security, purpose, highlights) | One-pager |
@@ -122,7 +123,7 @@ Non-AI, small backend change:
 7. **Done (28 Dec 2026, browser check passed).** `lender_plans` (V24) and `/api/v1/lender-plans`: everyone in the organisation reads, only admins change. Every plan belongs to a lender record; one open plan per lender and kind, finished ones stay as history. Plans saved in a browser move over when an admin opens Lenders there, at the address they used before; what the server has wins, unmatched names are listed and not created, and the old copy is kept under a backup key. Backend tests run on an empty `finotero_test` database through `DB_URL`.
 8. **Done (28 Dec 2026, browser check passed).** `company_stars` (V25) and `/api/v1/company-stars`: each person has their own stars and order. Any number; a new star goes to the end. A star on a customer you can no longer see is hidden but kept. Overview shows starred cards first, always, and never as quiet; order is set there by dragging or with the up/down buttons, and dropping beside an unstarred card stars both, as in the design. Customers shows starred ones on top but has no dragging (the design has it), because the list has one row per deal. The star is beside the name on the customer page.
 9. **Done (28 Dec 2026, no browser check).** `company_notes` (V26) and `/api/v1/companies/{id}/notes`: shared by everyone who can see the customer, including every agent when a deal is unassigned. Adding and pinning follow the customer edit rule; only the author (while they can edit) or an admin deletes, which is stricter than the design. No editing, as in the design. A third pin replaces the one pinned longest ago. Deleted notes are kept but hidden. Remarks are per deal here, so the panel shows them read-only, labelled by deal.
-10. Former names and prospects.
+10. **Done (28 Dec 2026, no browser check).** `companies.former_names` and `company_prospects` (V27), `PUT /api/v1/companies/{id}/former-names` and `/api/v1/companies/{id}/prospects`. Customers can be renamed in Details; the old name is kept unless only case or spacing changed, and renaming back drops it. Customer list search, the command palette, the duplicate check and the sheet import also match former names; a current name wins, and the import asks when two customers share a former name. The possible lenders list is under the Lenders tab, with the same access as notes. Starting a lender file opens the log-file window, and the name leaves the list once that file is saved. Files start at Meeting, as we have no "Yet to send". Left out: the name check on Drive files and emails (needs those connected), and the design's hardcoded renames.
 11. Facilities and the Debt schedule tab.
 12. Yearly financials, typed in; Financials tab; then Charts.
 13. Business type, ratios, "What a lender will look at" (port the pure logic in `23`, with tests).

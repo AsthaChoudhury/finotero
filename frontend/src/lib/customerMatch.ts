@@ -8,7 +8,7 @@ const mobile = (p: string | null | undefined) => String(p ?? '').replace(/\D/g, 
 
 export interface Duplicate {
   company: ApiCompany;
-  by: 'name' | 'phone';
+  by: 'name' | 'former' | 'phone';
   holder: 'you' | 'unclaimed' | 'other' | 'none';
   holderName?: string;
 }
@@ -20,8 +20,9 @@ export function findDuplicate(
   const nm = normName(input.name), ph = mobile(input.phone);
   if (nm.length < 3 && ph.length < 10) return null;
   const byName = nm.length >= 3 ? p.companies.find((c) => normName(c.name) === nm) : undefined;
-  const byPhone = !byName && ph.length === 10 ? p.companies.find((c) => mobile(c.contactPhone) === ph) : undefined;
-  const company = byName ?? byPhone;
+  const byFormer = !byName && nm.length >= 3 ? p.companies.find((c) => c.formerNames.some((n) => normName(n) === nm)) : undefined;
+  const byPhone = !byName && !byFormer && ph.length === 10 ? p.companies.find((c) => mobile(c.contactPhone) === ph) : undefined;
+  const company = byName ?? byFormer ?? byPhone;
   if (!company) return null;
   const deals = p.deals.filter((d) => d.companyId === company.id);
   const mine = deals.some((d) => d.assignedToId && d.assignedToId === p.meId);
@@ -31,13 +32,13 @@ export function findDuplicate(
       : deals.length ? 'unclaimed'
         : p.isAdmin ? 'none' : 'other';
   return {
-    company, by: byName ? 'name' : 'phone', holder,
+    company, by: byName ? 'name' : byFormer ? 'former' : 'phone', holder,
     holderName: holder === 'other' && other ? p.users?.find((u) => u.id === other.assignedToId)?.name : undefined,
   };
 }
 
 export const duplicateText = (d: Duplicate) => {
-  const same = d.by === 'phone' ? ' (same phone number)' : '';
+  const same = d.by === 'phone' ? ' (same phone number)' : d.by === 'former' ? ` (formerly ${d.company.formerNames.join(', ')})` : '';
   switch (d.holder) {
     case 'you': return `Already in your book${same}.`;
     case 'unclaimed': return `Already on record${same} and unclaimed — open it to claim.`;

@@ -214,6 +214,7 @@ export const Customers: FC = () => {
       rows = rows.filter(
         (row) =>
           row.companyName.toLowerCase().includes(q) ||
+          !!companyById.get(row.deal.companyId)?.formerNames.some((n) => n.toLowerCase().includes(q)) ||
           (row.deal.referrer ?? '').toLowerCase().includes(q) ||
           row.applications.some((a) => {
             const lenderMatch = (a.lenderName || 'Unassigned').toLowerCase().includes(q);
@@ -248,7 +249,7 @@ export const Customers: FC = () => {
     if (max != null) rows = rows.filter((row) => row.deal.amountRequested != null && row.deal.amountRequested <= max);
 
     return starredFirst(rows, stars, (row) => row.deal.companyId);
-  }, [allRows, scope, search, filters, productById, stars]);
+  }, [allRows, companyById, scope, search, filters, productById, stars]);
 
   const totalFiles = scoped.reduce((sum, r) => sum + r.applications.length, 0);
   const poolCount = useMemo(() => deals.filter((d) => !d.assignedToId).length, [deals]);

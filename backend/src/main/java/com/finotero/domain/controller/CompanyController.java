@@ -3,6 +3,7 @@ package com.finotero.domain.controller;
 import com.finotero.domain.dto.ApiResponse;
 import com.finotero.domain.dto.company.CompanyRequest;
 import com.finotero.domain.dto.company.CompanyResponse;
+import com.finotero.domain.dto.company.FormerNamesRequest;
 import com.finotero.domain.enums.UserRole;
 import com.finotero.domain.security.UserPrincipal;
 import com.finotero.domain.service.CompanyService;
@@ -61,6 +62,16 @@ public class CompanyController {
         CompanyResponse company = companyService.updateCompany(id, request, currentUser.getOrganizationId(),
                 currentUser.getId(), currentUser.getRole() == UserRole.ADMIN);
         return ResponseEntity.ok(ApiResponse.success(company, "Company updated successfully"));
+    }
+
+    @PutMapping("/{id}/former-names")
+    public ResponseEntity<ApiResponse<CompanyResponse>> setFormerNames(
+            @PathVariable UUID id,
+            @Valid @RequestBody FormerNamesRequest request,
+            @AuthenticationPrincipal UserPrincipal currentUser) {
+        CompanyResponse company = companyService.setFormerNames(id, request.names(),
+                currentUser.getOrganizationId(), currentUser.getId(), currentUser.getRole() == UserRole.ADMIN);
+        return ResponseEntity.ok(ApiResponse.success(company, "Former names updated"));
     }
 
     @DeleteMapping("/{id}")

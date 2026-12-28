@@ -1,3 +1,4 @@
+import type { ProspectKind } from './companyNames';
 import { useQuery } from '@tanstack/react-query';
 import { api, unwrap, type ApiEnvelope } from './api';
 import type { EntityType } from '../types/company';
@@ -27,6 +28,7 @@ export const queryKeys = {
   lenderPlans: ['lender-plans'] as const,
   companyStars: ['company-stars'] as const,
   companyNotes: (companyId: string) => ['company-notes', companyId] as const,
+  companyProspects: (companyId: string) => ['company-prospects', companyId] as const,
   settings: ['settings'] as const,
   creditAnalyses: ['credit-analyses'] as const,
   communications: (companyId: string) => ['communications', companyId] as const,
@@ -34,6 +36,8 @@ export const queryKeys = {
 
 export interface ApiCompany {
   id: string; organizationId: string; name: string; entityType: EntityType;
+  /** Oldest first. */
+  formerNames: string[];
   contactEmail: string | null; contactPhone: string | null;
   createdAt: string; updatedAt: string;
 }
@@ -121,6 +125,9 @@ export interface ApiCompanyNote {
   /** Only the author, while they can edit the customer, or an admin. */
   canDelete: boolean;
 }
+
+/** Someone who might lend to, invest in or buy from a customer, not approached yet. */
+export interface ApiCompanyProspect { id: string; name: string; kind: ProspectKind | null; note: string | null }
 
 export interface ApiLenderPlan {
   id: string; lenderId: string; lenderName: string;
@@ -312,6 +319,11 @@ export const useLenderPlans = () => useQuery({ queryKey: queryKeys.lenderPlans, 
 export const useCompanyNotes = (companyId: string) => useQuery({
   queryKey: queryKeys.companyNotes(companyId),
   queryFn: async () => unwrap((await api.get<ApiEnvelope<ApiCompanyNote[]>>(`/api/v1/companies/${companyId}/notes`)).data),
+  enabled: !!companyId,
+});
+export const useCompanyProspects = (companyId: string) => useQuery({
+  queryKey: queryKeys.companyProspects(companyId),
+  queryFn: async () => unwrap((await api.get<ApiEnvelope<ApiCompanyProspect[]>>(`/api/v1/companies/${companyId}/prospects`)).data),
   enabled: !!companyId,
 });
 export const useCompanyStars = () => useQuery({ queryKey: queryKeys.companyStars, queryFn: fetchCompanyStars });

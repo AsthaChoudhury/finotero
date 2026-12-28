@@ -7,8 +7,6 @@ import com.finotero.domain.entity.User;
 import com.finotero.domain.exception.BadRequestException;
 import com.finotero.domain.exception.ResourceNotFoundException;
 import com.finotero.domain.repository.CompanyNoteRepository;
-import com.finotero.domain.repository.CompanyRepository;
-import com.finotero.domain.repository.DealRepository;
 import com.finotero.domain.repository.UserRepository;
 import com.finotero.domain.service.CompanyNoteService;
 import org.springframework.security.access.AccessDeniedException;
@@ -26,22 +24,20 @@ public class CompanyNoteServiceImpl implements CompanyNoteService {
     private static final int MAX_PINNED = 2;
 
     private final CompanyNoteRepository noteRepository;
-    private final CompanyRepository companyRepository;
-    private final DealRepository dealRepository;
+    private final CompanyAccess access;
     private final UserRepository userRepository;
 
-    public CompanyNoteServiceImpl(CompanyNoteRepository noteRepository, CompanyRepository companyRepository,
-            DealRepository dealRepository, UserRepository userRepository) {
+    public CompanyNoteServiceImpl(CompanyNoteRepository noteRepository, CompanyAccess access,
+            UserRepository userRepository) {
         this.noteRepository = noteRepository;
-        this.companyRepository = companyRepository;
-        this.dealRepository = dealRepository;
+        this.access = access;
         this.userRepository = userRepository;
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<CompanyNoteResponse> getNotes(UUID companyId, UUID orgId, UUID userId, boolean isAdmin) {
-        requireVisible(companyId, orgId, userId, isAdmin);
+        access.requireVisible(companyId, orgId, userId, isAdmin);
         return list(companyId, orgId, userId, isAdmin);
     }
 
@@ -91,14 +87,8 @@ public class CompanyNoteServiceImpl implements CompanyNoteService {
         return list(companyId, orgId, userId, isAdmin);
     }
 
-    /** Checks access, then makes changes to one customer's notes take turns, so the pin limit holds. */
     private void startChange(UUID companyId, UUID orgId, UUID userId, boolean isAdmin) {
-        requireVisible(companyId, orgId, userId, isAdmin);
-        if (!canEdit(companyId, orgId, userId, isAdmin)) {
-            throw new AccessDeniedException("You can only change notes on customers you have a deal with");
-        }
-        companyRepository.lockActive(companyId, orgId)
-                .orElseThrow(() -> new ResourceNotFoundException("Company", "id", companyId));
+        access.startChange(companyId, orgId, userId, isAdmin, "notes");
     }
 
     /** Pins the note, unpinning whichever was pinned longest ago if there are already two. */
@@ -118,22 +108,8 @@ public class CompanyNoteServiceImpl implements CompanyNoteService {
                 .orElseThrow(() -> new ResourceNotFoundException("Note", "id", noteId));
     }
 
-    private void requireVisible(UUID companyId, UUID orgId, UUID userId, boolean isAdmin) {
-        boolean visible = isAdmin
-                ? !companyRepository.filterActive(List.of(companyId), orgId).isEmpty()
-                : companyRepository.isVisibleToAgent(companyId, orgId, userId);
-        if (!visible) {
-            throw new ResourceNotFoundException("Company", "id", companyId);
-        }
-    }
-
-    /** The same rule as editing the customer. */
-    private boolean canEdit(UUID companyId, UUID orgId, UUID userId, boolean isAdmin) {
-        return isAdmin || dealRepository.existsAssignedForCompany(companyId, orgId, userId);
-    }
-
     private List<CompanyNoteResponse> list(UUID companyId, UUID orgId, UUID userId, boolean isAdmin) {
-        boolean canEdit = canEdit(companyId, orgId, userId, isAdmin);
+        boolean canEdit = access.canEdit(companyId, orgId, userId, isAdmin);
         return noteRepository.findActive(companyId, orgId).stream()
                 .map(n -> new CompanyNoteResponse(n.getId(), n.getBody(), n.getPinnedAt() != null,
                         n.getCreatedBy().getName(), n.getCreatedAt(),

@@ -7,6 +7,8 @@ import { AssignSelect } from './AssignSelect';
 interface Props {
   name: string;
   entityLabel: string;
+  /** "formerly …", or empty. */
+  former: string;
   line: DealLineItem[];
   /** The customer's only deal, for an admin. With several deals each card has its own assignee. */
   assignDeal: ApiDeal | null;
@@ -21,7 +23,7 @@ interface Props {
 }
 
 /** Top of the customer page: identity and numbers, one toolbar, one meta line. */
-export const CustomerHeader: FC<Props> = ({ name, entityLabel, line, assignDeal, users, star, pins, onOpenNotes, children }) => {
+export const CustomerHeader: FC<Props> = ({ name, entityLabel, former, line, assignDeal, users, star, pins, onOpenNotes, children }) => {
   const assignedBy = users?.find((u) => u.id === assignDeal?.assignedById)?.name;
   return (
     <div className="recHead">
@@ -30,6 +32,7 @@ export const CustomerHeader: FC<Props> = ({ name, entityLabel, line, assignDeal,
           <span className="recName">{star}<b>{name}</b></span>
           <span className="recTag">{entityLabel}</span>
         </div>
+        {former && <div className="recFormer">{former}</div>}
         {pins.length > 0 && (
           <div className="recPins">
             {pins.map((p) => (

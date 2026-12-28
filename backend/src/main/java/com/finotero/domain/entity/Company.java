@@ -3,6 +3,7 @@ package com.finotero.domain.entity;
 import com.finotero.domain.enums.EntityType;
 import jakarta.persistence.*;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 
 import org.hibernate.annotations.JdbcType;
@@ -33,6 +34,10 @@ public class Company {
 
     @Column(name = "contact_email")
     private String contactEmail;
+
+    /** Oldest first. */
+    @Column(name = "former_names", nullable = false, columnDefinition = "text[]")
+    private List<String> formerNames = List.of();
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt = OffsetDateTime.now();
@@ -102,6 +107,14 @@ public class Company {
 
     public void setContactEmail(String contactEmail) {
         this.contactEmail = contactEmail;
+    }
+
+    public List<String> getFormerNames() {
+        return formerNames;
+    }
+
+    public void setFormerNames(List<String> formerNames) {
+        this.formerNames = formerNames;
     }
 
     public OffsetDateTime getCreatedAt() {

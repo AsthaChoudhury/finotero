@@ -51,9 +51,12 @@ public final class RowResolver {
             return new Result(null, null, null, null, null, null, issues, ImportRowStatus.ERROR);
         }
 
-        Company matchedCompany = ctx.companies().stream()
-                .filter(c -> c.getName().equalsIgnoreCase(row.companyNameRaw.trim()))
-                .findFirst().orElse(null);
+        List<Company> companyMatches = matchCompanies(row.companyNameRaw, ctx.companies());
+        Company matchedCompany = companyMatches.size() == 1 ? companyMatches.get(0) : null;
+        if (companyMatches.size() > 1) {
+            issues.add(new ImportIssue("AMBIGUOUS_COMPANY", "'" + row.companyNameRaw.trim() + "' is a former name of "
+                    + companyMatches.size() + " customers — pick one, or it will be added as a new customer"));
+        }
 
         String dealGroupKey = normalize(row.companyNameRaw) + "|"
                 + (row.amountRequested == null ? "" : row.amountRequested.stripTrailingZeros().toPlainString())
@@ -103,6 +106,22 @@ public final class RowResolver {
         ImportRowStatus rowStatus = issues.isEmpty() ? ImportRowStatus.READY : ImportRowStatus.NEEDS_REVIEW;
         return new Result(matchedCompany, dealGroupKey, matchedLender, matchedProduct, mappedStatus,
                 matchedAssignedUser, issues, rowStatus);
+    }
+
+    /**
+     * The customer with this name, or else every customer that used to have it. More than one result means
+     * a person has to choose.
+     */
+    public static List<Company> matchCompanies(String raw, Collection<Company> companies) {
+        String key = normalize(raw);
+        for (Company c : companies) {
+            if (normalize(c.getName()).equals(key)) {
+                return List.of(c);
+            }
+        }
+        return companies.stream()
+                .filter(c -> c.getFormerNames().stream().anyMatch(n -> normalize(n).equals(key)))
+                .toList();
     }
 
     private static Lender resolveLender(String raw, Context ctx, List<ImportIssue> issues) {
