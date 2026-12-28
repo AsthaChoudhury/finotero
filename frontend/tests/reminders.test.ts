@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildReminders } from '../src/lib/reminders';
+import { buildReminders, dueNowCount, type ReminderRow } from '../src/lib/reminders';
 
 type Input = Parameters<typeof buildReminders>[0];
 const NOW = new Date(2026, 11, 27, 12);
@@ -49,4 +49,9 @@ describe('status update reminders', () => {
   it('are due today when no update was ever sent', () => {
     expect(statusOf([deal({ lastStatusAt: null })], [file()])[0]).toMatchObject({ due: '2026-12-27', late: 0 });
   });
+});
+
+it('counts reminders due today or overdue, not later or undated ones', () => {
+  const rows = [-3, 0, 1, null].map((late) => ({ late }) as ReminderRow);
+  expect(dueNowCount(rows)).toBe(2);
 });

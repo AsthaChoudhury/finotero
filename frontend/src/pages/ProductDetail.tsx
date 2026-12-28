@@ -130,7 +130,8 @@ export const ProductDetail: FC = () => {
                 {topLenders.length ? topLenders.map((l) => (
                   <ListItem
                     key={l.k}
-                    title={l.k}
+                    title={l.k === '—' ? l.k : <button type="button" className="heroLink">{l.k}</button>}
+                    onClick={l.k === '—' ? undefined : () => navigate(`/lenders/${encodeURIComponent(l.k)}`)}
                     sub={`${l.n} files · ${l.won} won · ${l.lost} lost`}
                     trailing={<span className="mono" style={{ color: l.disb ? 'var(--gold)' : 'var(--dim)' }}>{fmtA(l.disb)}</span>}
                   />

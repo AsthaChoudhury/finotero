@@ -7,9 +7,9 @@ import { CommonActions } from '../components/shared/CommonActions';
 import { CustomerComposer } from '../components/shared/Composers';
 import { showToast } from '../components/shared/Toast';
 import { api, errorMessage, unwrap, type ApiEnvelope } from '../lib/api';
-import { toMeeting } from '../lib/book';
 import { openMeeting } from '../lib/meetingBus';
-import { addDays, buildReminders, type ReminderRow } from '../lib/reminders';
+import { addDays, type ReminderRow } from '../lib/reminders';
+import { useReminders } from '../lib/useReminders';
 import {
   fetchApplication,
   queryKeys,
@@ -137,33 +137,7 @@ export const Reminders: FC = () => {
     },
   });
 
-  const all = useMemo<ReminderRow[]>(() => {
-    const [companies, deals, applications, lenders, meetings, checklist, companyDocs] = [
-      companiesQ.data,
-      dealsQ.data,
-      appsQ.data,
-      lendersQ.data,
-      meetingsQ.data,
-      checklistQ.data,
-      docsQ.data,
-    ];
-    if (!companies || !deals || !applications || !lenders || !meetings || !checklist || !companyDocs) return [];
-    const built = buildReminders({
-      companies,
-      deals,
-      applications,
-      lenders,
-      meetings: meetings.map(toMeeting),
-      checklist,
-      companyDocs,
-    });
-    const seenIds = new Set<string>();
-    return built.filter((r) => {
-      if (seenIds.has(r.id)) return false;
-      seenIds.add(r.id);
-      return true;
-    });
-  }, [companiesQ.data, dealsQ.data, appsQ.data, lendersQ.data, meetingsQ.data, checklistQ.data, docsQ.data]);
+  const all = useReminders();
 
   const [winPicked, setWin] = useState<string | null>(null);
   const win = winPicked ?? settingsQ.data?.remDefaultWin ?? 'now';

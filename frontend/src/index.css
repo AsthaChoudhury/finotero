@@ -1521,10 +1521,6 @@ tr:hover .rowOpen {
   cursor: grabbing;
 }
 
-.deal.hi {
-  border-left: 3px solid var(--gold);
-}
-
 .docRow {
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -6728,15 +6724,6 @@ html[data-theme="ink-dark"] #dg_disbursement .dgName {
 
 .deal:hover:before {
   opacity: .9;
-}
-
-.deal.hi {
-  border-left: 1px solid var(--line);
-  box-shadow: inset 3px 0 0 var(--gold-solid), var(--shadow-xs);
-}
-
-.deal.hi:hover {
-  box-shadow: inset 3px 0 0 var(--gold-solid), var(--shadow-md);
 }
 
 .dBoard .deal.dU {

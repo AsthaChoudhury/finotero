@@ -22,6 +22,9 @@ export const addDays = (iso: string, n: number) => {
 
 export type ReminderRow = Reminder & { dealId?: string; meetId?: string };
 
+/** How many are due today or overdue. */
+export const dueNowCount = (rows: ReminderRow[]): number => rows.filter((r) => r.late !== null && r.late <= 0).length;
+
 export const buildReminders = (input: {
   companies: ApiCompany[]; deals: ApiDeal[]; applications: ApiApplication[]; lenders: ApiLender[];
   meetings: Meeting[]; checklist: ApiChecklistItem[]; companyDocs: ApiCompanyDocument[];

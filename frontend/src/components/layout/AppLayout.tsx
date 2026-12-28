@@ -7,6 +7,8 @@ import { setAssistantOpener } from '../../lib/assistantBus';
 import { exportBookCsv } from '../../lib/exportCsv';
 import { meetingAtIso, useBook } from '../../lib/book';
 import { useCreateMeeting, useDeleteMeeting } from '../../lib/mutations';
+import { dueNowCount } from '../../lib/reminders';
+import { useReminders } from '../../lib/useReminders';
 import { useAuth } from '../../context/AuthContext';
 import { CommandPalette } from '../shared/CommandPalette';
 import { MeetingModal } from '../shared/MeetingModal';
@@ -22,6 +24,7 @@ export const AppLayout: FC = () => {
   const [cmdOpen, setCmdOpen] = useState(false);
   const [assistOpen, setAssistOpen] = useState(false);
   const book = useBook();
+  const dueCount = dueNowCount(useReminders());
   const createMeeting = useCreateMeeting();
   const deleteMeeting = useDeleteMeeting();
 
@@ -164,7 +167,7 @@ export const AppLayout: FC = () => {
 
   return (
     <div className="shell">
-      <Sidebar isAdmin={currentUser?.role === 'ADMIN'} userName={currentUser?.fullName} onExport={handleExport} onLogout={logout}
+      <Sidebar isAdmin={currentUser?.role === 'ADMIN'} userName={currentUser?.fullName} dueCount={dueCount} onExport={handleExport} onLogout={logout}
         collapsed={railMini} onToggle={toggleRail}
       />
       <main className="main">

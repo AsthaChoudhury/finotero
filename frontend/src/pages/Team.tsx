@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type FC } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { fmtA, isSettled } from '../types/pipeline';
-import { IconPlus } from '../components/icons/icon';
+import { IconPlus, IconRefresh } from '../components/icons/icon';
 import { CommonActions } from '../components/shared/CommonActions';
 import { useAuth } from '../context/AuthContext';
 import { errorMessage } from '../lib/api';
 import { useApplications, useDeals, useProducts, useUsers, type ApiApplication } from '../lib/queries';
 import { useCreateUser, useResetUserPassword, useUpdateDeal, useUpdateUser } from '../lib/mutations';
+import { keepOrder } from '../lib/stickyOrder';
 import { showToast } from '../components/shared/Toast';
 
 interface AgentStats { custN: number; liveN: number; pipeVal: number; overdue: number; disb: number }
@@ -28,6 +29,8 @@ export const Team: FC = () => {
   const [teamQ, setTeamQ] = useState('');
   const [params] = useSearchParams();
   const [teamFilt, setTeamFilt] = useState(params.get('agent') || 'all');
+  const [pinned, setPinned] = useState<string[] | null>(null);
+  const pickFilt = (f: string) => { setTeamFilt(f); setPinned(null); };
   const bookRef = useRef<HTMLDivElement>(null);
   const scrolled = useRef(false);
   useEffect(() => {
@@ -46,6 +49,7 @@ export const Team: FC = () => {
   const [resetPin, setResetPin] = useState('');
 
   const bulkAssign = async () => {
+    pinRows();
     const picked = (dealsQ.data ?? []).filter((d) => sel.has(d.id) && (d.assignedToId || '') !== bulkTo);
     const results = await Promise.allSettled(picked.map((deal) => updateDeal.mutateAsync({ deal, changes: { assignedToId: bulkTo || null } })));
     const ok = results.filter((r) => r.status === 'fulfilled').length;
@@ -95,11 +99,11 @@ export const Team: FC = () => {
     return { custN: new Set(myDeals.map((d) => d.companyId)).size, liveN: live.length, pipeVal, overdue, disb };
   };
 
-  const dealRows = useMemo(() => {
+  const { dealRows, outOfOrder } = useMemo(() => {
     const tq = teamQ.trim().toLowerCase();
     const agentName = (id: string | null) => users.find((u) => u.id === id)?.name ?? '';
-    return deals
-      .map((d) => ({ d, live: apps.filter((a) => a.dealId === d.id && !isSettled(a.status)) }))
+    const all = deals.map((d) => ({ d, live: apps.filter((a) => a.dealId === d.id && !isSettled(a.status)) }));
+    const matching = all
       .filter(({ d, live }) => {
         if (teamFilt === 'unassigned' && d.assignedToId) return false;
         if (teamFilt === 'active' && !live.length) return false;
@@ -107,8 +111,19 @@ export const Team: FC = () => {
         if (tq && !`${d.companyName} ${d.referrer || ''} ${productName(d.productId)}`.toLowerCase().includes(tq)) return false;
         return true;
       })
-      .sort((a, b) => (agentName(a.d.assignedToId) || '￿').localeCompare(agentName(b.d.assignedToId) || '￿') || a.d.companyName.localeCompare(b.d.companyName));
-  }, [deals, apps, users, teamQ, teamFilt]); // eslint-disable-line react-hooks/exhaustive-deps
+      .sort((a, b) => (agentName(a.d.assignedToId) || '￿').localeCompare(agentName(b.d.assignedToId) || '￿') || a.d.companyName.localeCompare(b.d.companyName))
+      .map(({ d }) => d.id);
+    const byId = new Map(all.map((r) => [r.d.id, r]));
+    const matches = new Set(matching);
+    const rows = keepOrder(pinned, matching).flatMap((id) => {
+      const r = byId.get(id);
+      return r ? [{ ...r, moved: !matches.has(id) }] : [];
+    });
+    return { dealRows: rows, outOfOrder: rows.some((r, i) => r.d.id !== matching[i]) };
+  }, [deals, apps, users, teamQ, teamFilt, pinned]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Assigning keeps every row where it is until the filter or search changes, or Re-sort is pressed.
+  const pinRows = () => setPinned(dealRows.map(({ d }) => d.id));
 
   const lendCell = (live: ApiApplication[]) => {
     const ns = live.map((a) => a.lenderName || 'Unassigned');
@@ -156,7 +171,7 @@ export const Team: FC = () => {
             {agentUsers.map((u) => {
               const s = statsFor(u.id);
               return (
-                <div key={u.id} className="panel teamCard" style={{ cursor: 'pointer' }} title="Show this agent's deals" onClick={() => setTeamFilt(u.id)}>
+                <div key={u.id} className="panel teamCard" style={{ cursor: 'pointer' }} title="Show this agent's deals" onClick={() => pickFilt(u.id)}>
                   <div className="teamCardHead">
                     <span className="teamCardName" title={u.name}>{u.name}</span>
                     <span style={{ fontSize: 11, color: 'var(--acc)', flex: 'none' }}>View book ›</span>
@@ -198,7 +213,7 @@ export const Team: FC = () => {
                   return (
                   <tr key={u.id} style={{ borderTop: '1px solid var(--line)', opacity: u.isActive === false ? 0.55 : undefined }}>
                     <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}>
-                      {u.role === 'AGENT' ? <button className="lnk" style={{ fontWeight: 600 }} onClick={() => setTeamFilt(u.id)}>{u.name}</button> : <span style={{ fontWeight: 600 }}>{u.name}</span>}
+                      {u.role === 'AGENT' ? <button className="lnk" style={{ fontWeight: 600 }} onClick={() => pickFilt(u.id)}>{u.name}</button> : <span style={{ fontWeight: 600 }}>{u.name}</span>}
                       {isMe && <span style={{ fontSize: 11, color: 'var(--dim)' }}> (you)</span>}
                       {u.isActive === false && <span style={{ fontSize: 11, color: 'var(--dim)' }}> · deactivated</span>}
                     </td>
@@ -237,7 +252,7 @@ export const Team: FC = () => {
                     </td>
                     <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}>
                       {u.role === 'AGENT' && (
-                        <button className="btn" style={{ fontSize: 11 }} onClick={() => setTeamFilt(u.id)}>View book</button>
+                        <button className="btn" style={{ fontSize: 11 }} onClick={() => pickFilt(u.id)}>View book</button>
                       )}{' '}
                       {!isMe && (u.isActive === false
                         ? <button className="btn gh" style={{ fontSize: 11 }} onClick={() => updateUser.mutate({ user: u, changes: { isActive: true } })}>Reactivate</button>
@@ -274,12 +289,15 @@ export const Team: FC = () => {
               One owner per deal. Whoever holds it has every right on that requirement — lender files, documents, forwarding, drafts and escalation.
             </div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10, flexWrap: 'wrap' }}>
-              <input placeholder="Find a customer" style={{ fontSize: 12, padding: '4px 8px', minWidth: 170 }} value={teamQ} onChange={(e) => setTeamQ(e.target.value)} />
+              <input placeholder="Find a customer" style={{ fontSize: 12, padding: '4px 8px', minWidth: 170 }} value={teamQ} onChange={(e) => { setTeamQ(e.target.value); setPinned(null); }} />
               {([['all', `All (${deals.length})`], ['unassigned', `Unassigned (${unassignedC})`], ['active', 'With live files'],
               ...agentUsers.map((u) => [u.id, u.name] as [string, string])] as [string, string][]).map(([k, l]) => (
-                <button key={k} className={`btn${teamFilt === k ? ' pri' : ' gh'}`} style={{ fontSize: 11 }} onClick={() => setTeamFilt(k)}>{l}</button>
+                <button key={k} className={`btn${teamFilt === k ? ' pri' : ' gh'}`} style={{ fontSize: 11 }} onClick={() => pickFilt(k)}>{l}</button>
               ))}
               <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--dim)' }}>{dealRows.length} shown</span>
+              {outOfOrder && (
+                <button className="btn gh" style={{ fontSize: 11, color: 'var(--gold)' }} onClick={() => setPinned(null)}><IconRefresh />Re-sort</button>
+              )}
             </div>
             {sel.size > 0 && (
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10, padding: '7px 10px', background: 'var(--raise)', borderRadius: 8, flexWrap: 'wrap' }}>
@@ -311,7 +329,7 @@ export const Team: FC = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {dealRows.map(({ d, live }) => (
+                    {dealRows.map(({ d, live, moved }) => (
                       <tr key={d.id} style={{ borderTop: '1px solid var(--line)' }}>
                         <td style={{ padding: '8px 4px 8px 10px' }}>
                           <input
@@ -319,11 +337,11 @@ export const Team: FC = () => {
                             onChange={(e) => setSel((prev) => { const next = new Set(prev); if (e.target.checked) next.add(d.id); else next.delete(d.id); return next; })}
                           />
                         </td>
-                        <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}><button className="lnk" onClick={() => navigate(`/customers/${d.companyId}`)}>{d.companyName}</button></td>
+                        <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}><button className="lnk" onClick={() => navigate(`/customers/${d.companyId}`)}>{d.companyName}</button>{moved && <span className="staleTag" title="No longer matches this filter — it stays here until you re-sort" style={{ marginLeft: 6 }}>changed</span>}</td>
                         <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}>
                           <select
                             style={{ fontSize: 12, padding: '3px 6px' }} value={d.assignedToId || ''}
-                            onChange={(e) => updateDeal.mutate({ deal: d, changes: { assignedToId: e.target.value || null } })}
+                            onChange={(e) => { pinRows(); updateDeal.mutate({ deal: d, changes: { assignedToId: e.target.value || null } }); }}
                           >
                             <option value="">Unassigned</option>
                             {agentUsers.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
