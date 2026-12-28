@@ -40,4 +40,9 @@ public interface CompanyRepository extends JpaRepository<Company, UUID> {
             + AGENT_CAN_SEE)
     List<UUID> filterVisibleToAgent(@Param("ids") Collection<UUID> ids, @Param("orgId") UUID orgId,
             @Param("userId") UUID userId);
+
+    /** Holds the customer's row until the transaction ends. */
+    @Query(value = "SELECT id FROM companies WHERE id = :id AND organization_id = :orgId AND deleted_at IS NULL "
+            + "FOR UPDATE", nativeQuery = true)
+    Optional<UUID> lockActive(@Param("id") UUID id, @Param("orgId") UUID orgId);
 }

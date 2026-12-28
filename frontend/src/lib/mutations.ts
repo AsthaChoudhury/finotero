@@ -3,7 +3,7 @@ import { api, unwrap, errorMessage, type ApiEnvelope } from './api';
 import { localIsoDate } from './date';
 import {
   fetchDisbursements, fetchSettings, queryKeys, type ApiApplication, type ApiCompany, type ApiCompanyDocument, type ApiDeal, type ApiLead,
-  type ApiLender, type ApiLenderDocument, type ApiUser, type ApiDisbursement, type ApiMeeting, type ApiLenderPlan,
+  type ApiLender, type ApiLenderDocument, type ApiUser, type ApiDisbursement, type ApiMeeting, type ApiLenderPlan, type ApiCompanyNote,
   type ApiSettings, type ApiCreditAnalysis, type ApiProduct, type ApiChecklistItem,
 } from './queries';
 import { showToast } from '../components/shared/Toast';
@@ -588,6 +588,34 @@ export const useSaveStarOrder = () => useStarMutation(
   (companyIds: string[]) => api.put('/api/v1/company-stars/order', { companyIds }),
   (_stars, companyIds) => companyIds,
   'Could not save the order',
+);
+
+/** Note changes to one customer run one at a time. Each returns the whole list, which replaces the cached one. */
+function useNoteMutation<V>(companyId: string, send: (url: string, v: V) => Promise<{ data: ApiEnvelope<ApiCompanyNote[]> }>, failed: string) {
+  const qc = useQueryClient();
+  const key = queryKeys.companyNotes(companyId);
+  return useMutation({
+    scope: { id: `company-notes-${companyId}` },
+    mutationFn: async (v: V) => unwrap((await send(`/api/v1/companies/${companyId}/notes`, v)).data),
+    onSuccess: async (notes) => {
+      await qc.cancelQueries({ queryKey: key });
+      qc.setQueryData(key, notes);
+    },
+    onError: (err) => { onFail(failed)(err); qc.invalidateQueries({ queryKey: key }); },
+  });
+}
+
+export const useAddCompanyNote = (companyId: string) => useNoteMutation(
+  companyId, (url, note: { text: string; pinned: boolean }) => api.post(url, note), 'Could not add the note',
+);
+
+export const usePinCompanyNote = (companyId: string) => useNoteMutation(
+  companyId, (url, { id, on }: { id: string; on: boolean }) => (on ? api.put(`${url}/${id}/pin`) : api.delete(`${url}/${id}/pin`)),
+  'Could not change the pin',
+);
+
+export const useDeleteCompanyNote = (companyId: string) => useNoteMutation(
+  companyId, (url, id: string) => api.delete(`${url}/${id}`), 'Could not delete the note',
 );
 
 export const useUpdateSettings = () => {

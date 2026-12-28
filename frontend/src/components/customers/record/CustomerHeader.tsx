@@ -13,12 +13,15 @@ interface Props {
   users: ApiUser[] | undefined;
   /** The star button, shown beside the name. */
   star: ReactNode;
+  /** Pinned notes, shown under the name. Clicking one opens the notes. */
+  pins: { id: string; text: string }[];
+  onOpenNotes: () => void;
   /** The toolbar. */
   children: ReactNode;
 }
 
 /** Top of the customer page: identity and numbers, one toolbar, one meta line. */
-export const CustomerHeader: FC<Props> = ({ name, entityLabel, line, assignDeal, users, star, children }) => {
+export const CustomerHeader: FC<Props> = ({ name, entityLabel, line, assignDeal, users, star, pins, onOpenNotes, children }) => {
   const assignedBy = users?.find((u) => u.id === assignDeal?.assignedById)?.name;
   return (
     <div className="recHead">
@@ -27,6 +30,13 @@ export const CustomerHeader: FC<Props> = ({ name, entityLabel, line, assignDeal,
           <span className="recName">{star}<b>{name}</b></span>
           <span className="recTag">{entityLabel}</span>
         </div>
+        {pins.length > 0 && (
+          <div className="recPins">
+            {pins.map((p) => (
+              <button key={p.id} type="button" title="Open notes" onClick={onOpenNotes}><span aria-hidden="true">📌 </span>{p.text}</button>
+            ))}
+          </div>
+        )}
         <div className="recDeal">
           <span className="lbl">The deal</span>
           {line.map((i) => <span key={i.key} style={i.color ? { color: i.color } : undefined}>{i.text}</span>)}

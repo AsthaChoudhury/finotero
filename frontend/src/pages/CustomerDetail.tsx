@@ -15,12 +15,13 @@ import { CustomerComposer } from '../components/shared/Composers';
 import { useAuth } from '../context/AuthContext';
 import { errorMessage } from '../lib/api';
 import {
-disbursedByApp,disbursedOf,useApplications,useCommunications,useSettings,useChecklistItems,useCompany,useCompanyDocuments,useDeals,useDisbursements,useLenders,useProducts,useUsers,type ApiDeal,docProgress
+disbursedByApp,disbursedOf,useApplications,useCommunications,useSettings,useChecklistItems,useCompany,useCompanyDocuments,useCompanyNotes,useDeals,useDisbursements,useLenders,useProducts,useUsers,type ApiDeal,docProgress
 } from '../lib/queries';
 import { useDeleteCompany,useSetCompanyDocumentStatus,useUpdateCompany,strOrNull } from '../lib/mutations';
 import { recordTab,type RecordTab } from '../lib/recordTabs';
 import { fmtA,isParked } from '../types/pipeline';
 import { dealLine } from '../lib/customerHeader';
+import { dealRemarks,headerPins } from '../lib/notes';
 import { StarButton } from '../components/customers/StarButton';
 import { CustomerHeader } from '../components/customers/record/CustomerHeader';
 import { CustomerToolbar } from '../components/customers/record/CustomerToolbar';
@@ -29,6 +30,7 @@ import { DealPanel } from '../components/customers/record/DealPanel';
 import { HistoryPanel } from '../components/customers/record/HistoryPanel';
 import { LendersGlance } from '../components/customers/record/LendersGlance';
 import { LendersPanel } from '../components/customers/record/LendersPanel';
+import { NotesPanel } from '../components/customers/record/NotesPanel';
 import { RecordTabs } from '../components/customers/record/RecordTabs';
 import { WhereItStands } from '../components/customers/record/WhereItStands';
 import { useStars } from '../lib/useStars';
@@ -75,6 +77,10 @@ export const CustomerDetail: FC = () => {
   const [compose, setCompose] = useState<{ kind: 'docs' | 'status' | 'nudge'; channel: 'whatsapp' | 'email' } | null>(null);
   const [nowTs] = useState(() => Date.now());
   const commsQ = useCommunications(id);
+  const notesQ = useCompanyNotes(id);
+  /** The customer whose notes are open, so moving to another customer closes them. */
+  const [notesFor, setNotesFor] = useState<string | null>(null);
+  const closeNotes = useCallback(() => setNotesFor(null), []);
 
   const updateCompany = useUpdateCompany();
   const deleteCompany = useDeleteCompany();
@@ -190,6 +196,7 @@ export const CustomerDetail: FC = () => {
                 onToggle={() => toggleStar(company.id)}
               />
             )}
+            pins={headerPins(notesQ.data)} onOpenNotes={() => setNotesFor(company.id)}
             assignDeal={isAdmin && companyDeals.length === 1 ? companyDeals[0] : null}
             line={dealLine({
               deals: companyDeals, applications: allApps, sanctioned: totalSanctioned, disbursed: totalDisbursed,
@@ -200,9 +207,16 @@ export const CustomerDetail: FC = () => {
             <CustomerToolbar
               company={company} deals={companyDeals} dealApps={dealApps} lenders={lendersQ.data ?? []} products={productsQ.data ?? []}
               isAdmin={isAdmin} currentUserId={currentUser?.id} deleting={deleteCompany.isPending}
+              noteCount={notesQ.data?.length} onNotes={() => setNotesFor(company.id)}
               onMessage={(channel) => setCompose({ kind: 'status', channel })} onNewDeal={() => setNewDealOpen(true)} onDelete={onDelete}
             />
           </CustomerHeader>
+          {notesFor === company.id && (
+            <NotesPanel
+              companyId={company.id} companyName={company.name} canEdit={canEditCompany}
+              remarks={dealRemarks(companyDeals, (d) => dealLabel({ dealId: d.id }))} onClose={closeNotes}
+            />
+          )}
           {newDealOpen && (
             <NewDealModal
               companyId={company.id} companyName={company.name} products={productsQ.data ?? []} lenders={lendersQ.data ?? []}

@@ -46,7 +46,7 @@ Design tabs, in order: Overview, Debt schedule, Lenders, Charts, Emails, Documen
 | Documents | Done | `05` 825-856, 1663-1702 | No |
 | Activity / history | Partial | `04` 3059-3205 | No |
 | Details, mandate | Done | `04` 3167-3205, `13` 433-440 | No |
-| Notes side panel, two pinned | Missing | `13` 762-793 | No |
+| Notes side panel, two pinned | Done | `13` 762-793 | No |
 | Former names, possible lenders/investors/buyers | Missing | `13` 582-639 | No |
 | Debt schedule, average rate, runway | Missing | `13` 640-700 | No, if typed in |
 | Financials by year | Missing | `13` 420-432, `24` 72-146 | No, if typed in |
@@ -92,13 +92,13 @@ The source of truth is the live artifact: https://claude.ai/artifact/5CWQTGwtC9j
 
 ## 6. Backend changes
 
-Schema is at V25; new migrations start at V26. Every table needs `organization_id` and the same access rules as its parent.
+Schema is at V26; new migrations start at V27. Every table needs `organization_id` and the same access rules as its parent.
 
 | Change | For |
 |---|---|
 | **Done (V24):** `lender_plans` (lender, kind later/target, due, note, type, status, done) | Lenders tabs |
 | **Done (V25):** `company_stars` (user, company, position; per user) | Stars |
-| `company_notes` (text, pinned, author) | Notes |
+| **Done (V26):** `company_notes` (text, when pinned, author) | Notes |
 | `companies`: `business_type`, `former_names`; `company_prospects` table | Names, prospects, ratios |
 | `facilities` (lender, type, sanctioned, outstanding, rate, EMI, dates, security) | Debt schedule |
 | `financial_years` (year, basis, figures, source) | Financials, charts, ratios, PDFs |
@@ -113,7 +113,7 @@ The production CSP is `connect-src 'self'`, so all AI and Google calls must go t
 Each step is one small PR with lint, tests and build passing. Steps 1-6 are non-AI with no backend change:
 1. **Done (27 Dec 2026, browser check passed).** Review the customer page work; fix regressions; delete the patch file.
 2. **Done (27 Dec 2026).** Customer page tab bar: Overview, Lenders, Documents, Activity, Details. `DealPanel` is split: actions in Overview, mandate and fields in Details (`DealDetailsPanel`).
-3. **Done (27 Dec 2026, browser check passed).** Customer header: identity, deal line, one toolbar. With several deals, a toolbar action asks which deal and each card keeps its assignee. Left out until built: financial figures, rating and industry chips, promoters, sources line, and the Ask, Notes, One-pager, Internal note and Analytics buttons. Schedule and New deal are ours, kept in the toolbar.
+3. **Done (27 Dec 2026, browser check passed).** Customer header: identity, deal line, one toolbar. With several deals, a toolbar action asks which deal and each card keeps its assignee. Left out until built: financial figures, rating and industry chips, promoters, sources line, and the Ask, Notes (added in step 9), One-pager, Internal note and Analytics buttons. Schedule and New deal are ours, kept in the toolbar.
 4. **Done (27 Dec 2026, browser check passed).** Lenders tab: rows, parked ones last, at-a-glance panel. One row per file, not per lender, so files on other deals are not hidden; a disbursed file counts as active, as in the design. Left out until the data exists: waiting on, they asked for, meetings, terms, lowest rate, email links, one-pager button. The live design also has stages we lack; see section 8.
 5. **Done (27 Dec 2026, no browser check).** Status reminders now need a live file on the deal as well as a cadence (ours defaults to off, so any other value was chosen). PD Call offers "Send for legal vetting"; Legal Vet also offers Rejected. Quick steps live in `lib/nextSteps.ts`, shared by Home and the lender file. Left out: the design's "weekly updates for all" banner, which undoes an import default we never had.
 6. **Done (27 Dec 2026, no browser check).** Settings data quality: read-only lists of companies entered twice, names that look alike, live deals with no amount, and placeholder files, each linking to its record. Hidden when there is nothing to fix. Amounts and placeholders are checked per deal, not per customer, and an amount of zero counts as missing. Left out: the design's "Remove them" button, because this step is read-only.
@@ -121,7 +121,7 @@ Each step is one small PR with lint, tests and build passing. Steps 1-6 are non-
 Non-AI, small backend change:
 7. **Done (28 Dec 2026, browser check passed).** `lender_plans` (V24) and `/api/v1/lender-plans`: everyone in the organisation reads, only admins change. Every plan belongs to a lender record; one open plan per lender and kind, finished ones stay as history. Plans saved in a browser move over when an admin opens Lenders there, at the address they used before; what the server has wins, unmatched names are listed and not created, and the old copy is kept under a backup key. Backend tests run on an empty `finotero_test` database through `DB_URL`.
 8. **Done (28 Dec 2026, browser check passed).** `company_stars` (V25) and `/api/v1/company-stars`: each person has their own stars and order. Any number; a new star goes to the end. A star on a customer you can no longer see is hidden but kept. Overview shows starred cards first, always, and never as quiet; order is set there by dragging or with the up/down buttons, and dropping beside an unstarred card stars both, as in the design. Customers shows starred ones on top but has no dragging (the design has it), because the list has one row per deal. The star is beside the name on the customer page.
-9. Notes panel with pins.
+9. **Done (28 Dec 2026, no browser check).** `company_notes` (V26) and `/api/v1/companies/{id}/notes`: shared by everyone who can see the customer, including every agent when a deal is unassigned. Adding and pinning follow the customer edit rule; only the author (while they can edit) or an admin deletes, which is stricter than the design. No editing, as in the design. A third pin replaces the one pinned longest ago. Deleted notes are kept but hidden. Remarks are per deal here, so the panel shows them read-only, labelled by deal.
 10. Former names and prospects.
 11. Facilities and the Debt schedule tab.
 12. Yearly financials, typed in; Financials tab; then Charts.

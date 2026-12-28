@@ -5,7 +5,7 @@ import { mandateEmail } from '../../../lib/messages';
 import { openMeeting } from '../../../lib/meetingBus';
 import { useChangeApplicationStatus } from '../../../lib/mutations';
 import type { ApiApplication,ApiCompany,ApiDeal,ApiLender,ApiProduct } from '../../../lib/queries';
-import { IconClock,IconDrive,IconMail,IconPlus,IconSend,IconSpark,IconTrash,IconWhatsapp } from '../../icons/icon';
+import { IconClock,IconDrive,IconMail,IconPencil,IconPlus,IconSend,IconSpark,IconTrash,IconWhatsapp } from '../../icons/icon';
 import { ComposeModal } from '../../shared/ComposeModal';
 import { LenderComposer } from '../../shared/Composers';
 import { LogFileModal } from '../LogFileModal';
@@ -26,6 +26,9 @@ interface Props {
   isAdmin: boolean;
   currentUserId: string | undefined;
   deleting: boolean;
+  /** Undefined until the notes have loaded. */
+  noteCount: number | undefined;
+  onNotes: () => void;
   onMessage: (channel: 'whatsapp' | 'email') => void;
   onNewDeal: () => void;
   onDelete: () => void;
@@ -33,7 +36,7 @@ interface Props {
 
 /** The customer page's one toolbar. Deal actions run on the only deal, or ask which one. */
 export const CustomerToolbar: FC<Props> = ({
-  company, deals, dealApps, lenders, products, isAdmin, currentUserId, deleting, onMessage, onNewDeal, onDelete,
+  company, deals, dealApps, lenders, products, isAdmin, currentUserId, deleting, noteCount, onNotes, onMessage, onNewDeal, onDelete,
 }) => {
   const [picking, setPicking] = useState<DealAction | null>(null);
   const [active, setActive] = useState<{ action: DealAction; dealId: string } | null>(null);
@@ -77,6 +80,7 @@ export const CustomerToolbar: FC<Props> = ({
         <button type="button" className="btn" style={{ color: 'var(--wa)' }} onClick={() => onMessage('whatsapp')}><IconWhatsapp />WhatsApp</button>
         <button type="button" className="btn" onClick={() => onMessage('email')}><IconMail />Email</button>
         <button type="button" className="btn" onClick={() => openMeeting({ companyId: company.id })}><IconClock />Schedule</button>
+        <button type="button" className="btn" onClick={onNotes}><IconPencil />Notes{noteCount ? ` · ${noteCount}` : ''}</button>
         <button type="button" className="btn" onClick={onNewDeal}><IconPlus />New deal</button>
         <button className="btn" {...gate('file')}><IconSend />Send file to lender</button>
         <button className="btn" {...gate('status')}><IconClock />Status update to lender</button>

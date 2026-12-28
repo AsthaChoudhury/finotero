@@ -26,6 +26,7 @@ export const queryKeys = {
   meetings: ['meetings'] as const,
   lenderPlans: ['lender-plans'] as const,
   companyStars: ['company-stars'] as const,
+  companyNotes: (companyId: string) => ['company-notes', companyId] as const,
   settings: ['settings'] as const,
   creditAnalyses: ['credit-analyses'] as const,
   communications: (companyId: string) => ['communications', companyId] as const,
@@ -113,6 +114,12 @@ export interface ApiProduct { id: string; code: string; name: string; isActive: 
 export interface ApiDisbursement {
   id: string; applicationId: string; disbursedOn: string; amount: number; reference: string | null;
   createdBy: string; createdAt: string;
+}
+
+export interface ApiCompanyNote {
+  id: string; text: string; pinned: boolean; authorName: string; createdAt: string;
+  /** Only the author, while they can edit the customer, or an admin. */
+  canDelete: boolean;
 }
 
 export interface ApiLenderPlan {
@@ -301,6 +308,12 @@ export const lenderDocProgress = (checklist: ApiChecklistItem[], docs: ApiLender
 export const useDisbursements = () => useQuery({ queryKey: queryKeys.disbursements, queryFn: fetchDisbursements });
 export const useMeetings = () => useQuery({ queryKey: queryKeys.meetings, queryFn: fetchMeetings });
 export const useLenderPlans = () => useQuery({ queryKey: queryKeys.lenderPlans, queryFn: fetchLenderPlans });
+/** Pinned notes first, then the newest. */
+export const useCompanyNotes = (companyId: string) => useQuery({
+  queryKey: queryKeys.companyNotes(companyId),
+  queryFn: async () => unwrap((await api.get<ApiEnvelope<ApiCompanyNote[]>>(`/api/v1/companies/${companyId}/notes`)).data),
+  enabled: !!companyId,
+});
 export const useCompanyStars = () => useQuery({ queryKey: queryKeys.companyStars, queryFn: fetchCompanyStars });
 export const useSettings = () => useQuery({ queryKey: queryKeys.settings, queryFn: fetchSettings, staleTime: 5 * 60_000 });
 export const useCreditAnalyses = () => useQuery({ queryKey: queryKeys.creditAnalyses, queryFn: fetchCreditAnalyses });
