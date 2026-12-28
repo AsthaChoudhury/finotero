@@ -15,7 +15,7 @@ import { CustomerComposer } from '../components/shared/Composers';
 import { useAuth } from '../context/AuthContext';
 import { errorMessage } from '../lib/api';
 import {
-disbursedByApp,disbursedOf,useApplications,useCommunications,useSettings,useChecklistItems,useCompany,useCompanyDocuments,useCompanyFacilities,useCompanyNotes,useDeals,useDisbursements,useFinancialYears,useLenders,useProducts,useUsers,type ApiDeal,docProgress
+disbursedByApp,disbursedOf,useApplications,useCommunications,useSettings,useChecklistItems,useCompany,useCompanyDocuments,useCompanyFacilities,useCompanyNotes,useDeals,useDisbursements,useFinancialYears,useLenders,usePitch,useProducts,useUsers,type ApiDeal,docProgress
 } from '../lib/queries';
 import { useDeleteCompany,useSetCompanyDocumentStatus,useUpdateCompany,strOrNull } from '../lib/mutations';
 import { businessType } from '../lib/businessTypes';
@@ -26,6 +26,7 @@ import { fmtA,isParked } from '../types/pipeline';
 import { formerLine } from '../lib/companyNames';
 import { dealLine } from '../lib/customerHeader';
 import { dealRemarks,headerPins } from '../lib/notes';
+import { allItems,chosen,figureItems } from '../lib/pitch';
 import { StarButton } from '../components/customers/StarButton';
 import { ChartsPanel } from '../components/customers/record/ChartsPanel';
 import { CompanyNames } from '../components/customers/record/CompanyNames';
@@ -36,10 +37,14 @@ import { DebtPanel } from '../components/customers/record/DebtPanel';
 import { DealPanel } from '../components/customers/record/DealPanel';
 import { FinancialsPanel } from '../components/customers/record/FinancialsPanel';
 import { HistoryPanel } from '../components/customers/record/HistoryPanel';
+import { HighlightsPanel } from '../components/customers/record/HighlightsPanel';
+import { InternalNoteWindow } from '../components/customers/record/InternalNoteWindow';
+import { KeyDataPanel } from '../components/customers/record/KeyDataPanel';
 import { LenderLens } from '../components/customers/record/LenderLens';
 import { LendersGlance } from '../components/customers/record/LendersGlance';
 import { LendersPanel } from '../components/customers/record/LendersPanel';
 import { ProspectsList } from '../components/customers/record/ProspectsList';
+import { OnePagerWindow } from '../components/customers/record/OnePagerWindow';
 import { NotesPanel } from '../components/customers/record/NotesPanel';
 import { RecordTabs } from '../components/customers/record/RecordTabs';
 import { WhereItStands } from '../components/customers/record/WhereItStands';
@@ -90,6 +95,9 @@ export const CustomerDetail: FC = () => {
   const notesQ = useCompanyNotes(id);
   const facilitiesQ = useCompanyFacilities(id);
   const yearsQ = useFinancialYears(id);
+  const pitchQ = usePitch(id);
+  const [printing, setPrinting] = useState<{ kind: 'onepager'; fileId?: string } | { kind: 'note' } | null>(null);
+  const closePrint = useCallback(() => setPrinting(null), []);
   /** The customer whose notes are open, so moving to another customer closes them. */
   const [notesFor, setNotesFor] = useState<string | null>(null);
   const closeNotes = useCallback(() => setNotesFor(null), []);
@@ -111,6 +119,11 @@ export const CustomerDetail: FC = () => {
     () => (company && yearsQ.data ? buildFinancials(yearsQ.data, businessType(company.businessType), company.entityType, emi ?? 0) : undefined),
     [company, yearsQ.data, emi],
   );
+
+  // Until both are on hand the main figures can't be told apart from missing ones, so nothing is offered to choose.
+  const figures = useMemo(() => (fin && facilitiesQ.data ? figureItems(fin, facilitiesQ.data) : undefined), [fin, facilitiesQ.data]);
+  const highlights = pitchQ.data?.highlights;
+  const pick = useMemo(() => (figures && highlights ? chosen(allItems(figures, highlights), highlights) : undefined), [figures, highlights]);
 
   const docView = useMemo(
     () => (company ? docProgress(company.entityType, checklistQ.data ?? [], docsQ.data ?? [], allApps) : null),
@@ -226,6 +239,7 @@ export const CustomerDetail: FC = () => {
               company={company} deals={companyDeals} dealApps={dealApps} lenders={lendersQ.data ?? []} products={productsQ.data ?? []}
               isAdmin={isAdmin} currentUserId={currentUser?.id} deleting={deleteCompany.isPending}
               noteCount={notesQ.data?.length} onNotes={() => setNotesFor(company.id)}
+              onOnePager={() => setPrinting({ kind: 'onepager' })} onInternalNote={() => setPrinting({ kind: 'note' })}
               onMessage={(channel) => setCompose({ kind: 'status', channel })} onNewDeal={() => setNewDealOpen(true)} onDelete={onDelete}
             />
           </CustomerHeader>
@@ -244,6 +258,23 @@ export const CustomerDetail: FC = () => {
           )}
           {compose && <CustomerComposer companyId={company.id} kind={compose.kind} channel={compose.channel} onClose={() => setCompose(null)} />}
 
+          {printing?.kind === 'onepager' && (
+            <OnePagerWindow
+              key={company.id} company={company} entity={entityLabel} deals={companyDeals} applications={allApps} products={productsQ.data ?? []}
+              fileId={printing.fileId} pitchQ={pitchQ} pick={pick} fin={fin} loans={facilitiesQ.data} loadError={yearsQ.error ?? facilitiesQ.error}
+              docs={{ inHand: docView?.inHand ?? [], pending: [...pending, ...query] }} canEdit={canEditCompany}
+              canEditDeal={(d) => isAdmin || d.assignedToId === currentUser?.id}
+              onChoose={() => { closePrint(); selectTab('financials'); }} onClose={closePrint}
+            />
+          )}
+          {printing?.kind === 'note' && (
+            <InternalNoteWindow
+              key={company.id} company={company} entity={entityLabel} deals={companyDeals} applications={allApps} users={usersQ.data}
+              pitchQ={pitchQ} pick={pick} fin={fin} loans={facilitiesQ.data} loadError={yearsQ.error ?? facilitiesQ.error}
+              docs={{ inHand: docView?.inHand ?? [], pending: [...pending, ...query] }} dealLabel={dealLabel} onClose={closePrint}
+            />
+          )}
+
           <RecordTabs
             current={tab} top={topH} onSelect={selectTab}
             counts={{ debt: facilitiesQ.data?.length, lenders: allApps.filter((a) => !isParked(a.status)).length, documents: pending.length + query.length, financials: yearsQ.data?.length }}
@@ -254,6 +285,7 @@ export const CustomerDetail: FC = () => {
               <>
                 <WhereItStands applications={allApps} />
                 {fin && <LenderLens fin={fin} emi={emi} onOpen={() => selectTab('financials')} />}
+                {highlights && pick && <HighlightsPanel pick={pick} sections={highlights.sections} canEdit={canEditCompany} onOpen={() => selectTab('financials')} />}
                 {companyDeals.length === 0 && (
                   <div className="panel"><div className="empty">No deals yet for this company.</div></div>
                 )}
@@ -283,7 +315,7 @@ export const CustomerDetail: FC = () => {
                 <LendersPanel
                   applications={allApps} lenders={lendersQ.data ?? []} products={productsQ.data ?? []} tranches={disbQ.data ?? []}
                   canEdit={(a) => isAdmin || companyDeals.some((d) => d.id === a.dealId && d.assignedToId === currentUser?.id)}
-                  dealLabel={dealLabel}
+                  dealLabel={dealLabel} onOnePager={(a) => setPrinting({ kind: 'onepager', fileId: a.id })}
                 >
                   <ProspectsList
                     key={company.id} company={company} deals={companyDeals} dealApps={dealApps} lenders={lendersQ.data ?? []}
@@ -333,7 +365,21 @@ export const CustomerDetail: FC = () => {
               </div>
             )}
             {tab === 'financials' && (
-              <FinancialsPanel key={company.id} company={company} yearsQ={yearsQ} fin={fin} emi={emi} canEdit={canEditCompany} />
+              <>
+                {pitchQ.isError && !highlights && (
+                  <div className="panel"><div className="empty" style={{ color: 'var(--red)' }}>
+                    Couldn't load the highlights: {errorMessage(pitchQ.error)}{' '}
+                    <button type="button" className="btn gh" onClick={() => pitchQ.refetch()}>Retry</button>
+                  </div></div>
+                )}
+                {highlights && figures && pick && (
+                  <KeyDataPanel
+                    key={`key-${company.id}`} company={company} figures={figures} highlights={highlights} pick={pick} canEdit={canEditCompany}
+                    onOnePager={companyDeals.length ? () => setPrinting({ kind: 'onepager' }) : undefined}
+                  />
+                )}
+                <FinancialsPanel key={company.id} company={company} yearsQ={yearsQ} fin={fin} emi={emi} canEdit={canEditCompany} />
+              </>
             )}
             {tab === 'activity' && (companyDeals.length > 0 ? (
               <HistoryPanel

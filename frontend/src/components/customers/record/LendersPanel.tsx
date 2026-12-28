@@ -12,12 +12,13 @@ interface Props {
   canEdit: (a: ApiApplication) => boolean;
   /** Names the deal a file is on, when the customer has several. */
   dealLabel: (a: ApiApplication) => string | undefined;
+  onOnePager: (a: ApiApplication) => void;
   /** Shown below the files. */
   children?: ReactNode;
 }
 
 /** One row per lender file, most advanced first; parked files are folded away at the end. */
-export const LendersPanel: FC<Props> = ({ applications, lenders, products, tranches, canEdit, dealLabel, children }) => {
+export const LendersPanel: FC<Props> = ({ applications, lenders, products, tranches, canEdit, dealLabel, onOnePager, children }) => {
   const { active, parked } = splitLenderFiles(applications);
   const disbByApp = disbursedByApp(tranches);
   const lenderOpts = [...lenders].sort((a, b) => a.name.localeCompare(b.name));
@@ -26,7 +27,7 @@ export const LendersPanel: FC<Props> = ({ applications, lenders, products, tranc
   const row = (a: ApiApplication) => (
     <LenderRow
       key={a.id} app={a} dealLabel={dealLabel(a)} lenders={lenderOpts} products={productOpts}
-      tranches={tranches.filter((t) => t.applicationId === a.id)} disbursed={disbursedOf(a, disbByApp)} canEdit={canEdit(a)}
+      tranches={tranches.filter((t) => t.applicationId === a.id)} disbursed={disbursedOf(a, disbByApp)} canEdit={canEdit(a)} onOnePager={() => onOnePager(a)}
     />
   );
 

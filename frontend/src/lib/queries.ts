@@ -1,5 +1,6 @@
 import type { FinancialYearInput } from './financials';
 import type { ProspectKind } from './companyNames';
+import type { Pitch } from './pitch';
 import { useQuery } from '@tanstack/react-query';
 import { api, unwrap, type ApiEnvelope } from './api';
 import type { EntityType } from '../types/company';
@@ -32,6 +33,7 @@ export const queryKeys = {
   companyProspects: (companyId: string) => ['company-prospects', companyId] as const,
   companyFacilities: (companyId: string) => ['company-facilities', companyId] as const,
   financialYears: (companyId: string) => ['financial-years', companyId] as const,
+  pitch: (companyId: string) => ['pitch', companyId] as const,
   settings: ['settings'] as const,
   creditAnalyses: ['credit-analyses'] as const,
   communications: (companyId: string) => ['communications', companyId] as const,
@@ -349,6 +351,12 @@ export const useCompanyFacilities = (companyId: string) => useQuery({
 export const useFinancialYears = (companyId: string) => useQuery({
   queryKey: queryKeys.financialYears(companyId),
   queryFn: async () => unwrap((await api.get<ApiEnvelope<ApiFinancialYear[]>>(`/api/v1/companies/${companyId}/financials`)).data),
+  enabled: !!companyId,
+});
+/** The highlights chosen for the one-pager, and what each deal or lender file asks for. */
+export const usePitch = (companyId: string) => useQuery({
+  queryKey: queryKeys.pitch(companyId),
+  queryFn: async () => unwrap((await api.get<ApiEnvelope<Pitch>>(`/api/v1/companies/${companyId}/pitch`)).data),
   enabled: !!companyId,
 });
 export const useCompanyStars = () => useQuery({ queryKey: queryKeys.companyStars, queryFn: fetchCompanyStars });

@@ -53,9 +53,9 @@ Design tabs, in order: Overview, Debt schedule, Lenders, Charts, Emails, Documen
 | Ratios and checks by business type | Done; type is chosen by hand | live: `23` 97-180, 560-835 | No |
 | "What a lender will look at" | Done | `13` 453-479 | No |
 | Charts | Done, except revenue mix | live: `v52` 215-248 | No |
-| Highlights, key-data cards | Missing | `v52` 30-146 | "Suggest" only (147-206) |
-| Lender one-pager PDF, the ask | Missing | `v52` 279-456 | No |
-| Internal note PDF | Missing | `v52` 457-493 | No |
+| Highlights, key-data cards | Done, except Claude's suggestions | live: `v52` 30-214 | "Suggest" only (147-206) |
+| Lender one-pager PDF, the ask | Done, for what exists | live: `v52` 283-456 | No |
+| Internal note PDF | Done, for what exists | live: `v52` 457-493 | No |
 | Emails tab, email summary | Missing | `08` 179-231, `13` 153-173 | Yes + Gmail |
 | Meetings read (Read AI) | Missing | `13` 174-224 | Yes |
 | Know this customer | Missing | `07` 1-273 | Yes |
@@ -92,7 +92,7 @@ The source of truth is the live artifact: https://claude.ai/artifact/5CWQTGwtC9j
 
 ## 6. Backend changes
 
-Schema is at V29; new migrations start at V30. Every table needs `organization_id` and the same access rules as its parent.
+Schema is at V30; new migrations start at V31. Every table needs `organization_id` and the same access rules as its parent.
 
 | Change | For |
 |---|---|
@@ -103,7 +103,7 @@ Schema is at V29; new migrations start at V30. Every table needs `organization_i
 | **Done (V29):** `companies.business_type` | Ratios |
 | **Done (V28):** `company_facilities` (lender, type, sanctioned, outstanding, rate, EMI, tenor, end date, security) | Debt schedule |
 | **Done (V29):** `financial_years` (year, basis, figures, source) | Financials, charts, ratios, PDFs |
-| `deal_pitch` (ask, tenor, security, purpose, highlights) | One-pager |
+| **Done (V30):** `company_highlights` (choice, typed facts, sections, contacts); `deal_asks` (amount, product, tenor, purpose, security) | One-pager |
 | `lender_policies` (criteria, dated) | Lender fit |
 | **Done (V28):** company merge endpoint, `companies.merged_into_id` | Data quality |
 | Later: `ai_job` (status, draft result), AI usage log, `suggestions`, Gmail tables | AI steps 17-22 |
@@ -128,7 +128,7 @@ Non-AI, small backend change:
     **Company merge**, moved here from step 16: `POST /api/v1/companies/{id}/merge`, admins only, from Settings > Data quality, two customers at a time. Everything moves to the kept customer; the other is soft-deleted with `merged_into_id` set, and its name becomes a former name. Per checklist item the more complete document wins and the other stays on the deleted record. At most two notes stay pinned. Loans typed on both are kept twice for a person to check. No undo in the app, and only customers with similar names are offered.
 12. **Done (28 Dec 2026, browser check passed).** `financial_years` (V29) and `/api/v1/companies/{id}/financials`, with the same access as notes. One record per customer and year, saying what it is based on; a second one for the same year is refused, so there is no "where sources disagree" list. Figures are kept in crore to the rupee, can be typed in rupees, thousands, lakh or crore, and an empty one is never treated as zero. Projected years show in the table but never in tiles, charts or checks. Charts tab after Lenders. While some loans have no outstanding amount, the Debt schedule uses the balance sheet's debt. In a merge, the better basis wins a shared year. Left out: reading statements from Drive (step 18), the group view, and revenue mix.
 13. **Done (28 Dec 2026, browser check passed).** `companies.business_type` (V29) and `PUT /api/v1/companies/{id}/business-type`; 30 types in `lib/businessTypes.ts`, ratios and checks in `lib/financials.ts`, both ported from the live `23` with tests. The type is chosen by hand on the Financials tab. "What a lender will look at" is on Overview once a year is on file. Left out: guessing the type from documents, the "sells to" and "sells through" tags, separate traits (they follow from the type and entity), the MSME class, and the full ratio sheet with lender norms (step 15).
-14. Highlights, the ask, one-pager PDF, internal note PDF.
+14. **Done (28 Dec 2026, browser check passed).** `company_highlights` and `deal_asks` (V30), `/api/v1/companies/{id}/pitch`. Highlights are per customer, with the same access as notes; a save made on an old version is refused. The ask is per deal, or per lender file where it differs; only the deal's assignee or an admin changes it, and it never changes the deal. New figures join the one-pager by themselves after a choice was made, as in the design. Differences from the design: projections are never used, a typed fact shows only when selected and only once, long blocks break across pages instead of being cut off, and footer contacts are typed (the design hardcodes names and phone numbers). Other lenders are counted, never named, on the one-pager. PDFs are made in the browser with `jspdf` and `html2canvas`, bundled and loaded on demand; pages are images, so their text cannot be selected. In a merge the kept customer's choice wins and the other's facts and sections are added. Left out: "Suggest with Claude", rating, revenue mix, company research and compliance items, emails, meetings, ratios against norms (step 15), HTML download, and the older layout.
 15. Analytics customer page, ratio sheet, credit note, snapshot PDF.
 16. Lender policies and fit (read live `27`, `28`, `30` first). Company merge is done (see step 11).
 

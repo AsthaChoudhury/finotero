@@ -21,9 +21,10 @@ interface Props {
   tranches: ApiDisbursement[];
   disbursed: number;
   canEdit: boolean;
+  onOnePager: () => void;
 }
 
-export const LenderRow: FC<Props> = ({ app: a, dealLabel, lenders, products, tranches, disbursed, canEdit }) => {
+export const LenderRow: FC<Props> = ({ app: a, dealLabel, lenders, products, tranches, disbursed, canEdit, onOnePager }) => {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const updateApp = useUpdateApplication();
@@ -108,6 +109,7 @@ export const LenderRow: FC<Props> = ({ app: a, dealLabel, lenders, products, tra
 
       <div className="lendFoot">
         <button className="btn gh" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <IconChevD /> : <IconChevR />}Dates and tranches</button>
+        {!parked && <button className="btn gh" onClick={onOnePager}>One-pager</button>}
         <button className="btn gh" onClick={() => navigate(`/file/${a.id}`)}>Open file<IconArrow /></button>
       </div>
     </div>

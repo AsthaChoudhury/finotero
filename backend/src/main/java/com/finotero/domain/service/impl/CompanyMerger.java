@@ -46,6 +46,7 @@ class CompanyMerger {
             jdbc.update("UPDATE " + table + " SET company_id = ? WHERE company_id = ?", target, source);
         }
         moveFinancialYears(source, target);
+        moveHighlights(source, target, userId);
         // An import previewed before the merge must still find the customer when it is saved.
         jdbc.update("UPDATE import_rows SET matched_company_id = ? WHERE matched_company_id = ?", target, source);
     }
@@ -104,6 +105,23 @@ class CompanyMerger {
         jdbc.update("UPDATE financial_years s SET company_id = ? WHERE s.company_id = ? AND s.deleted_at IS NULL "
                 + "AND NOT EXISTS (SELECT 1 FROM financial_years t WHERE t.company_id = ? AND t.deleted_at IS NULL "
                 + "AND t.year = s.year)", target, source, target);
+    }
+
+    /**
+     * The kept customer's choices win and the other's typed facts and sections are added to them. The merged
+     * customer's own record stays with it. What each deal asks for follows the deal.
+     */
+    private void moveHighlights(UUID source, UUID target, UUID userId) {
+        jdbc.update("INSERT INTO company_highlights AS t (company_id, organization_id, picks, seen, facts, others, "
+                + "sections, contacts, updated_by) SELECT ?, organization_id, picks, seen, facts, others, sections, "
+                + "contacts, ? FROM company_highlights WHERE company_id = ? "
+                + "ON CONFLICT (company_id) DO UPDATE SET picks = COALESCE(t.picks, EXCLUDED.picks), "
+                + "seen = CASE WHEN t.picks IS NULL THEN EXCLUDED.seen ELSE t.seen END, "
+                + "facts = EXCLUDED.facts || t.facts, others = t.others || EXCLUDED.others, "
+                + "sections = t.sections || EXCLUDED.sections, "
+                + "contacts = CASE WHEN t.contacts = '[]' THEN EXCLUDED.contacts ELSE t.contacts END, "
+                + "version = t.version + 1, updated_by = EXCLUDED.updated_by, updated_at = now()",
+                target, userId, source);
     }
 
     /** Lower is more reliable, in the order of the enum. */

@@ -9,6 +9,7 @@ import {
 } from './queries';
 import type { FacilityInput } from './debt';
 import type { FinancialYearInput } from './financials';
+import type { Ask, Highlights, Pitch } from './pitch';
 import { showToast } from '../components/shared/Toast';
 import { stg } from '../types/pipeline';
 import type { EntityType } from '../types/company';
@@ -689,6 +690,37 @@ export const useSaveFinancialYear = (companyId: string) => useYearMutation(
 
 export const useDeleteFinancialYear = (companyId: string) => useYearMutation(
   companyId, (url, id: string) => api.delete(`${url}/${id}`), 'Could not remove the year',
+);
+
+function usePitchMutation<V>(companyId: string, send: (url: string, v: V, now: Pitch) => Promise<{ data: ApiEnvelope<Pitch> } | null>, failed: string) {
+  const qc = useQueryClient();
+  const key = queryKeys.pitch(companyId);
+  return useMutation({
+    scope: { id: `company-pitch-${companyId}` },
+    mutationFn: async (v: V) => {
+      const now = qc.getQueryData<Pitch>(key);
+      if (!now) throw new Error('Still loading. Try again in a moment.');
+      const res = await send(`/api/v1/companies/${companyId}/pitch`, v, now);
+      return res ? unwrap(res.data) : now;
+    },
+    onSuccess: async (pitch) => {
+      await qc.cancelQueries({ queryKey: key });
+      qc.setQueryData(key, pitch);
+    },
+    onError: (err) => { onFail(failed)(err); qc.invalidateQueries({ queryKey: key }); },
+  });
+}
+
+/** Takes a change, applied to the latest saved highlights when its turn comes. Null from the change saves nothing. */
+export const useSaveHighlights = (companyId: string) => usePitchMutation(
+  companyId, async (url, change: (now: Highlights) => Highlights | null, now) => {
+    const next = change(now.highlights);
+    return next && api.put(`${url}/highlights`, next);
+  }, 'Could not save the highlights',
+);
+
+export const useSaveAsk = (companyId: string) => usePitchMutation(
+  companyId, (url, ask: Ask) => api.put(`${url}/ask`, ask), 'Could not save the ask',
 );
 
 export const useAddCompanyNote = (companyId: string) => useNoteMutation(
