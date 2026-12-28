@@ -9,6 +9,7 @@ import { fullDate, rupees } from '../../../lib/lenderPolicy';
 import { useLenderEvidence, useLenderPolicies, type ApiApplication, type ApiCompany, type ApiDeal, type ApiLender, type ApiProduct } from '../../../lib/queries';
 import type { RecordTab } from '../../../lib/recordTabs';
 import { isSettled } from '../../../types/pipeline';
+import { InvestorMatch } from './InvestorMatch';
 
 interface Props {
   company: ApiCompany;
@@ -197,6 +198,7 @@ export const MatchPanel: FC<Props> = ({ company, deals, applications, lenders, p
           </div>
         );
       })}
+      <InvestorMatch ask={facts.ask} family={facts.family} />
     </>
   );
 };

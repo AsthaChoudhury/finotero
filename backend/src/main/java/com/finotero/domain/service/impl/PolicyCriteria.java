@@ -39,7 +39,8 @@ final class PolicyCriteria {
     private static final Set<String> TEXTS = Set.of(
             "bureau", "banking", "gst", "collateral", "location", "otherRules", "pricing", "turnaround");
 
-    private static final Set<String> FAMILIES = Set.of(
+    /** Groups of business types. Investors use them too. */
+    static final Set<String> FAMILIES = Set.of(
             "epc", "realty", "mfg", "fmcg", "dealer", "jewel", "trading", "services", "nbfc");
 
     private static final Map<String, Set<String>> LISTS = Map.of(

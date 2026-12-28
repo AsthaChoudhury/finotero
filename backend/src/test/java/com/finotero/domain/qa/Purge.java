@@ -44,6 +44,7 @@ final class Purge {
                 "DELETE FROM lender_plans WHERE organization_id = ?",
                 "DELETE FROM lender_policy_history WHERE organization_id = ?",
                 "DELETE FROM lender_policies WHERE organization_id = ?",
+                "DELETE FROM investors WHERE organization_id = ?",
                 "DELETE FROM lender_aliases WHERE organization_id = ?",
                 "DELETE FROM lenders WHERE organization_id = ?",
                 "DELETE FROM doc_checklist_items WHERE organization_id = ?",

@@ -1,4 +1,5 @@
 import type { FinancialYearInput } from './financials';
+import type { Investor } from './investors';
 import type { Evidence } from './lenderMatch';
 import type { LenderPolicy } from './lenderPolicy';
 import type { ProspectKind } from './companyNames';
@@ -39,6 +40,7 @@ export const queryKeys = {
   settings: ['settings'] as const,
   creditAnalyses: ['credit-analyses'] as const,
   lenderPolicies: ['lender-policies'] as const,
+  investors: ['investors'] as const,
   lenderEvidence: (companyId: string) => ['lender-evidence', companyId] as const,
   communications: (companyId: string) => ['communications', companyId] as const,
 };
@@ -284,6 +286,10 @@ export const useLenders = () => useQuery({ queryKey: queryKeys.lenders, queryFn:
 export const useLenderPolicies = () => useQuery({
   queryKey: queryKeys.lenderPolicies,
   queryFn: async () => unwrap((await api.get<ApiEnvelope<LenderPolicy[]>>('/api/v1/lender-policies')).data),
+});
+export const useInvestors = () => useQuery({
+  queryKey: queryKeys.investors,
+  queryFn: async () => unwrap((await api.get<ApiEnvelope<Investor[]>>('/api/v1/investors')).data),
 });
 /** What lenders did with past files. Read again on every visit, since any file's stage can change it. */
 export const useLenderEvidence = (companyId: string) => useQuery({

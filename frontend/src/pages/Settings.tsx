@@ -9,6 +9,7 @@ import { getTheme, setTheme, type ThemeName } from '../lib/theme';
 import { showToast } from '../components/shared/Toast';
 import { CommonActions } from '../components/shared/CommonActions';
 import { DataQualityPanel } from '../components/settings/DataQualityPanel';
+import { InvestorsPanel } from '../components/settings/InvestorsPanel';
 import { useAuth } from '../context/AuthContext';
 import { useBook } from '../lib/book';
 import {
@@ -175,6 +176,7 @@ export const Settings: FC = () => {
 
           {isAdmin && <ProductsPanel productsQ={productsQ} />}
           {isAdmin && <LendersPanel />}
+          {isAdmin && <InvestorsPanel />}
           {isAdmin && <ChecklistPanel />}
 
           <div className="panel">

@@ -9,6 +9,7 @@ import {
 } from './queries';
 import type { FacilityInput } from './debt';
 import type { FinancialYearInput } from './financials';
+import type { Investor, InvestorInput } from './investors';
 import type { LenderPolicy, PolicyInput } from './lenderPolicy';
 import type { Ask, Highlights, Pitch } from './pitch';
 import { showToast } from '../components/shared/Toast';
@@ -938,6 +939,27 @@ export const useDeleteLenderPolicy = () => {
     mutationFn: async (id: string) => { await api.delete(`/api/v1/lender-policies/${id}`); },
     onError: onFail('Could not remove the policy'),
     onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.lenderPolicies }),
+  });
+};
+
+export const useSaveInvestor = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ investor, input }: { investor?: Investor; input: InvestorInput }) =>
+      unwrap((investor
+        ? await api.put<ApiEnvelope<Investor>>(`/api/v1/investors/${investor.id}`, { ...input, version: investor.version })
+        : await api.post<ApiEnvelope<Investor>>('/api/v1/investors', input)).data),
+    onError: onFail('Could not save the investor'),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.investors }),
+  });
+};
+
+export const useDeleteInvestor = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => { await api.delete(`/api/v1/investors/${id}`); },
+    onError: onFail('Could not remove the investor'),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.investors }),
   });
 };
 
